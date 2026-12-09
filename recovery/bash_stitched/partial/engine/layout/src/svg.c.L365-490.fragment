@@ -1,0 +1,126 @@
+static void write_el(writer *w, const ap_node *el, const ap_style *parent, bool root, const char *size)
+{
+    ap_buf *b = w->b;
+    const char *tag = el->name;
+    /* not drawn (nanosvg doesn't do these; <style> is in the cascade already) */
+    /* never drawn themselves (nanosvg would draw their shapes, outside <defs>):
+       a <use> of a symbol writes the symbol's insides on its own */
+    if (!strcmp(tag, "clippath") || !strcmp(tag, "mask") || !strcmp(tag, "symbol") || !strcmp(tag, "marker") ||
+        !strcmp(tag, "pattern") || !strcmp(tag, "filter"))
+        return;
+    if (!root && !w->defs && !strcmp(tag, "defs")) { /* (gradients inside: written whatever their display) */
+        bool was = w->defs;
+        w->defs = true;
+        ap_buf_puts(w->b, "<defs>");
+        write_children(w, el, parent);
+        ap_buf_puts(w->b, "</defs>");
+        w->defs = was;
+        return;
+    }
+    if (!strcmp(tag, "style") || !strcmp(tag, "script") || !strcmp(tag, "title") || !strcmp(tag, "desc") ||
+        !strcmp(tag, "foreignobject") || !strcmp(tag, "metadata"))
+        return;
+    ap_style *st = ap_xcalloc(1, sizeof(*st));
+    if (w->l)
+        style_from_new(w->l, el, parent, st, w->depth > 0);
+    else
+        style_compute(w->x, el, parent, st);
+    if (!w->defs && (st->display == D_NONE || (st->hidden && strcmp(tag, "g") && strcmp(tag, "svg")))) {
+        free(st);
+        return;
+    }
+    bool use = !strcmp(tag, "use");
+    const ap_node *target = use && w->depth < 8 ? use_target(el) : NULL;
+    ap_buf tr;
+    ap_buf_init(&tr);
+    bool own_transform = !root && transform_text(w, el, &tr);
+    if (use) { /* a group at x, y holding a copy of what it points at (after its transform) */
+        const char *ux = ap_node_attr(el, "x"), *uy = ap_node_attr(el, "y");
+        ap_buf_puts(b, "<g transform=\"");
+        if (own_transform)
+            ap_buf_printf(b, "%.*s ", (int)tr.len, tr.data);
+        else if (ap_node_attr(el, "transform"))
+            put_escaped(b, ap_node_attr(el, "transform")), ap_buf_putc(b, ' ');
+        ap_buf_printf(b, "translate(%g %g)\"", ux ? atof(ux) : 0.0, uy ? atof(uy) : 0.0);
+    } else {
+        ap_buf_printf(b, "<%s", root ? "svg" : cased(tag));
+        if (root)
+            ap_buf_puts(b, " xmlns=\"http://www.w3.org/2000/svg\"");
+        if (own_transform)
+            ap_buf_printf(b, " transform=\"%.*s\"", (int)tr.len, tr.data);
+    }
+    free(ap_buf_take(&tr));
+    for (size_t i = 0; i < el->n_attrs; i++) {
+        const char *n = el->attrs[i].name, *v = el->attrs[i].value ? el->attrs[i].value : "";
+        if (root && (!strcmp(n, "width") || !strcmp(n, "height") || !strcmp(n, "style") || !strcmp(n, "x") ||
+                     !strcmp(n, "y")))
+            continue; /* the size is what layout gave it */
+        if (use && (!strcmp(n, "x") || !strcmp(n, "y") || !strcmp(n, "href") || !strcmp(n, "xlink:href") ||
+                    !strcmp(n, "width") || !strcmp(n, "height")))
+            continue;
+        if (w->l && !strcmp(n, "style")) { /* what the computed style doesn't write stays (stop-color...) */
+            put_style_rest(b, v, st->color, st);
+            continue;
+        }
+        if (!strcmp(n, "class") || (!strcmp(n, "id") && !w->l) || !strncmp(n, "aria-", 5) || !strncmp(n, "data-", 5) ||
+            !strcmp(n, "role") || !strcmp(n, "focusable") || !strncmp(n, "xmlns", 5))
+            continue;
+        if ((!strcmp(n, "fill") && st->fill_set && (w->l || st->fill_set != parent->fill_set)) ||
+            (!strcmp(n, "stroke") && st->stroke_set))
+            continue; /* CSS wins over the attribute: written below */
+        if (w->l && (!strcmp(n, "opacity") || !strcmp(n, "display") || !strcmp(n, "visibility")))
+            continue; /* (in the computed style: written below, or dropped) */
+        if (!strcmp(n, "transform") && (use || own_transform))
+            continue; /* (written above) */
+        ap_buf_printf(b, " %s=\"", cased(n));
+        put_value(b, v, st->color);
+        ap_buf_putc(b, '"');
+    }
+    if (root && size)
+        ap_buf_puts(b, size);
+    /* the CSS paints: on the root whatever it inherits, below only what changes */
+    bool fill_new = st->fill_set && (root || st->fill_set != parent->fill_set || st->fill_paint != parent->fill_paint);
+    bool stroke_new =
+        st->stroke_set && (root || st->stroke_set != parent->stroke_set || st->stroke_paint != parent->stroke_paint);
+    if (fill_new && !(ap_node_attr(el, "fill") && !st->fill_set))
+        put_paint(b, "fill", st->fill_set, st->fill_paint, &st->fill_paint);
+    if (stroke_new)
+        put_paint(b, "stroke", st->stroke_set, st->stroke_paint, &st->stroke_paint);
+    if (st->opacity < 1 && !root)
+        ap_buf_printf(b, " opacity=\"%.3f\"", (double)st->opacity);
+    ap_buf_putc(b, '>');
+    if (target) {
+        w->depth++;
+        if (!strcmp(target->name, "symbol") || !strcmp(target->name, "svg")) {
+            /* a symbol's insides, as a group */
+            ap_buf_puts(b, "<g>");
+            write_children(w, target, st);
+            ap_buf_puts(b, "</g>");
+        } else {
+            write_el(w, target, st, false, NULL);
+        }
+        w->depth--;
+    } else if (!use) {
+        float saved[4];
+        memcpy(saved, w->view, sizeof saved);
+        float vb[4];
+        if (!root && !strcmp(tag, "svg")) { /* a nested viewport */
+            if (svg_view_box(el, vb))
+                memcpy(w->view, vb, sizeof vb);
+            else
+                w->view[0] = w->view[1] = 0, w->view[2] = num_attr(el, "width"), w->view[3] = num_attr(el, "height");
+        }
+        write_children(w, el, st);
+        memcpy(w->view, saved, sizeof saved);
+        if (root)
+            borrow_defs(w, el, st);
+    }
+    ap_buf_printf(b, "</%s>", use ? "g" : root ? "svg" : cased(tag));
+    free(st);
+}
+
+/* A viewBox a lone <use> of a <symbol> brings (sprite icons): "0 0 24 24", or NULL. */
+static const char *symbol_view_box(const ap_node *svg)
+{
+    for (const ap_node *k = svg->first; k; k = k->next)
+        if (k->type == AP_NODE_ELEMENT && !strcmp(k->name, "use")) {

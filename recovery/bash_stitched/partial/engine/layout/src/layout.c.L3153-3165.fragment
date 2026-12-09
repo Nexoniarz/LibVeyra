@@ -1,0 +1,13 @@
+    for (; n; n = n->parent)
+        if (n == el)
+            return true;
+    return false;
+}
+
+static unsigned link_flags(void *ctx, const ap_node *el)
+{
+    const ap_layout_config *cfg = ctx;
+    const char *href = ap_node_attr(el, "href");
+    unsigned f = href && cfg->visited && cfg->visited(cfg->visited_ctx, href) ? PRISM_VISITED : 0;
+    if (cfg->hover && contains_node(el, cfg->hover))
+        f |= PRISM_HOVER;

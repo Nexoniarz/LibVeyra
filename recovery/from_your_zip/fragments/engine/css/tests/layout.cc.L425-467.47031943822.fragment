@@ -1,0 +1,43 @@
+                 "BlockFlow <body> 0,0 800x5\n"
+                 "  FlexibleBox <div> 0,0 100x5\n"
+                 "    BlockFlow <div> 90,0 10x5\n"
+                 "    BlockFlow <div> 70,0 20x5\n"));
+    CHECK(expect("inline-flex", "<body><span style='display: inline-flex'><span>ab</span><span>cd</span></span>x",
+                 "BlockFlow <body> 0,0 800x10\n"
+                 "  line 0,0 800x10\n"
+                 "    FlexibleBox <span> 0,0 20x10\n"
+                 "      BlockFlow <span> 0,0 10x10\n"
+                 "        line 0,0 10x10\n"
+                 "          text \"ab\" 0,0 10x10\n"
+                 "      BlockFlow <span> 10,0 10x10\n"
+                 "        line 0,0 10x10\n"
+                 "          text \"cd\" 0,0 10x10\n"
+                 "    text \"x\" 20,0 5x10\n"));
+    /* text-align */
+    CHECK(expect("grid tracks", "<body><div style='display: grid; width: 300px; grid-template-columns: 100px 1fr 2fr; grid-template-rows: 50px 20px; gap: 10px'><div style='grid-column: 1 / 3'></div><div></div><div></div><div style='grid-area: 2 / 2 / 3 / 4'></div></div>",
+                 "BlockFlow <body> 0,0 800x80\n"
+                 "  Grid <div> 0,0 300x80\n"
+                 "    BlockFlow <div> 0,0 170x50\n"
+                 "    BlockFlow <div> 180,0 120x50\n"
+                 "    BlockFlow <div> 0,60 100x20\n"
+                 "    BlockFlow <div> 110,60 190x20\n"));
+    CHECK(expect("aspect-ratio", "<body><div style='width: 100px; aspect-ratio: 2 / 1'></div><div style='height: 30px; aspect-ratio: 1 / 2; float: left'></div><div style='contain: size; contain-intrinsic-height: 25px'><div style='height: 90px'></div></div></body>",
+                 "BlockFlow <body> 0,0 800x75\n"
+                 "  BlockFlow <div> 0,0 100x50\n"
+                 "  BlockFlow <div> 0,50 15x30\n"
+                 "  BlockFlow <div> 0,50 800x25\n"
+                 "    BlockFlow <div> 0,0 800x90\n"));
+    CHECK(expect("table", "<body><table style='border-spacing: 2px 4px'><tr><td style='width:20px;height:10px;padding:0'></td><td colspan=2 style='width:30px;height:10px;padding:0'></td></tr><tr><td style='height:5px;padding:0'></td><td style='padding:0'></td><td style='padding:0'></td></tr></table>",
+                 "BlockFlow <body> 0,0 800x27\n"
+                 "  Table <table> 0,0 56x27\n"
+                 "    TableRow <tr> 2,4 52x10\n"
+                 "      TableCell <td> 0,0 20x10\n"
+                 "      TableCell <td> 22,0 30x10\n"
+                 "    TableRow <tr> 2,18 52x5\n"
+                 "      TableCell <td> 0,0 20x5\n"
+                 "      TableCell <td> 22,0 14x5\n"
+                 "      TableCell <td> 38,0 14x5\n"));
+    CHECK(expect("grid lanes", "<body><div style='display: grid-lanes; grid-template-columns: repeat(3, 50px); width: 150px'><div style='height: 30px'></div><div style='height: 10px'></div><div style='height: 20px'></div><div style='height: 10px'></div><div style='height: 5px; grid-column: 1'></div></div>",
+                 "BlockFlow <body> 0,0 800x35\n"
+                 "  Grid <div> 0,0 150x35\n"
+                 "    BlockFlow <div> 0,0 50x30\n"

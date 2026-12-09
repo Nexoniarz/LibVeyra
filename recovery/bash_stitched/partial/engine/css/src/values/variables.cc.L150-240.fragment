@@ -1,0 +1,91 @@
+        } else {
+            if (starts_custom_property_declaration(args))
+                return false;
+            if (!consume_unparsed_value(args, true, TokenType::Comma, refs, ctx))
+                return false;
+        }
+        if (args.peek().type == TokenType::Comma) {
+            args.consume_including_ws();
+            if (args.at_end() || args.peek().type == TokenType::Comma)
+                return false;
+            continue;
+        }
+        if (args.at_end())
+            break;
+        return false;
+    }
+    return true;
+}
+
+} // namespace
+
+bool consume_unparsed_value(Stream &s, bool restricted, TokenType stop, bool &refs, const Context &ctx)
+{
+    size_t depth = 0;
+    size_t top_level_values = 0;
+    bool top_level_brace = false;
+    bool error = false;
+    for (;;) {
+        const Token &tok = s.peek();
+        if (s.at_end())
+            break;
+        bool at_top = depth == 0;
+        if (tok.block == BlockType::Start && tok.type == TokenType::Function) {
+            ValueId fn = s.peek_function();
+            bool handled = true;
+            if (fn == ValueId::Invalid && dashed_name(tok.value)) { /* a custom function (CSSFunctions) */
+                Stream args = s.block();
+                if (!consume_custom_function(args, refs, ctx))
+                    error = true;
+            } else if (fn == ValueId::Var) {
+                Stream args = s.block();
+                if (!consume_variable_reference(args, refs, ctx))
+                    error = true;
+            } else if (fn == ValueId::Env) {
+                Stream args = s.block();
+                if (!consume_env_reference(args, refs, ctx))
+                    error = true;
+            } else if (fn == ValueId::Attr) {
+                Stream args = s.block();
+                if (!consume_attribute_reference(args, refs, ctx))
+                    error = true;
+            } else if (fn == ValueId::If) {
+                Stream args = s.block();
+                if (!consume_if(args, refs, ctx))
+                    error = true;
+            } else {
+                handled = false;
+            }
+            if (handled) {
+                refs = true;
+                if (error && at_top)
+                    return false;
+                if (restricted && at_top)
+                    top_level_values++;
+                continue;
+            }
+        }
+        if (tok.block == BlockType::Start) {
+            depth++;
+        } else if (tok.block == BlockType::End) {
+            if (depth == 0)
+                break;
+            depth--;
+        } else if (tok.type == stop && depth == 0) {
+            return !error;
+        } else {
+            switch (tok.type) {
+            case TokenType::Delimiter:
+                if (tok.delimiter == '!' && depth == 0)
+                    return !error;
+                break;
+            case TokenType::RightParen:
+            case TokenType::RightBrace:
+            case TokenType::RightBracket:
+            case TokenType::BadString:
+            case TokenType::BadUrl: error = true; break;
+            case TokenType::Semicolon:
+                if (depth == 0)
+                    return !error;
+                break;
+            default: break;

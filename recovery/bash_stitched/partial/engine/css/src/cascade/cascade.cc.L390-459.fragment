@@ -1,0 +1,70 @@
+    }
+    return wd;
+}
+
+namespace {
+
+/* whether the element or an ancestor is a visited link: only then can a
+   :visited rule apply to it */
+bool in_visited_link(const CascadeInput &input)
+{
+    if (!input.rules->uses_visited())
+        return false;
+    if (input.in_visited_link)
+        return *input.in_visited_link;
+    const MatchDom &dom = input.match->dom;
+    for (ElementHandle e = input.element; e; e = dom.parent(e))
+        if (dom.element_state(e, PseudoClass::Visited))
+            return true;
+    return false;
+}
+
+} // namespace
+
+CascadedStyle cascade(const CascadeInput &input)
+{
+    CascadedStyle out = Cascader(input).run();
+    if (in_visited_link(input)) {
+        /* the cascade again with :visited as it is, for the colours */
+        MatchContext visited = *input.match;
+        visited.visited = MatchContext::Visited::AsTheyAre;
+        CascadeInput again = input;
+        again.match = &visited;
+        out.visited_ = std::make_shared<const CascadedStyle>(Cascader(again).run());
+    }
+    return out;
+}
+
+std::vector<AppliedDeclaration> CascadedStyle::applied() const
+{
+    std::vector<AppliedDeclaration> out;
+    if (!state_)
+        return out;
+    for (size_t i = 0; i < state_->matched.size() && i <= 0xFFFF; i++) {
+        const CascadeState::Matched &m = state_->matched[i];
+        if (!m.declarations)
+            continue;
+        for (size_t d = 0; d < m.declarations->size() && d <= 0xFFFF; d++) {
+            const Declaration &decl = (*m.declarations)[d];
+            out.push_back(AppliedDeclaration { &decl, m.sheet,
+                                               CascadePriority(m.origin, decl.important, 0, m.inline_style, false,
+                                                               false, m.layer, uint16_t(i), uint16_t(d)) });
+        }
+    }
+    std::stable_sort(out.begin(), out.end(),
+                     [](const AppliedDeclaration &a, const AppliedDeclaration &b) { return a.priority < b.priority; });
+    return out;
+}
+
+std::optional<CascadedValue> CascadedStyle::reverted(PropertyId id, const CascadePriority &from, ValueId keyword) const
+{
+    return state_ ? state_->reverted(id, from, keyword) : std::nullopt;
+}
+
+std::optional<CascadedValue> CascadedStyle::reverted(std::string_view custom, const CascadePriority &from,
+                                                     ValueId keyword) const
+{
+    return state_ ? state_->reverted(custom, from, keyword) : std::nullopt;
+}
+
+} // namespace aperture::css

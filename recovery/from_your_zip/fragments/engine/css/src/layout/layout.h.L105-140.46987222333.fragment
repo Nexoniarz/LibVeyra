@@ -1,0 +1,36 @@
+    const Box *box;
+    PhysicalOffset at;
+    size_t link;
+    uint8_t edge_x = 0, edge_y = 0; /* as OofCandidate's */
+    /* a containing block other than the padding box, in the border box
+       (a grid area, css-grid-2 9.1), when box is the containing block */
+    bool has_area = false;
+    PhysicalOffset area_origin {};
+    PhysicalSize area_size {};
+};
+/* what every box algorithm does last, once fragment's size is set: its
+   children's relative offsets (against cb_inline x cb_block), then the
+   out-of-flow boxes it's the containing block of laid out and added; the
+   others go to escaping, at static positions in its border box */
+void finish_box(const Box &box, PhysicalBoxFragment &fragment, const std::vector<PendingOof> &oof,
+                LayoutUnit cb_inline, std::optional<LayoutUnit> cb_block, const LayoutContext &ctx,
+                std::vector<OofCandidate> &escaping);
+
+/* replaced.cc: a replaced element's natural width, height and ratio (each may be missing) */
+struct NaturalSize {
+    std::optional<float> width, height, ratio;
+};
+NaturalSize natural_size_of(const Box &box, const LayoutContext &ctx);
+std::optional<float> used_ratio(const ComputedStyle &s, const NaturalSize &n);
+LayoutResult layout_replaced(const Box &box, const ConstraintSpace &space, const LayoutContext &ctx);
+
+/* an atomic inline (inline-block, image, inline-flex...) in a line whose
+   content box is content_inline wide: shrink-to-fit when its width is auto */
+LayoutResult layout_atomic_inline(const Box &box, LayoutUnit content_inline, const LayoutContext &ctx);
+
+/* min-content and max-content inline sizes (css-sizing-3 5), of the border box */
+struct MinMaxSizes {
+    LayoutUnit min_size, max_size;
+};
+/* box's intrinsic sizes (its specified width, when it has one), border box */
+MinMaxSizes compute_min_max_sizes(const Box &box, const LayoutContext &ctx);

@@ -1,0 +1,31 @@
+      if (type === 'click' && !cancelled && activation(target)) cancelled = true;
+    }
+    MOUSE.x = what === 'leave' ? null : x;
+    MOUSE.y = what === 'leave' ? null : y;
+    return cancelled;
+  },
+  dispatch_key(target, type, key, code, mods) {
+    const ev = new KeyboardEvent(type, { bubbles: true, cancelable: true, view: G, key, code,
+      shiftKey: !!(mods & 1), ctrlKey: !!(mods & 2), altKey: !!(mods & 4), metaKey: !!(mods & 8) });
+    ev.isTrusted = true;
+    dispatch(target, ev);
+    if (type === 'keydown' && key === 'Escape' && !ev.defaultPrevented && escape_key()) return true;
+    return ev.defaultPrevented;
+  },
+  loaded() {
+    ready = 'interactive';
+    dispatch(n.doc(), new Event('readystatechange'));
+    dispatch(n.doc(), new Event('DOMContentLoaded', { bubbles: true }));
+    ready = 'complete';
+    dispatch(n.doc(), new Event('readystatechange'));
+    // load goes to window alone: it doesn't come up from the document
+    const ev = new Event('load');
+    ev.target = n.doc();
+    call_listeners(G, ev, Event.AT_TARGET);
+    dispatch(G, new Event('pageshow'));
+  },
+  current_event: () => CURRENT_EVENT,
+  upgrade: el => ce_upgrade(el),
+  connected(el) { if (UPGRADED.has(el)) ce_cb(el, 'connectedCallback'); else ce_upgrade(el); },
+  disconnected(el) { if (UPGRADED.has(el)) ce_cb(el, 'disconnectedCallback'); },
+  worker_event(id, kind, data) {

@@ -1,0 +1,221 @@
+static void start_added(vx_shell *sh, vx_tab *t)
+{
+    t->js_adding = true;
+    for (size_t k = 0; k < t->n_js_added && t->js; k++) { /* running one may add more */
+        const ap_node *n = t->js_added[k];
+        bool known = false;
+        for (size_t i = 0; i < t->n_scripts && !known; i++)
+            known = t->scripts[i].el == n;
+        const char *type = ap_node_attr(n, "type");
+        if (!known && type && ap_ascii_ieq(type, "module")) { /* added modules run when their graph is in */
+            const char *src = ap_node_attr(n, "src");
+            char *url = src ? shell_resolve(t->url, src) : NULL;
+            char *code = src ? NULL : ap_node_text_content(n);
+            if (url || (code && *code))
+                ap_chirp_run_module(t->js, url, code, code ? strlen(code) : 0, NULL);
+            free(url);
+            free(code);
+            continue;
+        }
+        if (known || !is_js_type(type))
+            continue;
+        if (t->n_scripts >= MAX_SCRIPTS) {
+            log_page(sh, VX_LOG_WARN, "This page added more scripts than Vortex runs; the rest were skipped");
+            break;
+        }
+        vx_script s = { .el = n };
+        const char *src = ap_node_attr(n, "src");
+        if (src) {
+            s.url = shell_resolve(t->url, src);
+            s.failed = !s.url;
+        } else {
+            s.code = ap_node_text_content(n);
+            s.len = s.code ? strlen(s.code) : 0;
+            if (!s.len) { /* empty: not started (src set later isn't followed yet) */
+                free(s.code);
+                continue;
+            }
+        }
+        t->scripts = ap_xrealloc(t->scripts, (t->n_scripts + 1) * sizeof(vx_script));
+        t->scripts[t->n_scripts++] = s;
+        size_t i = t->n_scripts - 1;
+        if (s.url)
+            request_script(sh, t, i);
+        if (!s.url || t->scripts[i].ready || t->scripts[i].failed)
+            run_added(sh, t, i);
+    }
+    free(t->js_added);
+    t->js_added = NULL;
+    t->n_js_added = 0;
+    t->js_adding = false;
+}
+
+static bool js_mime(const char *ct)
+{
+    if (!ct || !*ct)
+        return true;
+    char m[96];
+    size_t n = strcspn(ct, ";");
+    if (n >= sizeof(m))
+        return false;
+    for (size_t i = 0; i < n; i++)
+        m[i] = (char)(ct[i] >= 'A' && ct[i] <= 'Z' ? ct[i] + 32 : ct[i]);
+    m[n] = '\0';
+    return strstr(m, "javascript") || strstr(m, "ecmascript") || strstr(m, "jscript");
+}
+
+void shell_script_done(vx_shell *sh, vx_tab *t, const vx_fetch *f, bool ok, ap_http_response *r, const char *err)
+{
+    if (f->slot >= t->n_scripts || !t->js)
+        return;
+    vx_script *s = &t->scripts[f->slot];
+    char msg[700];
+    if (!ok) {
+        snprintf(msg, sizeof(msg), "Script %s didn't load: %s", f->url, err ? err : "the connection failed");
+        log_page(sh, VX_LOG_WARN, msg);
+        s->failed = true;
+    } else {
+        const char *loc = ap_http_header_get(r, "location");
+        const char *ce = ap_http_header_get(r, "content-encoding");
+        if (loc && r->status >= 301 && r->status <= 308 && r->status != 304) {
+            char *to = shell_resolve(f->url, loc);
+            if (to && ++s->hops <= MAX_SCRIPT_HOPS) {
+                free(s->url);
+                s->url = to;
+                const char *why;
+                if (shell_request(sh, t, s->url, AP_REQ_SCRIPT, VX_FETCH_SCRIPT, f->slot, &why))
+                    return;
+            } else {
+                free(to);
+            }
+            s->failed = true;
+            snprintf(msg, sizeof(msg), "Script %s skipped: it redirects too often", f->url);
+            log_page(sh, VX_LOG_WARN, msg);
+        } else if (r->status < 200 || r->status > 299) { /* not an ok status (Fetch: 200-299) */
+            s->failed = true;
+            snprintf(msg, sizeof(msg), "Script %s skipped: the server answered %d", f->url, r->status);
+            log_page(sh, VX_LOG_WARN, msg);
+        } else if (ce && *ce && !ap_ascii_ieq(ce, "identity")) {
+            s->failed = true;
+            snprintf(msg, sizeof(msg), "Script %s skipped: it came compressed as %s", f->url, ce);
+            log_page(sh, VX_LOG_WARN, msg);
+        } else if (!js_mime(ap_http_header_get(r, "content-type"))) {
+            /* a JSON API or an HTML page named in a <script> isn't run */
+            s->failed = true;
+            snprintf(msg, sizeof(msg), "Script %s skipped: it isn't served as JavaScript", f->url);
+            log_page(sh, VX_LOG_WARN, msg);
+        } else {
+            s->code = ap_xstrndup(r->body ? r->body : "", r->body ? r->body_len : 0);
+            s->len = r->body ? r->body_len : 0;
+            s->ready = true;
+        }
+    }
+    if (f->slot >= t->n_parser_scripts)
+        run_added(sh, t, f->slot);
+    else
+        run_ready(sh, t);
+}
+
+void shell_module_done(vx_shell *sh, vx_tab *t, const vx_fetch *f, bool ok, ap_http_response *r, const char *err)
+{
+    if (f->slot >= t->n_mod_urls || !t->js)
+        return;
+    const char *url = t->mod_urls[f->slot];
+    const char *why = err ? err : "the connection failed";
+    char reason[300];
+    if (ok) {
+        const char *loc = ap_http_header_get(r, "location");
+        char *origin = origin_of(t->url), *from = origin_of(f->url);
+        bool cross = strcmp(origin, from) != 0;
+        if (loc && r->status >= 301 && r->status <= 308 && r->status != 304) {
+            char *to = shell_resolve(f->url, loc);
+            vx_req_opts o = { .no_cookies = true, .origin = origin };
+            const char *w = NULL;
+            if (to && ++t->mod_hops[f->slot] <= MAX_SCRIPT_HOPS &&
+                shell_request_ex(sh, t, to, AP_REQ_SCRIPT, VX_FETCH_MODULE, f->slot, &o, &w)) {
+                free(to);
+                free(origin);
+                free(from);
+                return;
+            }
+            free(to);
+            why = "it redirects too often";
+            ok = false;
+        } else if (r->status < 200 || r->status > 299) { /* not an ok status (Fetch: 200-299) */
+            snprintf(reason, sizeof(reason), "the server answered %d", r->status);
+            why = reason;
+            ok = false;
+        } else if (!js_mime(ap_http_header_get(r, "content-type")) || !ap_http_header_get(r, "content-type")) {
+            why = "it isn't served as JavaScript (modules must be)";
+            ok = false;
+        } else if (cross && !ap_cors_allows(r, origin, false, &why)) {
+            ok = false;
+        }
+void shell_module_done(vx_shell *sh, vx_tab *t, const vx_fetch *f, bool ok, ap_http_response *r, const char *err)
+{
+    if (f->slot >= t->n_mod_urls || !t->js)
+        return;
+    const char *url = t->mod_urls[f->slot];
+    const char *why = err ? err : "the connection failed";
+    char reason[300];
+    if (ok) {
+        const char *loc = ap_http_header_get(r, "location");
+        char *origin = origin_of(t->url), *from = origin_of(f->url);
+        bool cross = strcmp(origin, from) != 0;
+        if (loc && r->status >= 301 && r->status <= 308 && r->status != 304) {
+            char *to = shell_resolve(f->url, loc);
+            vx_req_opts o = { .no_cookies = true, .origin = origin };
+            const char *w = NULL;
+            if (to && ++t->mod_hops[f->slot] <= MAX_SCRIPT_HOPS &&
+                shell_request_ex(sh, t, to, AP_REQ_SCRIPT, VX_FETCH_MODULE, f->slot, &o, &w)) {
+                free(to);
+                free(origin);
+                free(from);
+                return;
+            }
+            free(to);
+            why = "it redirects too often";
+            ok = false;
+        } else if (r->status < 200 || r->status > 299) { /* not an ok status (Fetch: 200-299) */
+            snprintf(reason, sizeof(reason), "the server answered %d", r->status);
+            why = reason;
+            ok = false;
+        } else if (!js_mime(ap_http_header_get(r, "content-type")) || !ap_http_header_get(r, "content-type")) {
+            why = "it isn't served as JavaScript (modules must be)";
+            ok = false;
+        } else if (cross && !ap_cors_allows(r, origin, false, &why)) {
+            ok = false;
+        }
+        free(origin);
+        free(from);
+    }
+            return shell_js_mouse(sh, f, what, fx, fy, button, mods);
+        }
+        for (size_t i = 0; i < sh->n_frames; i++) /* back from a frame: it hears the pointer left */
+        return false;
+    unsigned version = t->doc->version;
+    bool cancelled = ap_chirp_dispatch(t->js, el, type);
+    after(sh, t, version);
+    return cancelled;
+}
+
+bool shell_js_key(vx_shell *sh, vx_tab *t, const ap_node *el, const char *type, const char *key, const char *code,
+                  unsigned mods)
+{
+    if (!t || !t->js || !t->doc)
+        return false;
+    if (!el)
+        el = ap_doc_body(t->doc);
+    unsigned version = t->doc->version;
+    bool cancelled = ap_chirp_dispatch_key(t->js, el, type, key, code, mods); /* AP_MOD_* bits are Chirp's */
+    after(sh, t, version);
+    return cancelled;
+}
+
+bool shell_js_click(vx_shell *sh, vx_tab *t, float x, float y)
+{
+    return shell_js_mouse(sh, t, "click", x, y - t->scroll, 0, 0);
+}
+
+bool shell_js_mouse(vx_shell *sh, vx_tab *t, const char *what, float x, float y, int button, unsigned mods)
+{

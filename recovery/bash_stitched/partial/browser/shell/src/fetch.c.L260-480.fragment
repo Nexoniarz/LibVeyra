@@ -1,0 +1,221 @@
+static size_t running_to(const vx_shell *sh, const char *host, int port)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < sh->n_fetches; i++) {
+        const vx_fetch *f = &sh->fetches[i];
+        n += f->task && f->host && f->port == port && strcmp(f->host, host) == 0;
+    }
+    return n;
+}
+
+/* the waiting ones whose host has room now, started (in the order they came) */
+static void start_queued(vx_shell *sh)
+{
+    for (size_t i = 0; i < sh->n_fetches; i++) {
+        vx_fetch *f = &sh->fetches[i];
+        if (!f->queued || running_to(sh, f->host, f->port) >= MAX_PER_HOST)
+            continue;
+        f->task = ap_http_start(f->queued, sh->wake, sh->wake_ctx);
+        free(f->queued);
+        f->queued = NULL;
+    }
+}
+
+void shell_fetch_release(vx_fetch *f)
+{
+    if (f->queued) { /* (never started: its job's strings are still its own) */
+        free(f->queued->host);
+        free(f->queued->request);
+        free(f->queued);
+        f->queued = NULL;
+    }
+    if (f->task)
+        ap_http_task_free(f->task);
+    f->task = NULL;
+    free(f->url);
+    free(f->top);
+    free(f->host);
+    f->url = f->top = f->host = NULL;
+}
+
+    free(f->top);
+    free(f->host);
+    f->url = f->top = f->host = NULL;
+}
+
+bool shell_request_ex(vx_shell *sh, vx_tab *t, const char *url, ap_request_type type, vx_fetch_kind kind,
+                      size_t slot, const vx_req_opts *o, const char **why)
+{
+    static const vx_req_opts get = { 0 };
+    if (!o)
+        o = &get;
+    ap_url u, page;
+    *why = NULL;
+    /* a data: URL (scripts, stylesheets, fetch and XHR, fonts): its contents
+       are the answer, a 200 with its type; handed over at the next poll, as
+       an answer from the network would be (images decode theirs where they
+       load them) */
+    if (ap_ascii_nieq(url, "data:", 5) && kind != VX_FETCH_IMAGE && kind != VX_FETCH_FAVICON &&
+        kind != VX_FETCH_DOWNLOAD && kind != VX_FETCH_DOCUMENT) {
+        char *mime;
+        unsigned char *data;
+        size_t len;
+        if (!ap_data_url_parse(url, &mime, &data, &len)) {
+            *why = "not a valid data: URL";
+            return false;
+        }
+        ap_http_response *r = ap_xcalloc(1, sizeof(*r));
+        r->status = 200;
+        r->reason = ap_xstrdup("OK");
+        r->headers = ap_xcalloc(1, sizeof(ap_http_header));
+        r->headers[0].name = ap_xstrdup("Content-Type");
+        r->headers[0].value = mime;
+        r->n_headers = 1;
+        r->body = (char *)data; /* (NUL-terminated past len) */
+        r->body_len = len;
+        sh->fetches = ap_xrealloc(sh->fetches, (sh->n_fetches + 1) * sizeof(vx_fetch));
+        vx_fetch *f = &sh->fetches[sh->n_fetches++];
+        memset(f, 0, sizeof(*f));
+        f->tab = t->id;
+        f->gen = t->gen;
+        f->url = ap_xstrdup(url);
+        f->top = ap_xstrdup(t->url);
+        f->kind = kind;
+        f->slot = slot;
+        f->no_cookies = true;
+        f->ready = r;
+        if (sh->wake)
+            sh->wake(sh->wake_ctx);
+        return true;
+    }
+    if (ap_url_parse(url, NULL, &u) != AP_URL_OK || !u.host || !*u.host) {
+        *why = "not a valid address";
+        return false;
+    }
+    if (ap_url_parse(t->url, NULL, &page) != AP_URL_OK) {
+        ap_url_free(&u);
+        *why = "the page has no address";
+        return false;
+    }
+    bool https = strcmp(u.scheme, "https") == 0;
+    bool ok = false;
+    char *to = NULL;
+    uint64_t log_id = 0;
+    ap_dns_plan plan;
+    ap_dns_plan_for(vx_profile_dns(sh->p), u.host, &plan);
+    if (strcmp(u.scheme, "http") != 0 && !https) {
+        *why = "only http(s) subresources load";
+    } else if (ap_mixed_content_check(&page, &u, type) == AP_MIXED_BLOCK) {
+        *why = "insecure content on a secure page"; /* whatever the transport hook's setting says */
+    } else {
+        ap_request req = { .url = &u, .initiator = &page, .type = type, .tab_id = t->id };
+        ap_verdict v = vx_profile_run_request_logged(sh->p, &req, ap_dns_via_name(plan.via), &to, &log_id);
+        if (v == AP_VERDICT_BLOCK) {
+            *why = "blocked by Shield";
+        } else if (v == AP_VERDICT_REDIRECT) {
+            /* an upgrade or a rewrite: ask again for where it points */
+            fail_log(sh, log_id);
+            ap_url_free(&u);
+            ap_url_free(&page);
+            bool r = to && strcmp(to, url) != 0 && shell_request_ex(sh, t, to, type, kind, slot, o, why);
+            free(to);
+            return r;
+        } else if (https && !ap_tls_backend()) {
+            *why = "no TLS in this build";
+        } else if (shell_proxy_problem(sh, u.host) || plan.via == AP_DNS_VIA_PROXY ||
+                   (plan.via == AP_DNS_VIA_DOH && !plan.fallback_to_system)) {
+            *why = "the proxy or secure-DNS settings don't allow it yet";
+        } else {
+            ok = true;
+        }
+        if (!ok)
+            fail_log(sh, log_id);
+    }
+    if (ok) {
+        vx_settings *s = vx_profile_settings(sh->p);
+        ap_identity_strings id;
+        vx_profile_identity(sh->p, u.host, &id);
+        const char *method = o->method ? o->method : "GET";
+        bool safe = !strcmp(method, "GET") || !strcmp(method, "HEAD") || !strcmp(method, "OPTIONS");
+        ap_cookie_context cc = { .url = &u, .top_level = &page, .safe_method = safe };
+        char *cookies = o->no_cookies ? NULL : ap_cookie_jar_header(vx_profile_cookies(sh->p), &cc, (double)time(NULL));
+        char *ref = referrer(sh, &page, &u);
+        const char *accept = type == AP_REQ_STYLESHEET ? "text/css,*/*;q=0.1"
+                             : type == AP_REQ_IMAGE ? "image/jxl,image/webp,image/yapf,image/png,image/*;q=0.8,*/*;q=0.5"
+                                                    : "*/*";
+        bool page_lang = false;
+        for (size_t i = 0; i < o->n_headers; i++) {
+            if (ap_ascii_ieq(o->headers[i].name, "accept"))
+                accept = NULL; /* the page's own */
+            if (ap_ascii_ieq(o->headers[i].name, "accept-language"))
+                page_lang = true;
+        }
+        ap_http_header base[] = {
+            { "User-Agent", id.user_agent },
+            { "Accept", (char *)accept },
+            { "Accept-Language", page_lang ? NULL : (char *)vx_settings_get_string(s, "content.languages") },
+            { "Origin", (char *)o->origin },
+            { "Referer", ref },
+            { "Cookie", cookies },
+            { "Sec-GPC", vx_settings_get_bool(s, "privacy.gpc") ? "1" : NULL },
+        };
+        size_t nb = sizeof(base) / sizeof(base[0]);
+        ap_http_header *headers = ap_xmalloc((nb + o->n_headers) * sizeof(*headers));
+        memcpy(headers, base, sizeof(base));
+        if (o->n_headers)
+            memcpy(headers + nb, o->headers, o->n_headers * sizeof(*headers));
+        ap_http_job job = { .host = ap_xstrdup(u.host),
+                            .port = ap_url_effective_port(&u),
+                            .ipv6 = vx_settings_get_bool(s, "dns.ipv6"),
+                            .tls = https,
+                            .head = !strcmp(method, "HEAD") };
+        if (o->body || (!safe && strcmp(method, "DELETE")))
+            job.request = ap_http_request_body(method, &u, headers, nb + o->n_headers, o->body, o->body_len,
+                                               &job.request_len);
+        else
+            job.request = ap_http_request(method, &u, headers, nb + o->n_headers);
+        free(headers);
+        ap_http_limits_default(&job.limits);
+        job.limits.max_body = 8u << 20; /* a stylesheet; Prism reads 8 MiB of it at most */
+        if (kind == VX_FETCH_SCRIPT || kind == VX_FETCH_XHR || kind == VX_FETCH_MODULE) /* app bundles, API answers */
+            job.limits.max_body = 32u << 20;
+        if (kind == VX_FETCH_FONT)
+            job.limits.max_body = 16u << 20;
+        if (kind == VX_FETCH_DOWNLOAD) /* (a file kept whole until it's written) */
+            job.limits.max_body = shell_download_body_limit();
+        if (kind == VX_FETCH_IMAGE || kind == VX_FETCH_FAVICON) { /* decoded where it downloads, not on the window's thread */
+            job.limits.max_body = kind == VX_FETCH_FAVICON ? 1u << 20 : 48u << 20;
+            job.then = shell_image_decode_job;
+            job.then_free = shell_image_job_free;
+            job.then_ctx = kind == VX_FETCH_IMAGE ? (void *)shell_image_fragment(url) : NULL;
+        }
+        free(cookies);
+        free(ref);
+        sh->fetches = ap_xrealloc(sh->fetches, (sh->n_fetches + 1) * sizeof(vx_fetch));
+        vx_fetch *f = &sh->fetches[sh->n_fetches++];
+        memset(f, 0, sizeof(*f));
+        f->tab = t->id;
+        f->gen = t->gen;
+        f->url = ap_url_serialize(&u, false);
+        f->top = ap_xstrdup(t->url);
+        f->log_id = log_id;
+        f->kind = kind;
+        f->slot = slot;
+        f->no_cookies = o->no_cookies;
+        f->host = ap_xstrdup(job.host), f->port = job.port;
+        if (running_to(sh, f->host, f->port) >= MAX_PER_HOST) { /* (it waits for one of them) */
+            f->queued = ap_xmalloc(sizeof(ap_http_job));
+            *f->queued = job;
+        } else {
+            f->task = ap_http_start(&job, sh->wake, sh->wake_ctx);
+        }
+    }
+    ap_url_free(&u);
+    ap_url_free(&page);
+    return ok;
+}
+
+/* "text/html; charset=UTF-8" -> "text/html" and "UTF-8" (both heap; charset may be NULL). */
+static void content_type(const char *ct, char **mime, char **charset)
+{
+    *charset = NULL;

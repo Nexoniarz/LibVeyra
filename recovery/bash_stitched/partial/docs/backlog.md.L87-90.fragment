@@ -1,0 +1,4 @@
+- [ ] Shadow DOM (deferred: style)
+- [ ] Incremental box-tree rebuilds (deferred: box tree)
+- [ ] 3D transforms composed in 3D (deferred: painting)
+- [ ] Painting on the GPU, or with SIMD and threads: a full repaint of a glass-heavy page is ~80 ms in software; Chrome's is ~2 ms on the GPU

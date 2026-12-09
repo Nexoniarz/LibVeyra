@@ -1,0 +1,10 @@
+  querySelectorAll(sel) { return list(n.query(this, String(sel), true)); },
+  getElementsByTagName(tag) {
+    tag = String(tag);
+    return list(n.query(this, tag === '*' ? '*' : tag.replace(/[^\w-]/g, '\\$&'), true));
+  },
+  getElementsByClassName(names) {
+    const sel = String(names).trim().split(/\s+/).filter(Boolean).map(c => '.' + css_escape(c)).join('');
+    return sel ? list(n.query(this, sel, true)) : list([]);
+  },
+};

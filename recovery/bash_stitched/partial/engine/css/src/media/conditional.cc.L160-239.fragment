@@ -1,0 +1,80 @@
+        begin.push_back(static_cast<uint32_t>(tokenizer.previous_offset()));
+        end.push_back(static_cast<uint32_t>(tokenizer.offset()));
+    }
+}
+
+bool consume_any_value(Stream &s)
+{
+    while (!s.at_end()) {
+        if (s.peek().block == BlockType::Start) {
+            Stream inner = s.block();
+            if (!consume_any_value(inner))
+                return false;
+        } else if (allowed_for_any_value(s.peek())) {
+            s.consume();
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
+ConditionalNodePtr ConditionalParser::consume_condition(Stream &s, Mode mode)
+{
+    if (consume_if_ident(s, "not"))
+        return ConditionalNode::make_not(consume_inner(s));
+    ConditionalNodePtr result = consume_inner(s);
+    if (at_ident(s.peek(), "and")) {
+        while (result && consume_if_ident(s, "and"))
+            result = ConditionalNode::make_and(result, consume_inner(s));
+    } else if (result && at_ident(s.peek(), "or") && mode != Mode::WithoutOr) {
+        while (result && consume_if_ident(s, "or"))
+            result = ConditionalNode::make_or(result, consume_inner(s));
+    }
+    return result;
+}
+
+ConditionalNodePtr ConditionalParser::consume_inner(Stream &s)
+{
+    if (s.peek().type == TokenType::LeftParen) {
+        size_t start = s.save();
+        Stream inner = s.block();
+        inner.consume_ws();
+        size_t savepoint = inner.save();
+        ConditionalNodePtr node = consume_leaf(inner);
+        if (!node) {
+            inner.restore(savepoint);
+            node = consume_condition(inner);
+        }
+        if (node && inner.at_end()) { /* RestoringBlockGuard::Release */
+            s.consume_ws();
+            return ConditionalNode::make_nested(std::move(node));
+        }
+        s.restore(start);
+    } else if (s.peek().type == TokenType::Function) {
+        size_t savepoint = s.save();
+        if (ConditionalNodePtr function = consume_function(s)) {
+            s.consume_ws();
+            return function;
+        }
+        s.restore(savepoint);
+    }
+    return consume_general_enclosed(s);
+}
+
+ConditionalNodePtr ConditionalParser::consume_general_enclosed(Stream &s)
+{
+    if (s.peek().type != TokenType::LeftParen && s.peek().type != TokenType::Function)
+        return nullptr;
+    size_t first = static_cast<size_t>(s.data() - source_.tokens.data()) + s.save();
+    Stream inner = s.block();
+    inner.consume_ws();
+    if (!consume_any_value(inner))
+        return nullptr;
+    size_t last = static_cast<size_t>(s.data() - source_.tokens.data()) + s.save() - 1;
+    std::string text(source_.text.substr(source_.begin[first], source_.end[last] - source_.begin[first]));
+    s.consume_ws();
+    return std::make_shared<UnknownNode>(std::move(text));
+}
+
+} // namespace aperture::css

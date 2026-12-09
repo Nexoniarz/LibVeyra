@@ -1,0 +1,13 @@
+    const old = native_n.attr(el, name);
+    const r = native_n.removeAttr(el, name);
+    if (old !== null && old !== undefined) mo_queue('attributes', el, { attributeName: String(name).toLowerCase(), oldValue: old });
+    return r;
+  },
+  setHTML(el, html) {
+    if (!MO_COUNT && !RO_ALL.size && !IO_ALL.size) return native_n.setHTML(el, html);
+    const removed = children_of(el);
+    const r = native_n.setHTML(el, html);
+    const added = children_of(el);
+    if (removed.length || added.length) mo_queue('childList', el, { addedNodes: added, removedNodes: removed });
+    return r;
+  },

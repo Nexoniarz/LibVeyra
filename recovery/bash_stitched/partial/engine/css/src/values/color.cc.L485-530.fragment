@@ -1,0 +1,46 @@
+};
+
+/* Blink's ConsumeColorMixFunction */
+Maybe color_mix(Stream &s, const Context &ctx, bool only_absolute)
+{
+    size_t save = s.save();
+    Stream args = s.block();
+    args.consume_ws();
+    auto fail = [&] {
+        s.restore(save);
+        return std::nullopt;
+    };
+    Value mix;
+    mix.kind = ValueKind::ColorMix;
+    mix.items.resize(6);
+    if (!consume_interpolation_space(args, mix.items[0], mix.items[1]))
+        return fail();
+    if (mix.items[0].kind != ValueKind::Keyword || mix.items[0].id != ValueId::Invalid)
+        if (!consume_comma(args))
+            return fail();
+    for (int i : { 2, 4 }) {
+        if (i == 4 && !consume_comma(args))
+            return fail();
+        Maybe color = consume_color(args, ctx, only_absolute);
+        Maybe percent = consume_percent(args, ctx, ValueRange::All);
+        if (!color && !(color = consume_color(args, ctx, only_absolute)))
+            return fail();
+        if (percent && percent->is_numeric() && (percent->number < 0 || percent->number > 100))
+            return fail();
+        mix.items[i] = std::move(*color);
+        if (percent)
+            mix.items[i + 1] = std::move(*percent);
+    }
+    if (!args.at_end())
+        return fail();
+    s.consume_ws();
+    return mix;
+}
+
+} // namespace
+
+bool is_color_keyword(ValueId id)
+{
+    return (id >= ValueId::Aqua && id <= ValueId::InternalCurrentSearchTextColor) ||
+           (id >= ValueId::Aliceblue && id <= ValueId::Yellowgreen) || id == ValueId::Menu;
+}

@@ -1,0 +1,44 @@
+            sh->tab_scroll -= d; /* paint clamps it */
+            if (sh->tab_scroll < 0)
+                sh->tab_scroll = 0;
+static bool key_down(vx_shell *sh, const ap_event *ev, double now)
+{
+    unsigned m = ev->mods;
+    bool ctrl = m & AP_MOD_CTRL, shift = m & AP_MOD_SHIFT, alt = m & AP_MOD_ALT;
+    sh->caret_epoch = now;
+    if ((sh->focus == FOCUS_NONE || sh->focus == FOCUS_PAGE) && !ctrl && !alt && !(m & AP_MOD_SUPER))
+        ap_activation_notify(&sh->activation, now); /* keys for the page, not the browser's shortcuts */
+    char combo[48];
+    if (key_combo(ev, combo, sizeof(combo))) {
+        vx_panel panel = vx_panel_for_shortcut(combo);
+        if (panel != VX_PANEL_NONE &&
+            !(panel == VX_PANEL_DEVTOOLS && !vx_settings_get_bool(vx_profile_settings(sh->p), "devtools.enabled"))) {
+            toggle_panel(sh, panel);
+            return true;
+        }
+    }
+    if (ctrl && !alt) {
+        switch (ev->key) {
+        case 'D': /* bookmark the page, as every browser does */
+            if (!shift) {
+                toggle_bookmark(sh);
+                return true;
+            }
+            break;
+        case 'C': { /* the page's selected text (a focused field copies its own) */
+            if (sh->focus != FOCUS_NONE)
+                break;
+            vx_tab *st = active_tab(sh);
+            ap_text_pos a, b;
+            const ap_page *pg = st->page ? st->page : st->stale;
+            if (pg && shell_selection(st, &a, &b)) {
+                char *txt = ap_page_selected_text(pg, a, b);
+                copy_text(sh, txt);
+                free(txt);
+            }
+            return true;
+        }
+        case 'A':
+            if (sh->focus == FOCUS_NONE) { /* (in a field: its own text) */
+                memset(&active_tab(sh)->sel, 0, sizeof active_tab(sh)->sel);
+    if (ev->key >= '0' && ev->key <= '9') {

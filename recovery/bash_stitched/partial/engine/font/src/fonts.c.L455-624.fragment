@@ -1,0 +1,170 @@
+    free(fs);
+}
+
+/* --- matching ------------------------------------------------------------ */
+
+static ap_font *face_font(face *e)
+{
+    if (!e->font && !e->broken) {
+        e->font = ap_font_map(e->path, e->index);
+        if (!e->font)
+            e->broken = true;
+    }
+    return e->font;
+}
+
+static const char *const sans_fallbacks[] = { "inter", "noto sans", "dejavu sans", "liberation sans", "cantarell",
+                                              "segoe ui", "arial", "helvetica", "roboto", "ubuntu", NULL };
+static const char *const serif_fallbacks[] = { "noto serif", "dejavu serif", "liberation serif", "times new roman",
+                                               "georgia", NULL };
+static const char *const mono_fallbacks[] = { "jetbrains mono", "jetbrainsmono nerd font mono", "jetbrainsmono nerd font", "noto sans mono", "dejavu sans mono",
+                                              "liberation mono", "cascadia mono", "consolas", "courier new", NULL };
+
+/* Distance of a face to the wanted weight/style: lower is better. */
+static int face_score(const face *e, int weight, bool italic)
+{
+    /* a variable face covers its whole range exactly */
+    int w = weight < e->wmin ? e->wmin - weight : weight > e->wmax ? weight - e->wmax : 0;
+    return (e->italic != italic ? 10000 : 0) + w;
+}
+
+static int find_family(ap_fonts *fs, const char *family, int weight, bool italic)
+{
+    int best = -1, best_score = 0;
+    for (size_t i = 0; i < fs->n_faces; i++) {
+        face *e = &fs->faces[i];
+        if (e->broken || strcmp(e->family, family) != 0)
+            continue;
+        int sc = face_score(e, weight, italic);
+        if (best < 0 || sc < best_score) {
+            best = (int)i;
+            best_score = sc;
+        }
+    }
+    return best;
+}
+
+/* Faces for a style, in order: what it names, then the generic fallbacks. */
+#define MAX_CHAIN 12
+typedef struct {
+    int faces[MAX_CHAIN];
+    int n;
+} chain;
+
+static void chain_add(chain *c, int f)
+{
+    if (f < 0 || c->n == MAX_CHAIN)
+        return;
+    for (int i = 0; i < c->n; i++)
+        if (c->faces[i] == f)
+            return;
+    c->faces[c->n++] = f;
+}
+
+static void chain_generic(ap_fonts *fs, chain *c, const char *const *list, int weight, bool italic)
+{
+    for (int i = 0; list[i]; i++)
+        chain_add(c, find_family(fs, list[i], weight, italic));
+}
+
+/* Pages name long family lists ("-apple-system, Segoe UI, Roboto, ...")
+ * on thousands of elements; resolving one means a scan of every face per
+ * name, so the result is kept. */
+#define CHAIN_CACHE 512
+struct chain_entry {
+    char *family;
+    int weight;
+    bool italic;
+    size_t n_faces; /* the faces it was resolved against */
+    chain c;
+};
+
+static void free_chains(ap_fonts *fs)
+{
+    if (!fs->chains)
+        return;
+    for (size_t i = 0; i < CHAIN_CACHE; i++)
+        free(fs->chains[i].family);
+    free(fs->chains);
+    fs->chains = NULL;
+}
+
+static void build_chain_uncached(ap_fonts *fs, const ap_text_style *st, chain *c);
+
+static void build_chain(ap_fonts *fs, const ap_text_style *st, chain *c)
+{
+    ensure_scanned(fs);
+    const char *family = st->family && *st->family ? st->family : "sans-serif";
+    int weight = st->weight > 0 ? st->weight : 400;
+    uint32_t h = 2166136261u;
+    for (const char *p = family; *p; p++)
+        h = (h ^ (unsigned char)*p) * 16777619u;
+    h = (h ^ (uint32_t)weight) * 16777619u;
+    h = (h ^ (uint32_t)st->italic) * 16777619u;
+    if (!fs->chains)
+        fs->chains = ap_xcalloc(CHAIN_CACHE, sizeof(chain_entry));
+    chain_entry *e = &fs->chains[h % CHAIN_CACHE];
+    if (e->family && e->weight == weight && e->italic == st->italic && e->n_faces == fs->n_faces &&
+        strcmp(e->family, family) == 0) {
+        bool stale = false; /* a face that failed to load since: resolve again, past it */
+        for (int i = 0; i < e->c.n && !stale; i++)
+            stale = fs->faces[e->c.faces[i]].broken;
+        if (!stale) {
+            *c = e->c;
+            return;
+        }
+    }
+    build_chain_uncached(fs, st, c);
+    free(e->family);
+    e->family = ap_xstrdup(family);
+    e->weight = weight;
+    e->italic = st->italic;
+    e->n_faces = fs->n_faces;
+    e->c = *c;
+}
+
+static void build_chain_uncached(ap_fonts *fs, const ap_text_style *st, chain *c)
+{
+    ensure_scanned(fs);
+    c->n = 0;
+    int weight = st->weight > 0 ? st->weight : 400;
+    const char *list = st->family && *st->family ? st->family : "sans-serif";
+    char *copy = ap_xstrdup(list);
+    bool mono = false;
+    for (char *tok = strtok(copy, ","); tok; tok = strtok(NULL, ",")) {
+        while (*tok == ' ' || *tok == '"' || *tok == '\'')
+            tok++;
+        char *end = tok + strlen(tok);
+        while (end > tok && (end[-1] == ' ' || end[-1] == '"' || end[-1] == '\''))
+            *--end = '\0';
+        char *name = normalize_family(tok);
+        if (strcmp(name, "sans-serif") == 0 || strcmp(name, "system-ui") == 0 || strcmp(name, "ui-sans-serif") == 0)
+            chain_generic(fs, c, sans_fallbacks, weight, st->italic);
+        else if (strcmp(name, "serif") == 0)
+            chain_generic(fs, c, serif_fallbacks, weight, st->italic);
+        else if (strcmp(name, "monospace") == 0 || strcmp(name, "ui-monospace") == 0) {
+            chain_generic(fs, c, mono_fallbacks, weight, st->italic);
+            mono = true;
+        } else
+            chain_add(c, find_family(fs, name, weight, st->italic));
+        free(name);
+    }
+    free(copy);
+    chain_generic(fs, c, mono ? mono_fallbacks : sans_fallbacks, weight, st->italic);
+    if (c->n == 0) /* no family known at all: anything that loads */
+        for (size_t i = 0; i < fs->n_faces && c->n < 1; i++)
+            if (face_font(&fs->faces[i]))
+                chain_add(c, (int)i);
+}
+
+ap_font *ap_fonts_match(ap_fonts *fs, const ap_text_style *style)
+{
+    chain c;
+    build_chain(fs, style, &c);
+    for (int i = 0; i < c.n; i++) {
+        ap_font *f = face_font(&fs->faces[c.faces[i]]);
+        if (f)
+            return f;
+    }
+    return NULL;
+}

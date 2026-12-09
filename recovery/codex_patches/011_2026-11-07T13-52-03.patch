@@ -1,0 +1,13 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/tests/layout.cc
+@@
+     CHECK(expect("flex column preferred ratio overrides natural ratio",
+@@
+                  "    Replaced <canvas> 0,0 40x40\n"));
++    CHECK(expect("flex ratio-only SVG has no natural minimum",
++                 "<body><div style='display: flex; width: 100px'>"
++                 "<svg viewBox='0 0 200 200'></svg></div>",
++                 "BlockFlow <body> 0,0 800x100\n"
++                 "  FlexibleBox <div> 0,0 100x100\n"
++                 "    Replaced <svg> 0,0 100x100\n"));
+*** End Patch

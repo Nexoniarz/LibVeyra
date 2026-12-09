@@ -1,0 +1,50 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/tests/layout.cc
+@@
+     CHECK(expect("flex shrink", "<body><div style='display: flex; width: 100px'><div style='width: 100px'>aa</div><div style='width: 100px; flex-shrink: 3'>bb</div></div>",
+@@
+                  "        text \"bb\" 0,0 10x10\n"));
++    CHECK(expect("flex replaced transferred minimum",
++                 "<body><div style='display: flex; width: 0; height: 40px; align-items: start'>"
++                 "<canvas width=200 height=100 style='width: 100px; height: 30px'></canvas></div>",
++                 "BlockFlow <body> 0,0 800x40\n"
++                 "  FlexibleBox <div> 0,0 0x40\n"
++                 "    Replaced <canvas> 0,0 60x30\n"));
++    CHECK(expect("flex column transferred minimum",
++                 "<body><div style='display: flex; flex-direction: column; width: 30px; height: 0'>"
++                 "<canvas width=200 height=100 style='height: 100px'></canvas></div>",
++                 "BlockFlow <body> 0,0 800x0\n"
++                 "  FlexibleBox <div> 0,0 30x0\n"
++                 "    Replaced <canvas> 0,0 30x15\n"));
++    CHECK(expect("flex minimum cross constraint",
++                 "<body><div style='display: flex; width: 0; height: 40px; align-items: start'>"
++                 "<canvas width=40 height=20 style='width: 100px; min-height: 30px'></canvas></div>",
++                 "BlockFlow <body> 0,0 800x40\n"
++                 "  FlexibleBox <div> 0,0 0x40\n"
++                 "    Replaced <canvas> 0,0 60x30\n"));
++    CHECK(expect("flex non-replaced transferred minimum",
++                 "<body><div style='display: flex; width: 0; height: 40px; align-items: start'>"
++                 "<div style='aspect-ratio: 2; height: 30px'><div style='width: 80px'></div></div></div>",
++                 "BlockFlow <body> 0,0 800x40\n"
++                 "  FlexibleBox <div> 0,0 0x40\n"
++                 "    BlockFlow <div> 0,0 80x30\n"
++                 "      BlockFlow <div> 0,0 80x0\n"));
++    CHECK(expect("flex natural ratio uses content box",
++                 "<body><div style='display: flex; width: 0; height: 40px; align-items: start'>"
++                 "<canvas width=40 height=20 style='height: 30px; box-sizing: border-box; padding: 5px; border: 1px solid'></canvas></div>",
++                 "BlockFlow <body> 0,0 800x40\n"
++                 "  FlexibleBox <div> 0,0 0x40\n"
++                 "    Replaced <canvas> 0,0 48x30\n"));
++    CHECK(expect("flex definite stretched cross size",
++                 "<body><div style='display: flex; width: 150px; height: 100px'>"
++                 "<canvas width=40 height=20 style='flex-shrink: 0'></canvas></div>",
++                 "BlockFlow <body> 0,0 800x100\n"
++                 "  FlexibleBox <div> 0,0 150x100\n"
++                 "    Replaced <canvas> 0,0 200x100\n"));
++    CHECK(expect("flex wrapped cross size is indefinite",
++                 "<body><div style='display: flex; flex-wrap: wrap; width: 150px; height: 100px'>"
++                 "<canvas width=40 height=20 style='flex-shrink: 0'></canvas></div>",
++                 "BlockFlow <body> 0,0 800x100\n"
++                 "  FlexibleBox <div> 0,0 150x100\n"
++                 "    Replaced <canvas> 0,0 40x100\n"));
+*** End Patch

@@ -1,0 +1,8 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/docs/conformance.md
+@@
+-zero, percentages do not become natural lengths, and `preserveAspectRatio:
+-none` suppresses a viewBox-derived ratio. Layout receives this optional
++zero, percentages do not become natural lengths, and `preserveAspectRatio="none"`
++suppresses a viewBox-derived ratio. Layout receives this optional
+*** End Patch

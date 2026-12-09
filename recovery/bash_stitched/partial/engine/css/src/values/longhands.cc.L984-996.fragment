@@ -1,0 +1,13 @@
+    }
+    s.consume_ws();
+    Value v = Value::list(ValueKind::Function, { Value::list(ValueKind::List, std::move(items)) });
+    v.id = ValueId::Symbols;
+    return v;
+}
+
+/* Blink's ConsumeCounter: a name and its integer; for counter-reset
+   (CSSCounterResetReversed, experimental in Chrome 156) reversed(name),
+   which has no integer unless given */
+Maybe counter(Stream &s, const Context &ctx, int default_value, bool reversed_allowed)
+{
+    if (s.peek_id() == ValueId::None)

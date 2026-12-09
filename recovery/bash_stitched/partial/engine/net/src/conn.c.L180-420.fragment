@@ -1,0 +1,241 @@
+{
+    size_t at = (size_t)-1;
+    for (size_t i = 0; i < r->n_headers; i++)
+        if (ap_ascii_ieq(r->headers[i].name, "content-encoding"))
+            at = i;
+    if (at == (size_t)-1 || !r->body_len)
+        return true;
+    const char *ce = r->headers[at].value;
+    bool gzip = ap_ascii_ieq(ce, "gzip") || ap_ascii_ieq(ce, "x-gzip");
+    if (!gzip && !ap_ascii_ieq(ce, "deflate"))
+        return true; /* not ours to undo (we never ask for others) */
+    size_t n;
+    uint8_t *d = ap_inflate((const uint8_t *)r->body, r->body_len, gzip ? AP_INFLATE_GZIP : AP_INFLATE_AUTO, max, &n,
+                            error);
+    if (!d) {
+        ap_http_response_free(r);
+        return false;
+    }
+    free(r->body);
+    r->body = (char *)d;
+    r->body_len = n;
+    free(r->headers[at].name);
+    free(r->headers[at].value);
+    memmove(&r->headers[at], &r->headers[at + 1], (r->n_headers - at - 1) * sizeof(r->headers[0]));
+    r->n_headers--;
+    return true;
+}
+
+bool ap_http_exchange(ap_conn *conn, const char *request, bool head, const ap_http_limits *limits,
+                      const atomic_int *cancel, ap_http_response *out, const char **error)
+{
+    return ap_http_exchange_n(conn, request, strlen(request), head, limits, cancel, out, error);
+}
+
+bool ap_http_exchange_n(ap_conn *conn, const char *request, size_t request_len, bool head,
+                        const ap_http_limits *limits, const atomic_int *cancel, ap_http_response *out,
+                        const char **error)
+{
+    memset(out, 0, sizeof(*out));
+    ap_http_limits lim;
+    if (limits)
+        lim = *limits;
+    else
+        ap_http_limits_default(&lim);
+    bool ok = false;
+    *error = NULL;
+    for (size_t sent = 0, n = request_len; sent < n;) {
+        long w = conn->ops->write(conn->impl, request + sent, n - sent, lim.idle_ms);
+        if (w <= 0) {
+            *error = w == AP_CONN_TIMEOUT ? "the server stopped answering" : "the connection broke while sending";
+            break;
+        }
+        sent += (size_t)w;
+    }
+    if (!*error) {
+        ap_http_parser *p = ap_http_parser_new(head, &lim);
+        char buf[16384];
+        ap_http_state st = AP_HTTP_MORE;
+        while (st == AP_HTTP_MORE) {
+            long r = conn->ops->read(conn->impl, buf, sizeof(buf), lim.idle_ms);
+            if (r > 0) {
+                st = ap_http_parser_feed(p, buf, (size_t)r);
+            } else if (r == 0) {
+                st = ap_http_parser_eof(p);
+            } else {
+                *error = r == AP_CONN_TIMEOUT ? "the server stopped answering" : "the connection broke";
+                break;
+            }
+        }
+        if (st == AP_HTTP_DONE) {
+            ap_http_parser_take(p, out);
+            ok = unpack(out, lim.max_body, error);
+        } else if (st == AP_HTTP_ERROR) {
+            *error = ap_http_parser_error(p);
+        }
+        ap_http_parser_free(p);
+    }
+    if (!ok && cancel && atomic_load(cancel))
+        *error = "cancelled";
+    conn->ops->close(conn->impl);
+    conn->impl = NULL;
+    return ok;
+}
+
+bool ap_http_fetch(const ap_http_job *job, const atomic_int *cancel, ap_http_response *out, const char **error)
+{
+    memset(out, 0, sizeof(*out));
+    if (job->tls && !ap_tls_backend()) {
+        *error = "HTTPS isn't available in this build (no TLS library)";
+        return false;
+    }
+    ap_conn c;
+    if (!ap_tcp_connect(&c, job->host, job->port, job->ipv6, job->limits.connect_ms, cancel, error))
+        return false;
+    if (job->tls && !ap_tls_wrap(&c, job->host, job->trust_only_pem, job->limits.connect_ms, cancel, error))
+        return false;
+    ap_http_response tls_info = { 0 }; /* (read now: the exchange closes the connection) */
+    if (job->tls)
+        ap_tls_describe(&c, &tls_info);
+    size_t n = job->request_len ? job->request_len : strlen(job->request);
+    bool ok = ap_http_exchange_n(&c, job->request, n, job->head, &job->limits, cancel, out, error);
+    if (ok) {
+        out->tls_version = tls_info.tls_version, out->tls_cipher = tls_info.tls_cipher;
+        out->cert_subject = tls_info.cert_subject, out->cert_issuer = tls_info.cert_issuer;
+        out->tls_bits = tls_info.tls_bits;
+    } else {
+        ap_http_response_free(&tls_info);
+    }
+    return ok;
+}
+
+/* --- worker threads ------------------------------------------------------ */
+
+/* A task is owned twice: by the worker until it finishes, and by whoever
+ * started it until ap_http_task_free. The last one out frees it. An owner
+ * that lets go early (a stuck lookup can't be interrupted) orphans it: the
+ * worker then never calls wake, so a closed window is never poked. */
+
+#ifdef _WIN32
+typedef SRWLOCK lock_t;
+typedef CONDITION_VARIABLE cond_t;
+#define lock_init(l) InitializeSRWLock(l)
+#define lock_free(l) ((void)(l))
+#define lock(l) AcquireSRWLockExclusive(l)
+#define unlock(l) ReleaseSRWLockExclusive(l)
+#define cond_init(c) InitializeConditionVariable(c)
+#define cond_free(c) ((void)(c))
+#define cond_wake(c) WakeAllConditionVariable(c)
+static bool cond_wait_ms(cond_t *c, lock_t *l, int ms) /* false: timed out */
+{
+    return SleepConditionVariableSRW(c, l, ms < 0 ? INFINITE : (DWORD)ms, 0) != 0;
+}
+#else
+typedef pthread_mutex_t lock_t;
+typedef pthread_cond_t cond_t;
+#define lock_init(l) pthread_mutex_init(l, NULL)
+#define lock_free(l) pthread_mutex_destroy(l)
+#define lock(l) pthread_mutex_lock(l)
+#define unlock(l) pthread_mutex_unlock(l)
+#define cond_init(c) pthread_cond_init(c, NULL)
+#define cond_free(c) pthread_cond_destroy(c)
+#define cond_wake(c) pthread_cond_broadcast(c)
+static bool cond_wait_ms(cond_t *c, lock_t *l, int ms)
+{
+    if (ms < 0)
+        return pthread_cond_wait(c, l) == 0;
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_sec += ms / 1000;
+    ts.tv_nsec += (long)(ms % 1000) * 1000000L;
+    if (ts.tv_nsec >= 1000000000L) {
+        ts.tv_sec++;
+        ts.tv_nsec -= 1000000000L;
+    }
+    return pthread_cond_timedwait(c, l, &ts) == 0;
+}
+#endif
+
+struct ap_http_task {
+    ap_http_job job;
+    void (*wake)(void *ctx);
+    void *ctx;
+    atomic_int cancel;
+    atomic_int done;
+    bool ok, taken;
+    const char *error;
+    ap_http_response r;
+    void *extra; /* from job.then */
+    lock_t lock;
+    cond_t cond;
+    int refs; /* under lock */
+    bool orphaned;
+};
+
+static void destroy(ap_http_task *t)
+{
+    if (t->extra && t->job.then_free)
+        t->job.then_free(t->extra);
+    ap_http_response_free(&t->r);
+    free(t->job.host);
+    free(t->job.request);
+    lock_free(&t->lock);
+    cond_free(&t->cond);
+    free(t);
+}
+
+static void run(ap_http_task *t)
+{
+    ap_http_response r;
+    const char *error = NULL;
+    bool ok = ap_http_fetch(&t->job, &t->cancel, &r, &error);
+    void *extra = ok && t->job.then && !atomic_load(&t->cancel) ? t->job.then(&r, t->job.then_ctx) : NULL;
+    lock(&t->lock);
+    t->extra = extra;
+    t->ok = ok;
+    t->r = r;
+    t->error = error;
+    atomic_store(&t->done, 1);
+    if (t->wake && !t->orphaned)
+        t->wake(t->ctx); /* under the lock: the owner can't let go meanwhile */
+    cond_wake(&t->cond);
+    bool last = --t->refs == 0;
+    unlock(&t->lock);
+    if (last)
+        destroy(t);
+}
+
+#ifdef _WIN32
+static DWORD WINAPI worker(LPVOID arg)
+{
+    run(arg);
+    return 0;
+}
+#else
+static void *worker(void *arg)
+{
+    run(arg);
+    return NULL;
+}
+#endif
+
+ap_http_task *ap_http_start(ap_http_job *job, void (*wake)(void *ctx), void *ctx)
+{
+    ap_http_task *t = ap_xcalloc(1, sizeof(*t));
+    t->job = *job;
+    memset(job, 0, sizeof(*job));
+    t->wake = wake;
+    t->ctx = ctx;
+    atomic_init(&t->cancel, 0);
+    atomic_init(&t->done, 0);
+    lock_init(&t->lock);
+    cond_init(&t->cond);
+    t->refs = 2;
+#ifdef _WIN32
+    HANDLE th = CreateThread(NULL, 0, worker, t, 0, NULL);
+    bool started = th != NULL;
+    if (th)
+        CloseHandle(th); /* detached: completion is signalled through cond */
+#else
+    pthread_t th;
+    pthread_attr_t attr;

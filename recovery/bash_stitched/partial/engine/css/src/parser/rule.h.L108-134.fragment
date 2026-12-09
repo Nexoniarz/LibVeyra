@@ -1,0 +1,27 @@
+class StyleSheet {
+  public:
+    std::vector<std::unique_ptr<Rule>> rules;
+
+    const std::vector<Token> &tokens() const { return tokens_; }
+    std::string_view source() const { return source_; }
+    /* the source text of tokens [r.begin, r.end) */
+    std::string_view text(Range r) const;
+    /* r's tokens written back out (escapes resolved, whitespace kept) */
+    std::string serialize(Range r) const;
+
+  private:
+    friend class Parser;
+    std::string source_;
+    std::unique_ptr<Tokenizer> tokenizer_; /* owns decoded token text */
+    std::vector<Token> tokens_;
+    std::vector<uint32_t> offsets_; /* where each token starts */
+    std::vector<uint32_t> ends_;    /* and ends */
+    std::vector<uint32_t> match_;   /* a block's opening token -> its closing one (or the end) */
+};
+
+/* A style sheet (CSS Syntax "parse a stylesheet"). */
+std::unique_ptr<StyleSheet> parse_stylesheet(std::string source, const ParseOptions &options = {});
+/* A style="" attribute: declarations only, no nesting. The declarations point
+   into sheet, which holds no rules. */
+std::unique_ptr<StyleSheet> parse_declarations(std::string source, std::vector<Declaration> &out,
+                                               const ParseOptions &options = {});

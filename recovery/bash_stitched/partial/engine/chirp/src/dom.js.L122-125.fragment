@@ -1,0 +1,4 @@
+function hide(o, name, value) {
+  Object.defineProperty(o, name, { value, writable: true, configurable: true, enumerable: false });
+}
+function str(v) { return v === null ? 'null' : String(v); }

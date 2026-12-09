@@ -1,0 +1,3 @@
+    d->filename = derive_name(suggested_name, &u, mime);
+    d->category = ap_file_category_of(d->filename);
+    d->danger = ap_file_danger_of(d->filename);

@@ -1,0 +1,20 @@
+    if (!a->error) {
+        v8::Local<v8::ArrayBuffer> ab = v8::ArrayBuffer::New(iso, a->body_len);
+        if (a->body_len)
+            memcpy(ab->Data(), a->body, a->body_len);
+        body = ab;
+    }
+    v8::Local<v8::Value> args[9] = {
+        v8::Integer::NewFromUnsigned(iso, id),
+        v8::Int32::New(iso, a->status),
+        chirp_str(iso, a->status_text ? a->status_text : ""),
+        v8::Array::New(iso, headers.data(), headers.size()),
+        body,
+        chirp_str(iso, a->url ? a->url : ""),
+        v8::Boolean::New(iso, a->redirected),
+        v8::Boolean::New(iso, a->cross_origin),
+        a->error ? v8::Local<v8::Value>(chirp_str(iso, a->error)) : v8::Local<v8::Value>(v8::Null(iso)),
+    };
+    (void)call_hook(r, "response", 9, args);
+    chirp_end(r);
+}

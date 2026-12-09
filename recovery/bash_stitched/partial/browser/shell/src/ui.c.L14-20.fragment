@@ -1,0 +1,7 @@
+void vx_colors_from_theme(vx_colors *k, const vx_theme *t)
+{
+    ap_color fb = 0xFF808080;
+    k->dark = t->dark;
+    k->surface = ap_color_parse(t->surface, fb);
+    k->surface_2 = ap_color_parse(t->surface_2, fb);
+    k->panel = ap_color_parse(t->panel, fb);

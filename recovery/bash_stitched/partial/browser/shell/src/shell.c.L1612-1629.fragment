@@ -1,0 +1,18 @@
+        snprintf(key, kn, "%c", ev->key);
+        snprintf(code, cn, "Digit%c", ev->key);
+        return true;
+    }
+    if (ev->key >= AP_KEY_F1 && ev->key <= AP_KEY_F12) {
+        snprintf(key, kn, "F%d", ev->key - AP_KEY_F1 + 1);
+        snprintf(code, cn, "%s", key);
+        return true;
+    }
+    edit_move(&sh->page_edit, ui_text_hit(&u, UI_SANS, size, 400, sh->page_edit.text ? sh->page_edit.text : "", at),
+        snprintf(key, kn, "%c", ev->key);
+        snprintf(code, cn, "%s", "");
+        return true;
+    }
+    return false;
+}
+
+/* The page's own handlers see keys meant for it first; true when one cancelled it. */

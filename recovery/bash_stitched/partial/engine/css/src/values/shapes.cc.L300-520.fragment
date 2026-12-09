@@ -1,0 +1,221 @@
+void complete4(Value (&v)[4])
+{
+    if (!present(v[1]))
+        v[1] = v[0];
+    if (!present(v[2]))
+        v[2] = v[0];
+    if (!present(v[3]))
+        v[3] = v[1];
+}
+
+/* Blink's ConsumeRadii, as ConsumeBorderRadiusCommon uses it after "round" */
+bool radii(Stream &s, const Context &ctx, Value &shape_value, size_t first)
+{
+    if (!consume_ident_of(s, ValueId::Round))
+        return true;
+    Value h[4], v[4];
+    for (int i = 0; i < 4 && s.peek().type != TokenType::Delimiter; i++) {
+        Maybe r = consume_length_or_percent(s, ctx, ValueRange::NonNegative);
+        if (!r)
+            break;
+        h[i] = std::move(*r);
+    }
+    if (!present(h[0]))
+        return false;
+    complete4(h);
+    if (consume_slash(s)) {
+        for (auto &x : v) {
+            Maybe r = consume_length_or_percent(s, ctx, ValueRange::NonNegative);
+            if (!r)
+                break;
+            x = std::move(*r);
+        }
+        if (!present(v[0]))
+            return false;
+        complete4(v);
+    } else {
+        for (int i = 0; i < 4; i++)
+            v[i] = h[i];
+    }
+    for (int i = 0; i < 4; i++) {
+        shape_value.items[first + i] = std::move(h[i]);
+        shape_value.items[first + 4 + i] = std::move(v[i]);
+    }
+    return true;
+}
+
+Maybe inset(Stream &s, const Context &ctx)
+{
+    Value sides[4];
+    for (auto &side : sides) {
+        Maybe x = consume_length_or_percent(s, ctx, ValueRange::All);
+        if (!x)
+            break;
+        side = std::move(*x);
+    }
+    if (!present(sides[0]))
+        return std::nullopt;
+    complete4(sides);
+    Value v = shape(ValueId::Inset, 12);
+    for (int i = 0; i < 4; i++)
+        v.items[i] = std::move(sides[i]);
+    if (!radii(s, ctx, v, 4))
+        return std::nullopt;
+    return v;
+}
+
+Maybe rect(Stream &s, const Context &ctx)
+{
+    Value v = shape(ValueId::Rect, 12);
+    for (int i = 0; i < 4; i++) {
+        Maybe x = consume_length_or_percent(s, ctx, ValueRange::All);
+        if (!x)
+            x = consume_ident_of(s, ValueId::Auto);
+        if (!x)
+            return std::nullopt;
+        v.items[i] = std::move(*x);
+    }
+    if (!radii(s, ctx, v, 4))
+        return std::nullopt;
+    return v;
+}
+
+Maybe xywh(Stream &s, const Context &ctx)
+{
+    Value v = shape(ValueId::Xywh, 12);
+    for (int i = 0; i < 4; i++) {
+        Maybe x = consume_length_or_percent(s, ctx, i > 1 ? ValueRange::NonNegative : ValueRange::All);
+        if (!x)
+            return std::nullopt;
+        v.items[i] = std::move(*x);
+    }
+    if (!radii(s, ctx, v, 4))
+        return std::nullopt;
+    return v;
+}
+
+/* --- shape() --- */
+
+Maybe position_pair(Stream &s, const Context &ctx)
+{
+    Value x, y;
+    if (!consume_position(s, ctx, UnitlessQuirk::Forbid, false, x, y))
+        return std::nullopt;
+    return Value::pair(std::move(x), std::move(y), true);
+}
+
+/* Blink's ConsumeCoordinatePair */
+Maybe coordinate_pair(Stream &s, const Context &ctx)
+{
+    size_t save = s.save();
+    Maybe x = consume_length_or_percent(s, ctx, ValueRange::All);
+    if (!x)
+        return std::nullopt;
+    Maybe y = consume_length_or_percent(s, ctx, ValueRange::All);
+    if (!y) {
+        s.restore(save);
+        return std::nullopt;
+    }
+    return Value::pair(std::move(*x), std::move(*y), true);
+}
+
+/* Blink's ConsumeShapeCommandEndPoint: to <position> | by <coordinate-pair> */
+Maybe end_point(Stream &s, const Context &ctx, bool &by)
+{
+    const Token &tok = s.peek();
+    ValueId origin = tok.type == TokenType::Ident ? value_by_name(tok.value) : ValueId::Invalid;
+    s.consume_including_ws();
+    by = origin == ValueId::By;
+    if (origin == ValueId::To)
+        return position_pair(s, ctx);
+    if (by)
+        return coordinate_pair(s, ctx);
+    return std::nullopt;
+}
+
+/* Blink's ConsumeShapeCommandControlPoint: a List of the point and its origin */
+Maybe control_point(Stream &s, const Context &ctx, bool by)
+{
+    Maybe point;
+    if (!by) {
+        if (!(point = position_pair(s, ctx)))
+            return std::nullopt;
+        if (point->items[0].kind == ValueKind::Keyword || point->items[1].kind == ValueKind::Keyword)
+            return Value::list(ValueKind::List, { std::move(*point), Value::keyword(ValueId::Origin) });
+    } else if (!(point = coordinate_pair(s, ctx))) {
+        return std::nullopt;
+    }
+    if (s.peek_id() != ValueId::From)
+        return Value::list(ValueKind::List,
+                           { std::move(*point), Value::keyword(by ? ValueId::Start : ValueId::Origin) });
+    consume_ident(s);
+    Maybe origin = consume_ident_of(s, ValueId::Start, ValueId::End, ValueId::Origin);
+    if (!origin)
+        return std::nullopt;
+    return Value::list(ValueKind::List, { std::move(*point), std::move(*origin) });
+}
+
+Value command(ValueId type, bool by, std::vector<Value> items)
+{
+    Value c = Value::list(ValueKind::List, std::move(items));
+    c.id = type;
+    c.number = by ? 1 : 0;
+    return c;
+}
+
+/* Blink's ConsumeBasicShapeShape */
+Maybe shape_function(Stream &s, const Context &ctx)
+{
+    Value v = shape(ValueId::Shape, 2);
+    if (Maybe rule = fill_rule(s))
+        if (rule->id == ValueId::Evenodd)
+            v.items[0] = std::move(*rule);
+    if (!consume_ident_of(s, ValueId::From))
+        return std::nullopt;
+    Maybe origin = position_pair(s, ctx);
+    if (!origin || !consume_comma(s))
+        return std::nullopt;
+    v.items[1] = std::move(*origin);
+    size_t commands = 0;
+    while (!s.at_end()) {
+        const Token &tok = s.peek();
+        ValueId type = tok.type == TokenType::Ident ? value_by_name(tok.value) : ValueId::Invalid;
+        s.consume_including_ws();
+        bool by = false;
+        switch (type) {
+        case ValueId::Move:
+        case ValueId::Line: {
+            Maybe end = end_point(s, ctx, by);
+            if (!end)
+                return std::nullopt;
+            v.items.push_back(command(type, by, { std::move(*end) }));
+            break;
+        }
+        case ValueId::Hline:
+        case ValueId::Vline: {
+            const Token &o = s.peek();
+            ValueId origin_id = o.type == TokenType::Ident ? value_by_name(o.value) : ValueId::Invalid;
+            s.consume_including_ws();
+            Maybe end;
+            if (origin_id == ValueId::To) {
+                end = type == ValueId::Hline ? consume_ident_of(s, ValueId::XStart, ValueId::XEnd)
+                                             : consume_ident_of(s, ValueId::YStart, ValueId::YEnd);
+                if (!end) {
+                    bool h_edge = type == ValueId::Vline, v_edge = !h_edge;
+                    end = position_component(s, ctx, UnitlessQuirk::Forbid, h_edge, v_edge);
+                }
+            } else if (origin_id == ValueId::By) {
+                by = true;
+                end = consume_length_or_percent(s, ctx, ValueRange::All);
+            } else {
+                return std::nullopt;
+            }
+            if (!end)
+                return std::nullopt;
+            v.items.push_back(command(type, by, { std::move(*end) }));
+            break;
+        }
+        case ValueId::Curve: {
+            Maybe end = end_point(s, ctx, by);
+            if (!end || !consume_ident_of(s, ValueId::With))
+                return std::nullopt;

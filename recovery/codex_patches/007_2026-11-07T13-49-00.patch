@@ -1,0 +1,12 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/src/layout/layout.h
+@@
+ NaturalSize natural_size_of(const Box &box, const LayoutContext &ctx);
++std::optional<float> used_ratio(const ComputedStyle &s, const NaturalSize &n);
+ LayoutResult layout_replaced(const Box &box, const ConstraintSpace &space, const LayoutContext &ctx);
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/src/layout/flex.cc
+@@
+     std::optional<float> ratio = it.box->IsReplaced() ? used_ratio(cs, natural) : box_aspect_ratio(cs);
++    if (ratio && (!std::isfinite(*ratio) || *ratio <= 0))
++        ratio.reset();
+*** End Patch

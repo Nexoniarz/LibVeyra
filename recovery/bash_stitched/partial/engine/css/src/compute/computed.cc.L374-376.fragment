@@ -1,0 +1,3 @@
+        r.ex = size * u.ex;
+        r.ch = size * u.ch;
+        r.cap = size * u.cap;

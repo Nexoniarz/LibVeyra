@@ -1,0 +1,41 @@
+    /* the ratio is of the box-sizing box (css-sizing-4 2.1) */
+    bool border = border_box_sizing(s);
+    double f = border ? from.ToDouble() : (from - from_bp).ClampNegativeToZero().ToDouble();
+    double t = to_block ? f / ratio : f * ratio;
+    LayoutUnit out(t);
+    return border ? std::max(out, to_bp) : out + to_bp;
+}
+
+LayoutUnit inline_size_of(const Box &box, const ConstraintSpace &space, const BoxStrut &border_padding,
+                          const BoxStrut &margins, const LayoutContext *ctx)
+{
+    if (space.is_fixed_inline_size)
+        return space.available_size.inline_size;
+    const ComputedStyle &s = box.Style();
+    LayoutUnit base = space.percentage_resolution_size.inline_size;
+    LayoutUnit bp = border_padding.InlineSum();
+    const Value &wv = s.get(PropertyId::Width);
+    std::optional<LayoutUnit> w = resolve_length(wv, base);
+    LayoutUnit size;
+    bool fit_fn = wv.kind == ValueKind::Function && wv.id == ValueId::FitContent && !wv.items.empty();
+    if (ctx && (wv.is(ValueId::MinContent) || wv.is(ValueId::MaxContent) || wv.is(ValueId::FitContent) ||
+                wv.is(ValueId::WebkitFitContent) || fit_fn)) {
+        MinMaxSizes mm = compute_min_max_sizes(box, *ctx);
+        LayoutUnit room = (space.available_size.inline_size - margins.InlineSum()).ClampNegativeToZero();
+        if (fit_fn) {
+            if (std::optional<LayoutUnit> arg = resolve_length(wv.items[0], base))
+                room = border_box_sizing(s) ? std::max(*arg, bp) : *arg + bp;
+        }
+        size = wv.is(ValueId::MinContent)   ? mm.min_size
+               : wv.is(ValueId::MaxContent) ? mm.max_size
+                                            : std::min(std::max(mm.min_size, room), mm.max_size);
+    } else if (w)
+        size = border_box_sizing(s) ? std::max(*w, bp) : *w + bp;
+    else if (std::optional<float> r = box.IsReplaced() ? std::nullopt : box_aspect_ratio(s);
+             r && resolve_length(s.get(PropertyId::Height), definite(space.percentage_resolution_size.block_size))) {
+        /* a definite height through the ratio (css-sizing-4 2.2) */
+        LayoutUnit h = *resolve_length(s.get(PropertyId::Height), definite(space.percentage_resolution_size.block_size));
+        LayoutUnit bpb = border_padding.BlockSum();
+        h = border_box_sizing(s) ? std::max(h, bpb) : h + bpb;
+        size = ratio_transfer(s, *r, h, bpb, bp, false);
+        /* its automatic minimum: no narrower than its content (css-sizing-4 2.4) */

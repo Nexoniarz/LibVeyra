@@ -1,0 +1,4 @@
+    if (y + h > sh->lh - 8)
+        y = sh->lh - 8 - h;
+    sh->menu_x = x < 8 ? 8 : x;
+    sh->menu_y = y < 8 ? 8 : y;

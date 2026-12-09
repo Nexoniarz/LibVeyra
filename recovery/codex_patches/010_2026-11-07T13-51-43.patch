@@ -1,0 +1,8 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/src/layout/flex.cc
+@@
+             else if (!main && ratio && other)
+                 main = f_.row ? *other * *ratio : *other / *ratio;
+-            content = LayoutUnit(main.value_or(f_.row ? 300.f : 150.f)) + it.main_bp;
++            content = LayoutUnit(main.value_or(ratio ? 0.f : f_.row ? 300.f : 150.f)) + it.main_bp;
+*** End Patch

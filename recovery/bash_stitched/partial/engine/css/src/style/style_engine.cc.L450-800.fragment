@@ -1,0 +1,351 @@
+                return refused_ = why, false;
+            } /* the root's style is the rem base: everything */
+            roots.push_back(e);
+        }
+    }
+    /* elements a :has() now answers differently for */
+    std::unordered_map<const ap_node *, uint64_t> has = has_now(doc);
+    if (has != has_results_) {
+        auto differ = [&](const ap_node *e, uint64_t was) {
+            auto it = has.find(e);
+            return (it == has.end() ? 0 : it->second) != was;
+        };
+        std::vector<const ap_node *> flipped;
+        for (const auto &[e, bits] : has)
+            if (differ(e, has_results_.count(e) ? has_results_.at(e) : 0))
+                flipped.push_back(e);
+        for (const auto &[e, bits] : has_results_)
+            if (!has.count(e))
+                flipped.push_back(e); /* (now none; or gone: then not connected, skipped) */
+        for (const ap_node *e : flipped) {
+            if (c.kind == AP_CHANGE_CHILDREN)
+                children_changed.push_back(e);
+            if (e->shadow)
+                return refused_ = "a shadow host changed", false;
+            for (const ap_node *up = e->parent; up; up = up->parent)
+                if (up->shadow) /* (in a host's light tree: what's slotted where may have changed) */
+                    return refused_ = "a shadow host's children changed", false;
+            bool untracked = rules_.uses_has() && has_untracked_;
+            if (c.kind == AP_CHANGE_CHILDREN && untracked)
+                return refused_ = has_untracked_why_, false;
+            if ((c.kind == AP_CHANGE_STATE || c.kind == AP_CHANGE_USER_STATE) && untracked)
+                return refused_ = "a state changed under :has()", false;
+            if (c.kind == AP_CHANGE_ATTR && untracked && (!c.attr[0] || rules_.has_reads_attribute(c.attr)))
+                return refused_ = "an attribute :has() reads", false;
+            if (e->type != AP_NODE_ELEMENT)
+                return refused_ = "the document's children", false;
+            if (c.kind == AP_CHANGE_USER_STATE) {
+                uint32_t bit = std::strcmp(c.attr, "hover") == 0    ? kStateHover
+                               : std::strcmp(c.attr, "active") == 0 ? kStateActive
+                                                                    : kStateFocus | kStateFocusVisible;
+                if (!(rules_.uses_states() & bit))
+                    continue; /* no selector looks */
+                if (!(states_untracked_ & bit)) {
+                    bool seen = false;
+                    for (const auto &[bits, cand] : state_candidates_)
+                        if ((bits & bit) && matches(cand, DocDom::handle(e), *match_)) {
+                            seen = true;
+                            break;
+                        }
+                    if (!seen)
+                        continue; /* no rule's compound can be on it */
+                }
+            } /* (the document's children) */
+            /* a selector may look at its siblings: the parent's subtree */
+            if ((c.kind == AP_CHANGE_ATTR || c.kind == AP_CHANGE_STATE || c.kind == AP_CHANGE_USER_STATE) &&
+                rules_.uses_siblings() && e->parent &&
+                e->parent->type == AP_NODE_ELEMENT)
+                e = e->parent;
+            if (e == html) {
+                static char why[96];
+                std::snprintf(why, sizeof why, "the root element (change %u %s; untracked %x)", c.kind, c.attr,
+                              unsigned(states_untracked_));
+                return refused_ = why, false;
+            } /* the root's style is the rem base: everything */
+            roots.push_back(e);
+        }
+    }
+    /* elements a :has() now answers differently for: a change can only move
+       the answers of the changed node's ancestors (and, for :has(~ ...) and
+       :has(+ ...), of the siblings before them), so only those are asked
+       again; every other element keeps its answers (as Blink invalidates) */
+    std::unordered_map<const ap_node *, HasBits> has = has_results_;
+    if (!has_probes_.empty() && match_) {
+        std::unordered_set<const ap_node *> ask, climbed;
+        for (const ap_node *c : changed)
+            for (const ap_node *a = c; a && a->type == AP_NODE_ELEMENT; a = a->parent) {
+                if (!climbed.insert(a).second)
+                    break; /* (this one's ancestors and their siblings are in already) */
+                ask.insert(a);
+                for (const ap_node *sb = a->prev; sb; sb = sb->prev) /* (:has(~ ...), :has(+ ...)) */
+                    if (sb->type == AP_NODE_ELEMENT)
+                        ask.insert(sb);
+            }
+        /* what was put in: its elements have no answers kept yet */
+        for (const ap_node *p : children_changed)
+            for (const ap_node *k = p->first; k; k = k->next) {
+                if (k->type != AP_NODE_ELEMENT || styles_.count(k))
+                    continue; /* (styled before: not new; changes inside it are logged on their own) */
+                for (const ap_node *d = k; d; d = ap_node_next_in(d, k))
+                    if (d->type == AP_NODE_ELEMENT)
+                        ask.insert(d);
+            }
+        for (const ap_node *e : ask) {
+            HasBits bits;
+            for (size_t i = 0; i < has_probes_.size(); i++)
+                if (matches(has_probes_[i].candidate, DocDom::handle(e), *match_) &&
+                    matches(has_probes_[i].has, DocDom::handle(e), *match_)) {
+                    if (bits.empty())
+                        bits.assign((has_probes_.size() + 63) / 64, 0);
+                    bits[i / 64] |= uint64_t(1) << (i % 64);
+                }
+            if (bits.empty())
+                has.erase(e);
+            else
+                has[e] = std::move(bits);
+        }
+    }
+    if (has != has_results_) {
+        static const HasBits none;
+        auto differ = [&](const ap_node *e, const HasBits &was) {
+            auto it = has.find(e);
+            return (it == has.end() ? none : it->second) != was;
+        };
+        std::vector<const ap_node *> flipped;
+        for (const auto &[e, bits] : has)
+            if (differ(e, has_results_.count(e) ? has_results_.at(e) : none))
+                flipped.push_back(e);
+        for (const auto &[e, bits] : has_results_)
+            if (!has.count(e))
+                flipped.push_back(e); /* (now none; or gone: then not connected, skipped) */
+        for (const ap_node *e : flipped) {
+            const ap_node *top = e;
+            while (top->parent)
+                top = top->parent;
+            if (top != doc->root)
+                continue;
+            if (rules_.uses_siblings() && e->parent && e->parent->type == AP_NODE_ELEMENT)
+                e = e->parent;
+            if (e == html)
+                return refused_ = "a :has() on the root element", false;
+            roots.push_back(e);
+        }
+    }
+    AnimationClock *clock = config_.clock && config_.clock->now >= 0 ? config_.clock : nullptr;
+    /* the styles of elements still in the document (gone ones' addresses
+       may come back as new elements), and the animated ones */
+    std::unordered_map<const ap_node *, ElementStyle> live;
+    live.reserve(styles_.size());
+    std::vector<const ap_node *> stack;
+    if (html)
+        stack.push_back(html);
+    while (!stack.empty()) {
+        const ap_node *e = stack.back();
+        stack.pop_back();
+        auto it = styles_.find(e);
+        if (it == styles_.end())
+            continue; /* (new, under a root; or under display: none... styled with its parent) */
+        if (it->second.animated)
+            roots.push_back(e);
+        live.emplace(e, std::move(it->second));
+        for (const ap_node *k = first_element(e->first); k; k = first_element(k->next))
+            stack.push_back(k);
+        if (e->shadow) /* (and its shadow tree's: styled too, they stay) */
+            for (const ap_node *k = first_element(e->shadow->first); k; k = first_element(k->next))
+                stack.push_back(k);
+    }
+    styles_ = std::move(live);
+    if (clock)
+        for (const AnimationClock::Script &sa : clock->scripts)
+            if (styles_.count(sa.el))
+                roots.push_back(sa.el);
+    std::unordered_set<const ap_node *> root_set(roots.begin(), roots.end());
+    auto under_another = [&](const ap_node *el) {
+        for (const ap_node *p = el->parent; p && p->type == AP_NODE_ELEMENT; p = p->parent)
+            if (root_set.count(p))
+                return true;
+        return false;
+    };
+    std::vector<const ap_node *> todo;
+    for (const ap_node *el : roots) {
+        if (under_another(el) || std::find(todo.begin(), todo.end(), el) != todo.end())
+            for (const ap_node *x = el; x; x = ap_node_next_in(x, el))
+                k += x->type == AP_NODE_ELEMENT;
+            const char *cls = ap_node_attr(el, "class");
+            std::fprintf(stderr, "  root <%s class=%s> %zu elements%s\n", el->name, cls ? cls : "", k,
+                         styles_.at(el).animated ? " (animated)" : "");
+        }
+    for (const ap_node *el : todo) {
+        ElementStyle es = styles_[el];
+        std::vector<const ap_node *> chain;
+        for (const ap_node *p = el->parent; p && p->type == AP_NODE_ELEMENT; p = p->parent)
+            chain.push_back(p);
+        ancestors_ = AncestorFilter();
+        for (auto p = chain.rbegin(); p != chain.rend(); ++p)
+            ancestors_.push(DocDom::handle(*p), *dom_);
+        element(el, es.parent, es.direction, es.parent_in_visited_link, es.position);
+    }
+    prev_styles_.clear();
+    if (clock) {
+        for (auto it = clock->starts.begin(); it != clock->starts.end();)
+            it = it->second.pass == clock->pass ? std::next(it) : clock->starts.erase(it);
+        for (auto it = clock->transitions.begin(); it != clock->transitions.end();)
+            it = it->second.pass == clock->pass ? std::next(it) : clock->transitions.erase(it);
+        auto &v = clock->scripts;
+        v.erase(std::remove_if(v.begin(), v.end(), [&](const AnimationClock::Script &sa) { return !styles_.count(sa.el); }),
+                v.end());
+        clock->bases.clear();
+        for (const auto &[e, es] : styles_)
+            clock->bases.emplace(e, es.base);
+    }
+    styled_version_ = doc->version;
+    styled_states_ = doc->states;
+    has_results_ = std::move(has);
+    return true;
+}
+
+void StyleEngine::element(const ap_node *el, const std::shared_ptr<const ComputedStyle> &parent,
+                          WritingDirection direction, bool parent_in_visited_link, TreePosition position)
+{
+    ParseOptions options;
+    options.mode = doc_->quirks ? ParserMode::Quirks : ParserMode::Standard;
+    std::vector<Declaration> inline_decls, hint_decls;
+    std::unique_ptr<StyleSheet> inline_sheet, hint_sheet;
+    if (const char *st = ap_node_attr(el, "style"))
+        inline_sheet = parse_declarations(st, inline_decls, options);
+    if (config_.presentational_hints) {
+        std::string hints = presentational_hints(el);
+        if (!hints.empty())
+            hint_sheet = parse_declarations(hints, hint_decls, ParseOptions {});
+    }
+    bool in_visited_link = parent_in_visited_link ||
+                           (rules_.uses_visited() && dom_->element_state(DocDom::handle(el), PseudoClass::Visited));
+
+    CascadeInput in;
+    in.rules = frame_ ? &frame_->scope->rules : &rules_; /* (its tree's rules: the document's, or a shadow root's) */
+    in.element = DocDom::handle(el);
+    in.match = frame_ ? &frame_->match : match_.get();
+    std::optional<MatchContext> host_match;
+    if (el->shadow) { /* a host: its shadow tree's :host rules too */
+        host_match.emplace(MatchContext { *dom_ });
+        host_match->shadow_host = in.element;
+        in.host_rules = &shadow_scope(el->shadow)->rules;
+        in.host_match = &*host_match;
+    }
+    std::optional<MatchContext> slotted_match;
+    if (el->parent && el->parent->shadow) /* a host's child: slotted, its slot's tree's ::slotted() rules too */
+        if (const ap_node *slot = ap_node_assigned_slot(el)) {
+            slotted_match.emplace(MatchContext { *dom_ });
+            slotted_match->shadow_host = DocDom::handle(el->parent);
+            slotted_match->slot = DocDom::handle(slot);
+            slotted_match->slotted = in.element;
+            in.slotted_rules = &shadow_scope(el->parent->shadow)->rules;
+            in.slotted_match = &*slotted_match;
+        }
+    if (inline_sheet) {
+        in.inline_style = &inline_decls;
+        in.inline_sheet = inline_sheet.get();
+    }
+    if (hint_sheet) {
+        in.hints = &hint_decls;
+        in.hints_sheet = hint_sheet.get();
+    }
+    in.ancestors = &ancestors_;
+    in.in_visited_link = in_visited_link;
+    in.parent_direction = direction;
+    in.containers = &containers_;
+    SubstitutionContext sctx;
+    sctx.parent = parent ? &parent->custom() : nullptr;
+    sctx.dom = dom_.get();
+    sctx.element = in.element;
+    sctx.mode = options.mode;
+    sctx.media_values = config_.media;
+    sctx.registry = &registry_;
+    sctx.functions = &functions_;
+    sctx.longhand_cache = &longhands_;
+    sctx.parse_cache = &parsed_;
+    /* the same parent style and the same declarations: the same computed
+       style, var() included (custom properties come from those two too),
+       unless attr() read the element's attributes or the position counted.
+       Looked up before substituting, which is most of the cost. Not at the
+       root, whose style is the rem base. */
+    CascadedStyle cascaded = cascade(in);
+    std::string key;
+    if (parent && root_) {
+        auto put = [&](const void *p, size_t n) { key.append(static_cast<const char *>(p), n); };
+        const ComputedStyle *pp = parent.get();
+        put(&pp, sizeof pp);
+        char flags[3] = { char(in_visited_link), char(direction.mode), char(direction.rtl) };
+        put(flags, sizeof flags);
+        for (const RuleData *r : cascaded.matched)
+            put(&r, sizeof r);
+        key.push_back('\x01');
+        if (const CascadedStyle *v = cascaded.visited())
+            for (const RuleData *r : v->matched)
+                put(&r, sizeof r);
+        key.push_back('\x02');
+        if (const char *st = ap_node_attr(el, "style"))
+            key.append(st);
+        key.push_back('\x03');
+        if (hint_sheet)
+            key.append(presentational_hints(el));
+    }
+    std::shared_ptr<const ComputedStyle> style;
+    if (!key.empty())
+        if (auto hit = shared_.find(key); hit != shared_.end())
+            style = hit->second;
+    std::unique_ptr<ResolvedStyle> resolved; /* (only when needed, after a hit) */
+    auto resolve_now = [&]() -> ResolvedStyle & {
+        if (!resolved)
+            resolved = resolve_cascaded(std::move(cascaded), in, sctx);
+        return *resolved;
+    };
+    if (!style) {
+        resolved = resolve_cascaded(std::move(cascaded), in, sctx);
+        style = compute_style(*resolved, parent, root_.get(), config_.compute, position);
+        if (!key.empty() && !style->uses_position() && !resolved->specified.element_dependent() &&
+            shared_.size() < 100000)
+            shared_.emplace(std::move(key), style);
+    }
+    const StyleSheet *anim_sheet = nullptr;
+    std::unique_ptr<StyleSheet> live_sheet;
+    std::vector<Declaration> anim;
+    std::shared_ptr<const ComputedStyle> base = style;
+    bool running = false;
+    if (config_.clock && config_.clock->now >= 0) {
+        auto resolve = [&](std::string_view text) { return substitute_text(resolve_now(), sctx, text); };
+        anim = animation_live(el, *style, resolve, live_sheet, running);
+        anim_sheet = live_sheet.get();
+    } else {
+        anim = animation_end(*style, anim_sheet);
+    }
+    if (!anim.empty()) {
+        in.animations = &anim;
+        in.animations_sheet = anim_sheet;
+        resolved = resolve_style(in, sctx);
+        style = compute_style(*resolved, parent, root_.get(), config_.compute, position);
+        in.animations = nullptr;
+    }
+    if (!root_)
+        root_ = style;
+    ElementStyle &entry = styles_[el];
+    entry.style = style;
+    entry.parent = parent;
+    entry.direction = direction;
+    entry.parent_in_visited_link = parent_in_visited_link;
+    entry.position = position;
+    auto names_any = [](const Value &v) { /* (a list of nones is none) */
+        if (v.kind == ValueKind::CommaList)
+            return std::any_of(v.items.begin(), v.items.end(), [](const Value &x) { return !x.is(ValueId::None); });
+        return !v.is(ValueId::None);
+    };
+    entry.animated = names_any(style->get(PropertyId::AnimationName)) || running;
+    entry.base = base;
+
+    /* its pseudo-elements: they inherit from it, style="" doesn't reach them */
+    for (size_t i = 0; i < size_t(StyledPseudo::Count); i++) {
+        StyledPseudo p = StyledPseudo(i);
+        if (!wants(p, el, *style, rules_))
+            continue;
+        CascadeInput pin = in;
+        pin.pseudo = pseudo_element(p);

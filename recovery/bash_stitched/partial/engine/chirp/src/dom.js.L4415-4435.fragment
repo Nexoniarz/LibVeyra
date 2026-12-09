@@ -1,0 +1,21 @@
+// --- custom elements -----------------------------------------------------------------------
+
+const CE = new Map();        // name -> { cls, cb: {lifecycle callbacks, as define found them}, observed }
+const CE_CLASS = new Map();  // class -> name
+const CE_WAIT = new Map();   // name -> { promise, resolve }
+const UPGRADED = new WeakSet();
+let UPGRADING = null, CE_QUIET = 0;
+const CE_RESERVED = ['annotation-xml', 'color-profile', 'font-face', 'font-face-src', 'font-face-uri',
+  'font-face-format', 'font-face-name', 'missing-glyph'];
+
+function ce_cb(el, name, ...args) {
+  const d = CE.get(n.tag(el)), f = d && d.cb[name];
+  if (typeof f === 'function') try { f.apply(el, args); } catch (e) { n.report(e); }
+}
+function ce_attr(el, k, old, v) {
+  const d = CE.get(n.tag(el));
+  if (d && d.observed.includes(k)) ce_cb(el, 'attributeChangedCallback', k, old, v, null);
+}
+/* root's custom elements upgraded now (its own too with self), in tree order */
+function ce_upgrade_tree(root, self) {
+  if (!CE.size || !root) return;

@@ -1,0 +1,101 @@
+        append(v[i], out);
+    }
+}
+
+/* Blink's AppendRoundedCorners */
+void append_corners(const Value &v, std::string &out)
+{
+    if (!present(v.items[4]))
+        return;
+    const Value *h = &v.items[4], *vert = &v.items[8];
+    size_t hn = dedupe4(h), vn = dedupe4(vert);
+    bool equal = hn == vn;
+    for (size_t i = 0; equal && i < hn; i++)
+        equal = h[i] == vert[i];
+    if (equal && hn == 1 && is_zero_px(h[0]))
+        return;
+    out += " round ";
+    append4(h, hn, out);
+    if (!equal) {
+        out += " / ";
+        append4(vert, vn, out);
+    }
+}
+
+void append_position(const Value &v, size_t x, bool separator, std::string &out)
+{
+    if (!present(v.items[x]))
+        return;
+    if (separator)
+        out += ' ';
+    out += "at ";
+    append(v.items[x], out);
+    out += ' ';
+    append(v.items[x + 1], out);
+}
+
+/* Blink's AppendControlPointCSSText */
+void append_control_point(const Value &cp, bool by, std::string &out)
+{
+    append(cp.items[0], out);
+    ValueId origin = cp.items[1].id;
+    if (origin != (by ? ValueId::Start : ValueId::Origin)) {
+        out += " from ";
+        append(cp.items[1], out);
+    }
+}
+
+/* Blink's CSSShapeCommand::CSSText */
+void append_command(const Value &c, std::string &out)
+{
+    if (c.id == ValueId::Close) {
+        out += "close";
+        return;
+    }
+    bool by = c.number != 0;
+    out += value_name(c.id);
+    out += by ? " by " : " to ";
+    append(c.items[0], out);
+    switch (c.id) {
+    case ValueId::Curve:
+    case ValueId::Smooth:
+        if (c.items.size() > 1) {
+            out += " with ";
+            append_control_point(c.items[1], by, out);
+            if (c.items.size() > 2) {
+                out += " / ";
+                append_control_point(c.items[2], by, out);
+            }
+        }
+        break;
+    case ValueId::Arc: {
+        out += " of ";
+        append(c.items[1], out);
+        if (c.items[2].id == ValueId::Cw)
+            out += " cw";
+        if (c.items[3].id == ValueId::Large)
+            out += " large";
+        const Value &angle = c.items[4];
+        if (!(angle.is_numeric() && angle.number == 0)) {
+            out += " rotate ";
+            append(angle, out);
+        }
+        break;
+    }
+    default: break;
+    }
+}
+
+} // namespace
+
+Maybe consume_basic_shape(Stream &s, const Context &ctx, ShapePolicy policy)
+{
+    if (s.peek().type != TokenType::Function)
+        return std::nullopt;
+    ValueId fn = s.peek_function();
+    size_t save = s.save();
+    Stream args = s.block();
+    args.consume_ws();
+    Maybe result;
+    switch (fn) {
+    case ValueId::Circle: result = circle(args, ctx); break;

@@ -1,0 +1,23 @@
+                        any_element.qname.ns = NS::Any;
+                        any_element.qname.name = any_element.qname.lowercase_name = "*";
+                        CompoundSelector anchor;
+                        anchor.combinator = comb;
+                        anchor.implicit_universal = true;
+                        anchor.simple.push_back(std::move(any_element));
+                        out.push_back(std::move(anchor));
+                    } else {
+                        out.push_back(CompoundSelector { comb, false, std::move(current) });
+                        current.clear();
+                    }
+                    comb = Combinator::PseudoElement;
+                }
+                current.push_back(std::move(s));
+            }
+            if (!current.empty())
+                out.push_back(CompoundSelector { comb, false, std::move(current) });
+        }
+        return out;
+    }
+
+    std::optional<CompoundSelector> compound_selector(Stream &s)
+    {

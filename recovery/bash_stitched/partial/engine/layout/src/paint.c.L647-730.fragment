@@ -1,0 +1,84 @@
+static size_t paint_items(const ap_page *p, ap_canvas *c, size_t i, float ox, float oy, float s, float sx, float sy,
+                          float top, float bottom, bool until_unclip)
+{
+    int clips = 0; /* clips opened here (a scroller's contents end at its own UNCLIP) */
+    for (; i < p->n_items; i++) {
+        const ap_item *it = &p->items[i];
+        if (it->kind == IT_UNLAYER || it->kind == IT_MASK) /* (a layer's mask: the layer's to draw) */
+            return i;
+        if (it->kind == IT_LAYER) { /* drawn apart, then composited at its alpha (css-color-4 opacity) */
+            /* scrolling: a fixed layer stays put, a sticky one moves within its limits */
+            float lsy = it->scroll ? sy - ap_scroll_shift(it, sy, bottom - top - 8) : sy;
+            float ltop = top + (lsy - sy), lbottom = bottom + (lsy - sy);
+            bool plain = (it->color >> 24) == 255 && !it->has_matrix && !it->n_filters && !it->clip_path && !it->has_mask &&
+                         !it->blend;
+            if (it->scroll && plain) { /* only moved: drawn straight onto the canvas */
+                i = paint_items(p, c, i + 1, ox, oy, s, sx, lsy, ltop, lbottom, false);
+                if (i >= p->n_items)
+                    return i;
+                continue;
+            }
+            /* its bounds on the canvas, in whole pixels */
+            ap_rect b = dev(ox, oy, s, sx, lsy, it->x, it->y, it->w, it->h);
+            int bx0, by0, bx1, by1;
+            if (it->has_matrix) { /* what it draws may turn into view: kept whole (within reason) */
+                bx0 = (int)fmaxf(-4096, floorf(b.x)), by0 = (int)fmaxf(-4096, floorf(b.y));
+                bx1 = (int)fminf((float)bx0 + 4096, ceilf(b.x + b.w));
+                by1 = (int)fminf((float)by0 + 4096, ceilf(b.y + b.h));
+            } else { /* (a blur reaches in from past the edges) */
+                float m = ceilf(ap_filter_reach(it->filters, it->n_filters) * s);
+                bx0 = (int)fmaxf(-m, floorf(b.x)), by0 = (int)fmaxf(-m, floorf(b.y));
+                bx1 = (int)fminf((float)c->width + m, ceilf(b.x + b.w));
+                by1 = (int)fminf((float)c->height + m, ceilf(b.y + b.h));
+                /* only what the clip lets through (and what a blur there reaches for) */
+                bx0 = bx0 > c->bx0 - (int)m ? bx0 : c->bx0 - (int)m, by0 = by0 > c->by0 - (int)m ? by0 : c->by0 - (int)m;
+                bx1 = bx1 < c->bx1 + (int)m ? bx1 : c->bx1 + (int)m, by1 = by1 < c->by1 + (int)m ? by1 : c->by1 + (int)m;
+            }
+            if ((it->color >> 24) == 0 || bx1 <= bx0 || by1 <= by0) { /* nothing to see: to its end */
+                int depth = 1;
+                for (i++; i < p->n_items && depth > 0; i++)
+                    depth += p->items[i].kind == IT_LAYER ? 1 : p->items[i].kind == IT_UNLAYER ? -1 : 0;
+                if (i >= p->n_items)
+                    return i;
+                i--; /* (the loop's i++ steps past the UNLAYER) */
+                continue;
+            }
+            int lw = bx1 - bx0, lh = by1 - by0;
+            uint32_t *px = ap_xcalloc((size_t)lw * (size_t)lh, sizeof(uint32_t));
+            ap_canvas layer;
+            ap_canvas_init(&layer, px, lw, lh, lw);
+            if (n_layer_stack < 32)
+                layer_stack[n_layer_stack].under = c, layer_stack[n_layer_stack].x = bx0,
+                layer_stack[n_layer_stack].y = by0, layer_stack[n_layer_stack].owner = it->owner;
+            n_layer_stack++;
+            i = paint_items(p, &layer, i + 1, ox - (float)bx0, oy - (float)by0, s, sx, lsy, it->has_matrix ? -1e30f : ltop,
+                            it->has_matrix ? 1e30f : lbottom, false);
+            n_layer_stack--;
+            /* its mask layers follow what it drew: applied after its filter and clip-path (css-masking-1) */
+            size_t mask_at = (size_t)-1;
+            if (i < p->n_items && p->items[i].kind == IT_MASK) {
+                mask_at = i;
+                for (int depth = 0; i < p->n_items; i++) {
+                    unsigned k = p->items[i].kind;
+                    if (k == IT_LAYER)
+                        depth++;
+                    else if (k == IT_UNLAYER && depth-- == 0)
+                        break;
+                }
+            }
+            if (it->n_filters) { /* filter-effects-1: on what it drew, in device px */
+                ap_filter fl[8];
+                int nf = it->n_filters > 8 ? 8 : it->n_filters;
+                for (int k = 0; k < nf; k++) {
+                    fl[k] = it->filters[k];
+                    if (fl[k].kind == AP_FILTER_BLUR || fl[k].kind == AP_FILTER_DROP_SHADOW)
+                        fl[k].amount *= s;
+                    fl[k].dx *= s, fl[k].dy *= s;
+                }
+                ap_filter_apply(px, lw, lh, lw, fl, nf);
+            }
+            if (it->text_clip && it->owner)
+                clip_to_text(p, px, lw, lh, i, it->owner, ox - (float)bx0, oy - (float)by0, s, sx, lsy);
+            if (it->clip_path) { /* css-masking-1 clip-path: what's outside goes */
+                uint32_t *mask = ap_xcalloc((size_t)lw * (size_t)lh, sizeof(uint32_t));
+                ap_canvas mc;

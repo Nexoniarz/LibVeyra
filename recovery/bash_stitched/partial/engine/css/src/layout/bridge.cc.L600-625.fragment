@@ -1,0 +1,26 @@
+            auto [rx, ry] = const_cast<Painter *>(this)->reach(f);
+            float right = rx + f.padding.right.ToFloat(), bottom = ry + f.padding.bottom.ToFloat();
+            float mx = sx ? std::max(0.f, right - (f.size.width - f.borders.right).ToFloat()) : 0;
+            float my = sy ? std::max(0.f, bottom - (f.size.height - f.borders.bottom).ToFloat()) : 0;
+            if (mx >= 1 || my >= 1)
+                clip.scroller = b.GetNode(), clip.max_x = std::round(mx), clip.max_y = std::round(my);
+        }
+        return clip;
+    }
+
+    void push_clip(const Clip &c)
+    {
+        ap_css_op op {};
+        op.kind = AP_CSS_OP_CLIP;
+        op.x = c.x, op.y = c.y, op.w = c.w, op.h = c.h;
+        op.radius = c.r;
+        if (c.has_radii) {
+            op.has_radii = true, op.has_shapes = c.has_shapes;
+            std::copy(c.radii, c.radii + 8, op.radii);
+            std::copy(c.corner_k, c.corner_k + 4, op.corner_k);
+            std::copy(c.bw, c.bw + 4, op.bw);
+        }
+        if (c.scroller) {
+            op.scroll = 3;
+            op.node = c.scroller;
+            op.sticky[0] = c.max_x, op.sticky[1] = c.max_y;

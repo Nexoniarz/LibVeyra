@@ -1,0 +1,45 @@
+/* The caret in the page's field you're typing into, blinking, in the field's
+ * caret-color (auto: its text colour, css-ui-4 6.2). The focus ring is the
+ * page's own (:focus-visible's outline). Text is measured in the UI face at
+ * the page's size, so the caret can be a little off in a page font of other
+ * widths. */
+static void paint_page_field(vx_shell *sh, ui_ctx *u, vx_tab *t, ap_rect page)
+{
+    ap_node *el = shell_field_node(sh);
+    float box[4], tx, size;
+    if (!el || !ap_page_control_box(t->page, el, box, &tx, &size))
+        return;
+    const vx_edit *e = &sh->page_edit;
+    if (e->anchor != e->caret || !shell_caret_visible(sh, ap_time_ms()))
+        return;
+    float ox = page.x, oy = page.y - t->scroll;
+    char *cc = ap_page_computed(t->page, el, "caret-color");
+    if (!cc || strncmp(cc, "rgb", 3) != 0) { /* auto: the text's colour */
+        free(cc);
+        cc = ap_page_computed(t->page, el, "color");
+    }
+    uint32_t color = computed_color(cc, 0xFF111111);
+    free(cc);
+    if (!(color >> 24)) /* (transparent: none drawn) */
+        return;
+    ui_clip(u, page, 0);
+    const char *type = ap_node_attr(el, "type");
+    char *pre = ap_xstrndup(e->text ? e->text : "", e->caret);
+    if (type && ap_ascii_ieq(type, "password")) { /* drawn as bullets */
+        size_t n = 0;
+        for (const char *s = pre; *s; s++)
+            n += ((unsigned char)*s & 0xC0) != 0x80;
+        free(pre);
+        pre = ap_xmalloc(n * 3 + 1);
+        for (size_t i = 0; i < n; i++)
+            memcpy(pre + i * 3, "\xe2\x80\xa2", 3);
+        pre[n * 3] = '\0';
+    }
+    char *nl = strrchr(pre, '\n'); /* a textarea draws its first line only */
+    float cx = tx + ui_text_w(u, UI_SANS, size, 400, nl ? nl + 1 : pre);
+    free(pre);
+    if (cx > box[0] + box[2] - 3)
+        cx = box[0] + box[2] - 3;
+    float cy = box[1] + box[3] / 2 - size * 0.65f;
+    ui_fill(u, R(ox + cx, oy + cy, 1.5f, size * 1.3f), 0, color);
+    ui_unclip(u);

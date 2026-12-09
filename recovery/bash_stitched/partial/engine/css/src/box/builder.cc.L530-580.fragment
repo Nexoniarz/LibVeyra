@@ -1,0 +1,51 @@
+                text_in(button, "Choose File", bs);
+            }
+            text_in(b, " No file chosen", style);
+            return;
+        }
+        /* text, search, url, tel, email, password, number, date...: the value
+           or the placeholder in an inner editor */
+        Box *editor = inner();
+        const char *value = ap_node_attr(n, "value");
+        if (value && *value) {
+            std::string shown = value;
+            if (t == "password") {
+                shown.clear();
+                for (const char *p = value; *p; p++)
+                    if ((*p & 0xC0) != 0x80)
+                        shown += "\u2022";
+            }
+            text_in(editor, shown, style);
+        } else if (const char *ph = ap_node_attr(n, "placeholder");
+                   ph && *ph && es.pseudo_style(StyledPseudo::Placeholder)) {
+            text_in(editor, ph, es.pseudo[size_t(StyledPseudo::Placeholder)]);
+        } else if (t == "date" || t == "datetime-local" || t == "month" || t == "week" || t == "time") {
+            /* its fields' order, as an en-US browser shows them empty */
+            text_in(editor,
+                    t == "date"             ? "mm/dd/yyyy"
+                    : t == "datetime-local" ? "mm/dd/yyyy, --:-- --"
+                    : t == "month"          ? "--------- ----"
+                    : t == "week"           ? "Week --, ----"
+                                            : "--:-- --",
+                    style);
+        }
+        (void)ieq_attr;
+    }
+
+    /* <fieldset>: its rendered legend, then an anonymous box holding the
+       rest (Blink's layout_fieldset.cc, BSD) */
+    void fieldset(Box *box)
+    {
+        Box *legend = nullptr;
+        for (Box *c = box->first_child; c; c = c->next)
+            if (c->node && tag_is(c->node, { "legend" }) && c->IsInFlow()) {
+                legend = c;
+                break;
+            }
+        Box *anon = tree_.make(BoxKind::BlockFlow, Box::kAnonymous, nullptr,
+                               anonymous_style(box->style, Value::keyword(ValueId::Block), ctx_));
+        bool inline_kids = box->ChildrenInline();
+        for (Box *c = box->first_child; c;) {
+            Box *next = c->next;
+            if (c != legend) {
+                box->remove(c);

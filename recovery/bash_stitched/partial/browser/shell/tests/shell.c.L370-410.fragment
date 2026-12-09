@@ -1,0 +1,41 @@
+            { "/post", "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 13\r\n\r\n<p>posted</p>" },
+            { "/get", "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 10\r\n\r\n<p>got</p>" },
+        };
+        ap_test_server srv;
+        CHECK(ap_test_server_start(&srv, routes, sizeof(routes) / sizeof(routes[0])));
+        char url[128];
+        struct timespec nap = { 0, 10 * 1000000L };
+#define WAIT_LOADS()                                                                                                   \
+    for (int spin = 0; spin < 1000 && vx_shell_loading(sh); spin++) {                                                  \
+        nanosleep(&nap, NULL);                                                                                         \
+        vx_shell_poll(sh);                                                                                             \
+    }
+        /* forms from the web: <details> opens, a button sends POST with a body, another GETs */
+        {
+            vx_shell_new_tab(sh, NULL);
+            snprintf(url, sizeof(url), "http://127.0.0.1:%d/form", srv.port);
+            vx_shell_open(sh, url);
+            WAIT_LOADS();
+            vx_tab *ft = &sh->tabs[sh->active];
+            CHECK(ft->doc != NULL);
+            CHECK(click_element(&c, "sm"));
+            CHECK(ap_node_attr(ap_doc_find_id(ft->doc, "dt"), "open") != NULL);
+            float ix, iy;
+            CHECK(find_element(&c, "inside", &ix, &iy));
+            CHECK(click_element(&c, "pb"));
+            WAIT_LOADS();
+            CHECK(ap_str_ends_with(vx_shell_tab_url(sh, sh->active), "/post"));
+            CHECK(strncmp(srv.last_request, "POST /post HTTP/1.1\r\n", 21) == 0);
+            CHECK(strstr(srv.last_request, "Content-Type: application/x-www-form-urlencoded\r\n") != NULL);
+            CHECK(strstr(srv.last_request, "Content-Length: 8\r\n") != NULL);
+            CHECK(ap_str_ends_with(srv.last_request, "\r\n\r\nu=me+you"));
+            char origin[64];
+            snprintf(origin, sizeof(origin), "\r\nOrigin: http://127.0.0.1:%d\r\n", srv.port);
+            CHECK(strstr(srv.last_request, origin) != NULL);
+            CHECK(strstr(srv.last_request, "\r\nCookie: sid=42\r\n") != NULL); /* same site: the Lax cookie goes */
+            CHECK(sh->post_body == NULL);
+            go_back_test();
+            WAIT_LOADS();
+            CHECK(strncmp(srv.last_request, "GET /form ", 10) == 0); /* back is a GET, the body isn't sent again */
+            CHECK(click_element(&c, "gb"));
+            WAIT_LOADS();

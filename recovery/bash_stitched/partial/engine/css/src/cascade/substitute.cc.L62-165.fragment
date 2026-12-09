@@ -1,0 +1,104 @@
+    t.value = {};
+    return t;
+}
+
+/* text's tokens, each with where it came from */
+struct Tokens {
+    std::string_view text;
+    std::vector<Token> tokens;
+    std::vector<std::pair<size_t, size_t>> ranges;
+
+    explicit Tokens(std::string_view s) : text(s)
+    {
+        Tokenizer tz(s);
+        for (Token t = tz.next(); t.type != TokenType::End; t = tz.next()) {
+            tokens.push_back(t);
+            ranges.push_back({ tz.previous_offset(), tz.offset() });
+        }
+    }
+    size_t size() const { return tokens.size(); }
+    size_t skip_ws(size_t i, size_t end) const
+    {
+        while (i < end && tokens[i].type == TokenType::Whitespace)
+            i++;
+        return i;
+    }
+    /* the index of the token closing the block the token at i opens (end
+       when it's never closed) */
+    size_t block_end(size_t i, size_t end) const
+    {
+        int depth = 0;
+        for (; i < end; i++) {
+            if (tokens[i].block == BlockType::Start)
+                depth++;
+            else if (tokens[i].block == BlockType::End && --depth == 0)
+                return i;
+        }
+        return end;
+    }
+};
+
+/* Blink's StyleCascade::TokenSequence */
+class Sequence {
+  public:
+    const std::string &text() const { return text_; }
+    const std::vector<std::pair<size_t, size_t>> &tainted() const { return tainted_; }
+
+    bool append(std::string_view str, bool attr_tainted)
+    {
+        if (text_.size() + str.size() > kMaxVariableBytes)
+            return false;
+        size_t start = text_.size();
+        Tokenizer tz(str);
+        Token first = tz.next_with_comments();
+        if (first.type != TokenType::End) {
+            if (has_last_ && needs_inserted_comment(last_, first))
+                text_ += "/**/";
+            start = text_.size();
+            note(first);
+            for (Token t = tz.next_with_comments(); t.type != TokenType::End; t = tz.next_with_comments())
+                note(t);
+        }
+        text_ += str;
+        if (attr_tainted)
+            tainted_.push_back({ start, text_.size() });
+        return true;
+    }
+    bool append(const VariableData &data, bool attr_tainted)
+    {
+        if (!append(data.text, attr_tainted))
+            return false;
+        /* where the data's own taint landed */
+        size_t at = text_.size() - data.text.size();
+        for (auto [a, b] : data.attr_tainted)
+            tainted_.push_back({ at + a, at + b });
+        return true;
+    }
+    void append(const Token &token, std::string_view original)
+    {
+        if (has_last_ && needs_inserted_comment(last_, token))
+            text_ += "/**/";
+        note(token);
+        text_ += original;
+    }
+    /* a fallback, without its trailing whitespace and comments */
+    bool append_fallback(const Sequence &fallback, bool attr_tainted)
+    {
+        if (text_.size() + fallback.text_.size() > kMaxVariableBytes)
+            return false;
+        if (fallback.text_.empty())
+            return true;
+        std::string_view other = fallback.text_;
+        {
+            Tokenizer tz(other);
+            size_t keep = 0;
+            for (Token t = tz.next_with_comments(); t.type != TokenType::End; t = tz.next_with_comments())
+                if (non_whitespace(t))
+                    keep = tz.offset();
+            other = other.substr(0, keep);
+        }
+        if (other.empty())
+            return true;
+        Token first = Tokenizer(other).next_with_comments();
+        if (has_last_ && needs_inserted_comment(last_, first))
+            text_ += "/**/";

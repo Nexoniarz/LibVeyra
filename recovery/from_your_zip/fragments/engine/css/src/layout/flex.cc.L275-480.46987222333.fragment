@@ -1,0 +1,206 @@
+    }
+    for (FlexItem &it : items_)
+        size_item(it);
+}
+
+LayoutUnit FlexLayout::fit_content_cross(const FlexItem &it) const
+{
+    /* a column item's width when it doesn't stretch: its own, or fit-content */
+    const ComputedStyle &cs = *it.style;
+    LayoutUnit bp = it.cross_bp;
+    std::optional<LayoutUnit> w = resolve_length(cs.get(PropertyId::Width), content_inline_);
+    LayoutUnit size;
+    if (w) {
+        size = border_box_sizing(cs) ? std::max(*w, bp) : *w + bp;
+    } else if (it.box->IsReplaced()) { /* its natural width, or one from its height and ratio */
+        ConstraintSpace rs;
+        rs.is_new_formatting_context = true;
+        rs.available_size = { content_inline_, kIndefiniteSize };
+        rs.percentage_resolution_size = { content_inline_, content_block_.value_or(kIndefiniteSize) };
+        return layout_box(*it.box, rs, ctx_).fragment->size.width;
+    } else {
+        MinMaxSizes mm = compute_min_max_sizes(*it.box, ctx_);
+        LayoutUnit avail = (content_inline_ - it.cross_margins).ClampNegativeToZero();
+        size = std::min(std::max(mm.min_size, avail), mm.max_size);
+    }
+    size = clamp_size(size, border_box_limit(cs, PropertyId::MinWidth, content_inline_, bp),
+                      border_box_limit(cs, PropertyId::MaxWidth, content_inline_, bp));
+    return std::max(size, bp);
+}
+
+ConstraintSpace FlexLayout::item_space(const FlexItem &it, LayoutUnit main_border,
+                                       std::optional<LayoutUnit> cross_border) const
+{
+    ConstraintSpace cs;
+    cs.is_new_formatting_context = true;
+    cs.percentage_resolution_size = { content_inline_, content_block_.value_or(kIndefiniteSize) };
+    if (f_.row) {
+        cs.available_size = { main_border == kIndefiniteSize ? content_inline_ : main_border,
+                              cross_border.value_or(kIndefiniteSize) };
+        cs.is_fixed_inline_size = main_border != kIndefiniteSize;
+        cs.is_fixed_block_size = cross_border.has_value();
+    } else {
+        LayoutUnit cross = cross_border ? *cross_border : fit_content_cross(it);
+        cs.available_size = { cross, main_border };
+        cs.is_fixed_inline_size = true;
+        cs.is_fixed_block_size = main_border != kIndefiniteSize;
+    }
+    (void)it;
+    return cs;
+}
+
+/* a stretched item's cross size in a line line_cross across: the line
+   less its margins, within its min and max cross sizes */
+LayoutUnit FlexLayout::stretched_cross(const FlexItem &it, LayoutUnit line_cross) const
+{
+    const ComputedStyle &cs = *it.style;
+    LayoutUnit target = (line_cross - it.cross_margins).ClampNegativeToZero();
+    PropertyId mn = f_.row ? PropertyId::MinHeight : PropertyId::MinWidth;
+    PropertyId mx = f_.row ? PropertyId::MaxHeight : PropertyId::MaxWidth;
+    std::optional<LayoutUnit> base = f_.row ? content_block_ : std::optional<LayoutUnit>(content_inline_);
+    target = clamp_size(target, border_box_limit(cs, mn, base, it.cross_bp), border_box_limit(cs, mx, base, it.cross_bp));
+    return std::max(target, it.cross_bp);
+}
+
+/* a column item's content height at its cross size (indefinite main) */
+LayoutUnit FlexLayout::column_content_height(FlexItem &it)
+{
+    std::optional<LayoutUnit> cross;
+    if (it.stretches)
+        cross = stretched_cross(it, content_inline_);
+    ConstraintSpace cs = item_space(it, kIndefiniteSize, cross);
+    cs.percentage_resolution_size.block_size = kIndefiniteSize;
+    return layout_box(*it.box, cs, ctx_).fragment->size.height;
+}
+
+/* an item's margins, factors, flex base size, hypothetical main size and
+   min/max main sizes (css-flexbox 9.2 step 3, 4.5) */
+void FlexLayout::size_item(FlexItem &it)
+{
+    const ComputedStyle &cs = *it.style;
+    it.margins = compute_margins(cs, content_inline_);
+    BoxStrut bp = compute_borders(cs) + compute_padding(cs, content_inline_);
+    it.grow = float(std::max(0.0, cs.get(PropertyId::FlexGrow).number));
+    it.shrink = float(std::max(0.0, cs.get(PropertyId::FlexShrink).number));
+    bool ml = cs.get(PropertyId::MarginLeft).is(ValueId::Auto), mr = cs.get(PropertyId::MarginRight).is(ValueId::Auto);
+    bool mt = cs.get(PropertyId::MarginTop).is(ValueId::Auto), mb = cs.get(PropertyId::MarginBottom).is(ValueId::Auto);
+    if (f_.row) {
+        it.main_bp = bp.InlineSum(), it.cross_bp = bp.BlockSum();
+        it.main_margins = it.margins.InlineSum(), it.cross_margins = it.margins.BlockSum();
+        it.auto_main_start = ml, it.auto_main_end = mr, it.auto_cross_start = mt, it.auto_cross_end = mb;
+    } else {
+        it.main_bp = bp.BlockSum(), it.cross_bp = bp.InlineSum();
+        it.main_margins = it.margins.BlockSum(), it.cross_margins = it.margins.InlineSum();
+        it.auto_main_start = mt, it.auto_main_end = mb, it.auto_cross_start = ml, it.auto_cross_end = mr;
+    }
+    bool safe;
+    it.align = item_align(cs, s_, f_, safe);
+    PropertyId cross_prop = f_.row ? PropertyId::Height : PropertyId::Width;
+    it.stretches = it.align == Align::Stretch && cs.get(cross_prop).is(ValueId::Auto) && !it.auto_cross_start &&
+                   !it.auto_cross_end;
+
+    PropertyId main_prop = f_.row ? PropertyId::Width : PropertyId::Height;
+    std::optional<LayoutUnit> main_base = f_.row ? std::optional<LayoutUnit>(content_inline_) : content_block_;
+    auto as_border = [&](std::optional<LayoutUnit> v) -> std::optional<LayoutUnit> {
+        if (!v)
+            return std::nullopt;
+        return border_box_sizing(cs) ? std::max(*v, it.main_bp) : *v + it.main_bp;
+    };
+    NaturalSize natural;
+    if (it.box->IsReplaced())
+        natural = natural_size_of(*it.box, ctx_);
+    std::optional<float> ratio = it.box->IsReplaced() ? used_ratio(cs, natural) : box_aspect_ratio(cs);
+    if (ratio && (!std::isfinite(*ratio) || *ratio <= 0))
+        ratio.reset();
+    std::optional<LayoutUnit> cross_base = f_.row ? content_block_ : std::optional<LayoutUnit>(content_inline_);
+    PropertyId min_cross_prop = f_.row ? PropertyId::MinHeight : PropertyId::MinWidth;
+    PropertyId max_cross_prop = f_.row ? PropertyId::MaxHeight : PropertyId::MaxWidth;
+    std::optional<LayoutUnit> min_cross = border_box_limit(cs, min_cross_prop, cross_base, it.cross_bp);
+    std::optional<LayoutUnit> max_cross = border_box_limit(cs, max_cross_prop, cross_base, it.cross_bp);
+    std::optional<LayoutUnit> cross = border_box_limit(cs, cross_prop, cross_base, it.cross_bp);
+    if (!cross && it.stretches && !f_.wrap && cross_base)
+        cross = stretched_cross(it, *cross_base); /* definite through stretch (9.8) */
+    if (cross)
+        cross = clamp_size(*cross, min_cross, max_cross);
+    auto transfer = [&](LayoutUnit size) {
+        /* A replaced element's natural ratio is of its content box;
+           a non-replaced preferred ratio uses its box-sizing box. */
+        if (!it.box->IsReplaced())
+            return ratio_transfer(cs, *ratio, size, it.cross_bp, it.main_bp, !f_.row);
+        double content = (size - it.cross_bp).ClampNegativeToZero().ToDouble();
+        return LayoutUnit(f_.row ? content * *ratio : content / *ratio) + it.main_bp;
+    };
+    std::optional<LayoutUnit> content_height; /* a column item's, measured once */
+    auto content_main = [&]() -> LayoutUnit { /* max-content in the main axis, border box */
+        if (f_.row)
+            return content_min_max_sizes(*it.box, ctx_).max_size;
+        if (!content_height)
+            content_height = column_content_height(it);
+        return *content_height;
+    };
+
+    /* the flex base size (9.2 step 3): a definite flex-basis, else the
+       main size property, else the content's */
+    const Value &basis = cs.get(PropertyId::FlexBasis);
+    std::optional<LayoutUnit> base_border;
+    if (!basis.is(ValueId::Auto) && !basis.is(ValueId::Content))
+        base_border = as_border(resolve_length(basis, main_base));
+    if (!base_border && basis.is(ValueId::Auto))
+        base_border = as_border(resolve_length(cs.get(main_prop), main_base));
+    if (!base_border && ratio && cross)
+        base_border = transfer(*cross); /* 9.2 step 3B: content basis with a definite cross size */
+    if (!base_border && it.box->IsReplaced() && f_.row)
+        base_border = layout_box(*it.box, item_space(it, kIndefiniteSize, std::nullopt), ctx_).fragment->size.width;
+    if (!base_border)
+        base_border = content_main();
+    it.base = (*base_border - it.main_bp).ClampNegativeToZero();
+
+    /* min and max main sizes, with the automatic minimum (4.5) */
+    PropertyId min_prop = f_.row ? PropertyId::MinWidth : PropertyId::MinHeight;
+    PropertyId max_prop = f_.row ? PropertyId::MaxWidth : PropertyId::MaxHeight;
+    std::optional<LayoutUnit> max_border = border_box_limit(cs, max_prop, main_base, it.main_bp);
+    std::optional<LayoutUnit> min_border = border_box_limit(cs, min_prop, main_base, it.main_bp);
+    if (!min_border && cs.get(min_prop).is(ValueId::Auto) && !scroll_container(cs)) {
+        /* 4.5: content and transferred size suggestions, capped by the
+           specified size suggestion and the definite maximum main size. */
+        LayoutUnit specified = as_border(resolve_length(cs.get(main_prop), main_base)).value_or(kMaxSize);
+        LayoutUnit content;
+        if (it.box->IsReplaced()) {
+            std::optional<float> main = f_.row ? natural.width : natural.height;
+            std::optional<float> other = f_.row ? natural.height : natural.width;
+            if (!f_.row && ratio && natural.width)
+                main = *natural.width / *ratio; /* a specified ratio can replace the natural one */
+            else if (!main && ratio && other)
+                main = f_.row ? *other * *ratio : *other / *ratio;
+            content = LayoutUnit(main.value_or(ratio ? 0.f : f_.row ? 300.f : 150.f)) + it.main_bp;
+        } else if (f_.row)
+            content = content_min_max_sizes(*it.box, ctx_).min_size;
+        else
+            content = content_main();
+        if (ratio) {
+            content = clamp_size(content, min_cross ? std::optional(transfer(*min_cross)) : std::nullopt,
+                                 max_cross ? std::optional(transfer(*max_cross)) : std::nullopt);
+            if (cross) {
+                LayoutUnit transferred = transfer(*cross);
+                content = it.box->IsReplaced() ? std::min(content, transferred) : std::max(content, transferred);
+            }
+        }
+        LayoutUnit auto_min = std::min(specified, content);
+        if (max_border)
+            auto_min = std::min(auto_min, *max_border);
+        min_border = auto_min;
+    }
+    it.min_main = min_border ? (*min_border - it.main_bp).ClampNegativeToZero() : LayoutUnit();
+    it.max_main = max_border ? (*max_border - it.main_bp).ClampNegativeToZero() : kMaxSize;
+    it.hypothetical = it.Clamp(it.base);
+}
+
+void FlexLayout::layout_item(FlexItem &it, std::optional<LayoutUnit> stretched_cross)
+{
+    LayoutUnit main_border = it.flexed + it.main_bp;
+    it.result = layout_box(*it.box, item_space(it, main_border, stretched_cross), ctx_);
+    const PhysicalBoxFragment &fr = *it.result.fragment;
+    it.cross_size = f_.row ? fr.size.height : fr.size.width;
+    if (f_.row) {
+        LayoutUnit base = fr.first_baseline.value_or(fr.size.height); /* synthesized: the border box's bottom */
+        it.ascent = it.margins.block_start + base;

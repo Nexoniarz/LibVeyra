@@ -1,0 +1,26 @@
+        }
+        }
+    }
+    return p->st == ST_DONE ? AP_HTTP_DONE : p->st == ST_ERROR ? AP_HTTP_ERROR : AP_HTTP_MORE;
+}
+
+ap_http_state ap_http_parser_eof(ap_http_parser *p)
+{
+    switch (p->st) {
+    case ST_DONE:
+        return AP_HTTP_DONE;
+    case ST_ERROR:
+        return AP_HTTP_ERROR;
+    case ST_TO_EOF:
+        p->st = ST_DONE;
+        return AP_HTTP_DONE;
+    case ST_HEAD:
+        return fail(p, p->block.len ? "the connection closed in the middle of the headers"
+                                    : "the server closed the connection without answering");
+    default:
+        return fail(p, "the connection closed before the page was complete");
+    }
+}
+
+const char *ap_http_parser_error(const ap_http_parser *p)
+{

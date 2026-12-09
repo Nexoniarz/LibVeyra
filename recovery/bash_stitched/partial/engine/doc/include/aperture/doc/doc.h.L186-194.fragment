@@ -1,0 +1,9 @@
+
+/* A small, forgiving HTML parser, used when Threshold (the full HTML5
+ * parser: hubbub + libdom) is not built. Handles tags, attributes,
+ * entities, comments, raw text (script, style, textarea, title), void
+ * elements and the common implied end tags; always gives html/head/body.
+ * Input is UTF-8. */
+ap_doc *ap_doc_parse_basic(const char *html, size_t len);
+
+/* Decodes one character reference at s ("&amp;", "&#233;"...); returns

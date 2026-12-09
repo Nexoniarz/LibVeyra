@@ -1,0 +1,41 @@
+// <img> for scripts (HTML 4.8.4): complete, naturalWidth/Height and decode()
+// from the browser's picture (host image_state: 1 loaded, 2 broken, 0 on
+// its way, -1 none); load and error come from the browser as it finishes.
+{
+  const img_state = el => {
+    if (!n.isNode(el) || n.tag(el) !== 'img') return null;
+    const s = n.imgState(el) || [-1, 0, 0];
+    if (s[0] !== -1) return s;
+    const d = IMG_DETACHED.get(el); // an Image() not in the page: its own load
+    return d && d.src === img_src(el) ? [d.state, d.w, d.h] : s;
+  };
+  const no_source = el => !(n.attr(el, 'src') || n.attr(el, 'srcset'));
+  const img_props = {
+    complete() {
+      const s = img_state(this);
+      if (!s) return undefined;
+      return s[0] === 1 || s[0] === 2 || (s[0] === -1 && no_source(this));
+    },
+    naturalWidth() { const s = img_state(this); return s ? (s[0] === 1 ? Math.round(s[1]) : 0) : undefined; },
+    naturalHeight() { const s = img_state(this); return s ? (s[0] === 1 ? Math.round(s[2]) : 0) : undefined; },
+    currentSrc() {
+      if (!n.isNode(this) || n.tag(this) !== 'img') return undefined;
+      const src = n.attr(this, 'src');
+      return src ? (n.resolve(src) || '') : '';
+    },
+  };
+  for (const [k, get] of Object.entries(img_props))
+    if (!(k in HTMLElement.prototype))
+      Object.defineProperty(HTMLElement.prototype, k, { get, configurable: true });
+  // decode(): settles once the picture has (or at once when it has)
+  Object.defineProperty(HTMLElement.prototype, 'decode', {
+    value() {
+      const el = this;
+      if (!img_state(el)) return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const fail = () => reject(new DOMException('The image could not be decoded', 'EncodingError'));
+        const settle = () => {
+          const s = img_state(el)[0];
+          if (s === 1) return resolve(), true;
+          if (s === 2 || (s === -1 && no_source(el))) return fail(), true;
+          return false;

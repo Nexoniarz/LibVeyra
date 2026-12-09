@@ -1,0 +1,71 @@
+#include <deque>
+#include <memory>
+#include <string>
+
+namespace aperture::css {
+
+/* what the font-relative units measure, per 1px of font size */
+struct FontUnitRatios {
+    double ex = 0.5, ch = 0.5, cap = 0.7, ic = 1; /* css-values-4's fallbacks */
+};
+
+/* a font's ratios: family the computed font-family as CSS text
+   ("\"Open Sans\", serif"); false leaves the fallbacks */
+using FontMetricsFn = bool (*)(void *ctx, const std::string &family, int weight, bool italic, double stretch,
+                               FontUnitRatios &out);
+
+struct ComputeContext {
+    double viewport_width = 800, viewport_height = 600; /* WPT's window */
+    double device_pixel_ratio = 1;
+    bool dark = false; /* the UA's preferred color scheme */
+    /* real font metrics for ex, ch, cap and ic (the font engine's); without,
+       css-values-4's fallbacks */
+    FontMetricsFn font_metrics = nullptr;
+    void *font_metrics_ctx = nullptr;
+};
+
+class ComputedStyle {
+  public:
+    /* a longhand's computed value (never null: inherited or initial at worst) */
+    const Value &get(PropertyId id) const { return *values_[size_t(id)]; }
+    /* custom properties, inherited ones included */
+    const CustomProperties &custom() const { return custom_; }
+
+    /* what children and the root's rem need, in px */
+    double font_size() const { return font_size_; }
+    double line_height() const { return line_height_; } /* normal: 1.2em */
+    WritingDirection direction() const { return direction_; }
+    bool dark() const { return dark_; } /* the used color scheme is dark */
+    /* whether sibling-index() or sibling-count() went into it: it's then
+       its element's alone (an element like it elsewhere mayn't share it) */
+    bool uses_position() const { return uses_position_; }
+    /* the author set a background or border property (css-ui-4
+       "appearance-disabling properties"): a widget then falls back to its
+       primitive look */
+    bool author_widget_styled() const { return author_widget_; }
+
+  private:
+    friend class Computer;
+    friend std::shared_ptr<const ComputedStyle> anonymous_style(const std::shared_ptr<const ComputedStyle> &parent,
+                                                                Value display, const ComputeContext &ctx);
+    std::array<const Value *, kPropertyCount> values_ {};
+    std::deque<Value> own_;                         /* what values_ points to that isn't shared */
+    std::shared_ptr<const ComputedStyle> parent_;   /* keeps the inherited values alive */
+    std::shared_ptr<const ComputedStyle> initial_;  /* and the shared initial ones */
+    CustomProperties custom_;
+    double font_size_ = 16, line_height_ = 19.2;
+    FontUnitRatios font_units_; /* its font's, for its children's font-size and rex... */
+    WritingDirection direction_;
+    bool dark_ = false;
+    bool uses_position_ = false;
+    bool author_widget_ = false;
+};
+
+/* parent: nullptr at the root; root: the root element's (for rem), nullptr
+   when this is the root */
+/* where the element is among its parent's element children, for
+   sibling-index() and sibling-count() (css-values-5 tree counting) */
+struct TreePosition {
+    int index = 1; /* 1-based */
+    int count = 1;
+};

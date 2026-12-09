@@ -1,0 +1,55 @@
+<persisted-output>
+Output too large (32.1KB). Full output saved to: /home/nexoniarz/.claude-2/projects/-home-nexoniarz-Dokumenty-Projects-Vortex-Browser/29287884-f6a9-487e-88db-5e1dcf5143c5/tool-results/brrlio91b.txt
+
+Preview (first 2KB):
+/* Colors' computed values: see colors.h */
+#include "colors.h"
+
+#include "../values/color.h"
+#include "../values/consume.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+namespace aperture::css {
+
+namespace {
+
+constexpr double kPi = 3.14159265358979323846;
+
+/* --- color spaces ----------------------------------------------------------- */
+
+/* A color in one space, its channels in the units relative colors use:
+   sRGB-family 0..1 (rgb() 0..255 only at the edges), hsl/hwb's second and
+   third channels 0..100, Lab's L 0..100, OKLab's 0..1, hues in degrees */
+struct Col {
+    ValueId space = ValueId::Srgb; /* Srgb for rgb(), Hsl, Hwb, Lab, Lch, Oklab, Oklch, or color()'s */
+    std::array<double, 3> c {};
+    std::array<bool, 3> none {};
+    double alpha = 1;
+    bool alpha_none = false;
+    bool legacy = false; /* an sRGB color in a legacy form: computes to rgb() */
+};
+
+using Vec = std::array<double, 3>;
+using Mat = std::array<double, 9>;
+
+Vec mul(const Mat &m, const Vec &v)
+{
+    return { m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
+             m[6] * v[0] + m[7] * v[1] + m[8] * v[2] };
+}
+
+/* css-color-4 18's matrices */
+const Mat kSrgbToXyz = { 506752.0 / 1228815, 87881.0 / 245763, 12673.0 / 70218,
+                         87098.0 / 409605,   175762.0 / 245763, 12673.0 / 175545,
+                         7918.0 / 409605,    87881.0 / 737289,  1001167.0 / 1053270 };
+const Mat kXyzToSrgb = { 12831.0 / 3959,     -329.0 / 214,       -1974.0 / 3959,
+                         -851781.0 / 878810, 1648619.0 / 878810, 36519.0 / 878810,
+                         705.0 / 12673,      -2585.0 / 12673,    705.0 / 667 };
+const Mat kP3ToXyz = { 608311.0 / 1250200, 189793.0 / 714400, 198249.0 / 1000160,
+                       35783.0 / 156275,   247089.0 / 357200, 198249.0 / 2500400,
+                       0,                  32229.0 / 714400,  5220557.0 / 5000800 };
+...
+</persisted-output>

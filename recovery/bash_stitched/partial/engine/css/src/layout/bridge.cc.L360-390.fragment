@@ -1,0 +1,31 @@
+    {
+        const Value &z = s.get(PropertyId::ZIndex);
+        if (z.kind != ValueKind::Numeric)
+            return 0;
+        return int(std::clamp(z.number, -2147483647.0, 2147483647.0)); /* as Blink clamps it */
+    }
+    /* clip: rect() on an absolutely positioned box (CSS 2 11.1.2): its
+       border box's region from the top-left corner, auto an edge */
+    static std::optional<Clip> clip_rect(const PhysicalBoxFragment &f, PhysicalOffset at)
+    {
+        const ComputedStyle &s = f.Style();
+        const Value &c = s.get(PropertyId::Clip);
+        if (c.kind != ValueKind::Function || c.items.size() != 4)
+            return std::nullopt;
+        const Value &pos = s.get(PropertyId::Position);
+        if (!pos.is(ValueId::Absolute) && !pos.is(ValueId::Fixed))
+            return std::nullopt;
+        float w = f.size.width.ToFloat(), h = f.size.height.ToFloat();
+        auto edge = [](const Value &v, float fallback) {
+            if (v.is(ValueId::Auto))
+                return fallback;
+            return resolve_length(v, std::nullopt).value_or(LayoutUnit(fallback)).ToFloat();
+        };
+        float top = edge(c.items[0], 0), right = edge(c.items[1], w), bottom = edge(c.items[2], h),
+              left = edge(c.items[3], 0);
+        float x = at.left.ToFloat(), y = at.top.ToFloat();
+        return Clip { std::round(x + left), std::round(y + top), std::max(0.f, std::round(right - left)),
+                      std::max(0.f, std::round(bottom - top)), 0 };
+    }
+    static float opacity_of(const ComputedStyle &s)
+    {

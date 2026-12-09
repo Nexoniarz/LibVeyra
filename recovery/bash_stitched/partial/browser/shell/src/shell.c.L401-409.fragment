@@ -1,0 +1,9 @@
+bool vx_shell_loading(const vx_shell *sh)
+{
+    for (size_t i = 0; i < sh->n_fetches; i++)
+        if (sh->fetches[i].kind != VX_FETCH_XHR) /* a page's own requests (a long poll) aren't loading it */
+            return true;
+    return false;
+}
+
+void vx_shell_set_clipboard(vx_shell *sh, vx_clipboard clip)

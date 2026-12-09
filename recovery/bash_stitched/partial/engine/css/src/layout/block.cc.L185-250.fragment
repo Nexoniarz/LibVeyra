@@ -1,0 +1,66 @@
+    ExclusionSpace own_exclusions;
+    ExclusionSpace *ex = new_fc || !space.exclusions ? &own_exclusions : space.exclusions;
+    LayoutUnit bfc_line = new_fc ? LayoutUnit() : space.bfc_line_offset;
+    LayoutUnit content_left = bfc_line + bp.inline_start, content_right = content_left + content_inline;
+    /* where the margins collapsing into its top start */
+    LayoutUnit strut_start = new_fc ? LayoutUnit() : space.bfc_block_offset;
+
+    /* the top: margins collapse through it unless something separates them */
+    MarginStrut strut = space.margin_strut;
+    if (!space.clearance_top)
+        strut.Append(margins.block_start);
+    MarginStrut start_strut;
+    bool resolved = false; /* where this box's top goes is known */
+    LayoutUnit bfc_top;    /* then: its border box's top, in the BFC */
+    LayoutUnit offset = bp.block_start;
+
+    /* floats met before the top is known: placed at it, once it is */
+    struct PendingFloat {
+        const Box *box;
+        FloatLayout f;
+    };
+    std::vector<PendingFloat> pending;
+    /* self-collapsing children placed before the top was known: each one's
+       link and the BFC offset its top was taken at */
+    std::vector<std::pair<size_t, LayoutUnit>> collapsed_children;
+    auto place_collapsed = [&](LayoutUnit top_of_box) {
+        for (auto [k, at] : collapsed_children)
+            fragment->children[k].offset.top = at - top_of_box;
+        collapsed_children.clear();
+    };
+    /* out-of-flow boxes met inside: each one's static position, from the
+       border box of the child link it came through (SIZE_MAX: this box's own) */
+    std::vector<PendingOof> candidates;
+    auto hoist = [&](const LayoutResult &r) {
+        for (const OofCandidate &c : r.oof)
+            candidates.push_back({ c.box, c.static_position, fragment->children.size() - 1, c.edge_x, c.edge_y });
+    };
+    auto put_float = [&](const Box &b, const FloatLayout &f, LayoutUnit at_bfc, LayoutUnit top_of_box) {
+        PhysicalOffset at = place_float(b, f, at_bfc, content_left, content_right, *ex);
+        fragment->children.push_back({ f.result.fragment, { at.left - bfc_line, at.top - top_of_box } });
+        hoist(f.result);
+    };
+    /* the top resolves with the margins in strut collapsed above it */
+    auto resolve_top = [&](const MarginStrut &with) {
+        if (resolved)
+            return;
+        start_strut = with;
+        bfc_top = new_fc ? LayoutUnit() : space.clearance_top ? *space.clearance_top : strut_start + with.Sum();
+        strut = {};
+        resolved = true;
+        for (const PendingFloat &p : pending)
+            put_float(*p.box, p.f, bfc_top + offset, bfc_top);
+        pending.clear();
+        place_collapsed(bfc_top);
+    };
+    if (new_fc || space.clearance_top || bp.block_start > LayoutUnit())
+        resolve_top(strut);
+
+    if (has_inline_content(box)) {
+        std::vector<PhysicalFragmentLink> lines;
+        std::optional<LayoutUnit> baseline, last_baseline;
+        /* the lines go where this box's top would resolve now */
+        LayoutUnit at = offset + (resolved ? strut.Sum() : LayoutUnit());
+        LayoutUnit top = resolved ? bfc_top : strut_start + strut.Sum();
+        LinesBfc lb { ex, content_left, content_right, top + at, bfc_line };
+        std::vector<OofCandidate> inline_oof;

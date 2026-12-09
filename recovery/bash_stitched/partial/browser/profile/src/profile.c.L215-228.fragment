@@ -1,0 +1,14 @@
+    if (IS("privacy.block_ads"))
+        set_hook(p, HOOK_ADS, vx_settings_get_bool(s, "privacy.block_ads"), 30,
+                 ap_filter_hook, p->ads, "ad-blocker");
+    if (IS("privacy.identity")) {
+        const char *id = vx_settings_get_string(s, "privacy.identity");
+        p->identity.kind = strcmp(id, "vortex") == 0     ? AP_IDENTITY_VORTEX
+                         : strcmp(id, "chromium") == 0   ? AP_IDENTITY_CHROMIUM
+                                                         : AP_IDENTITY_CHROME;
+    }
+    if (IS("downloads.directory") || IS("downloads.sort_by_category") || IS("downloads.max_active"))
+        apply_downloads(p);
+    if (all || ap_str_starts_with(key, "dns.") || ap_str_starts_with(key, "proxy."))
+        apply_dns(p);
+#undef IS

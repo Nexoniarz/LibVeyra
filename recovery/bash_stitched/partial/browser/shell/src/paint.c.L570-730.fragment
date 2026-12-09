@@ -1,0 +1,161 @@
+        ap_node **now_[3] = { &t->hover_node, &t->active_node, &focus };
+        ap_node **shown[3] = { &t->shown_hover, &t->shown_active, &t->shown_focus };
+        unsigned bit[3] = { 1, 8, 2 }; /* AP_CSS_HOVER, _ACTIVE, _FOCUS */
+        static const char *const which[3] = { "hover", "active", "focus" };
+        ap_page *last = t->page ? t->page : t->stale;
+        unsigned used = last ? ap_page_states_used(last) : 0; /* (no page: styled from scratch anyway) */
+        for (int i = 0; i < 3; i++) {
+            if (*now_[i] && !ap_doc_owns(t->doc, *now_[i]))
+                *now_[i] = NULL; /* (a script destroyed it) */
+            if (*shown[i] && !ap_doc_owns(t->doc, *shown[i]))
+                *shown[i] = NULL;
+            if (*now_[i] == *shown[i])
+                continue;
+            if (used & bit[i])
+                shell_states_flip(*shown[i], *now_[i], which[i]);
+            *shown[i] = *now_[i];
+        }
+    }
+    double now = ap_time_ms();
+    bool frame_due = sh->live && t->animating && now - t->anim_at >= 15; /* (about 60 a second) */
+    if (t->page && t->page_w == width && t->page_version == t->doc->version && t->page_states == t->doc->states &&
+        t->page_styles_gen == t->styles_gen &&
+        t->page_images_gen == t->images_gen && t->page_fonts_gen == t->fonts_gen && t->page_dark == sh->k.dark &&
+        !frame_due)
+        return;
+    /* only time moved on, or the document changed: the new page takes the
+       old one's styles over, restyling only what changed (and animates) */
+    if (t->page && t->stale) {
+        ap_page_free(t->stale);
+        t->stale = NULL;
+    }
+    ap_page *style_from = t->page ? t->page : t->stale; /* (stale: dropped after a script) */
+    bool frame_only = style_from && t->page_w == width && t->page_vh == height && t->page_styles_gen == t->styles_gen &&
+                      t->page_fonts_gen == t->fonts_gen && t->page_dark == sh->k.dark;
+    char why[192] = ""; /* AP_LAYOUT_TIME: what changed since the last layout */
+    if (getenv("AP_LAYOUT_TIME")) {
+        if (!t->page)
+            strcat(why, t->stale ? " stale" : " first");
+        else {
+            if (t->page_w != width)
+                strcat(why, " width");
+            if (t->page_version != t->doc->version)
+                strcat(why, " doc");
+            if (t->page_states != t->doc->states)
+                strcat(why, " states");
+            if (t->page_styles_gen != t->styles_gen)
+                strcat(why, " styles");
+            if (t->page_images_gen != t->images_gen)
+                strcat(why, " images");
+            if (t->page_fonts_gen != t->fonts_gen)
+                strcat(why, " fonts");
+            if (t->page_dark != sh->k.dark)
+                strcat(why, " dark");
+            if (frame_due)
+                strcat(why, " frame");
+        }
+        if (t->retire)
+            strcat(why, " (forced by script)");
+        if (!frame_only) {
+            char b[128];
+            snprintf(b, sizeof b, " [no reuse: from %d w %d vh %g/%g sheets %d fonts %d dark %d]", style_from != NULL,
+                     t->page_w == width, (double)t->page_vh, (double)height, t->page_styles_gen == t->styles_gen,
+                     t->page_fonts_gen == t->fonts_gen, t->page_dark == sh->k.dark);
+            strcat(why, b);
+        }
+    }
+    ap_page *old = t->page;
+    t->page = NULL;
+    t->page_serial++;
+    shell_svgs_begin(t, sh->scale);
+    ap_layout_config cfg;
+    ap_layout_config_default(&cfg, sh->fonts, width, height);
+    cfg.dark = sh->k.dark; /* pages prefer what the browser wears */
+    if (t->frame_of)
+        cfg.background = 0; /* an <iframe>'s canvas shows its parent through, unless it has a background */
+    cfg.scripting = t->js || shell_js_wanted(sh, t); /* @media (scripting): <noscript> hidden */
+    if (ap_str_starts_with(t->url, "vortex:")) {
+        /* Vortex's own pages in the theme's colours (their CSS needs Prism) */
+        cfg.text = sh->k.text;
+        cfg.background = sh->k.page_top;
+        cfg.link = sh->k.accent;
+        cfg.link_visited = sh->k.accent_2;
+        cfg.font_standard = sh->k.font_ui;
+        cfg.font_sans = sh->k.font_ui;
+    }
+    cfg.styler = shell_styler(t);
+    cfg.hover = t->shown_hover;
+    cfg.active = t->shown_active;
+    cfg.focus = t->shown_focus;
+    cfg.focus_visible = t->shown_focus != NULL; /* (text fields: always) */
+    cfg.image = shell_image_for;
+    cfg.vector = shell_svg_for;
+    cfg.vector_ctx = t;
+    vx_url_ctx url_ctx = { sh, t };
+    cfg.url_image = shell_url_image;
+    cfg.url_image_ctx = &url_ctx;
+    if (sh->live) { /* CSS animations at this moment */
+        if (!t->anim)
+            t->anim = aperture_css_anim_clock_new();
+        aperture_css_anim_clock_set_now(t->anim, now);
+        cfg.anim_clock = t->anim;
+    }
+    shell_fonts_scope(sh, t); /* the page's @font-face families, for its text only */
+    double started = ap_time_ms();
+    if (frame_only && !getenv("VORTEX_NO_STYLE_REUSE") && !getenv("VORTEX_NO_ANIM_REUSE"))
+        cfg.reuse = style_from;
+    t->page = ap_page_layout(t->doc, &cfg);
+    /* what this layout changed, for repainting only that */
+    if (old && t->page && !t->dmg.full && t->dmg.upto == t->page_serial - 1 && t->dmg.scroll == t->scroll) {
+        ap_rect r[16];
+        float rr[16];
+        size_t n = 0;
+        if (ap_page_damage(old, t->page, t->scroll, height, r, rr, 16, &n)) {
+            float reach = 0; /* (one margin for all: the widest) */
+            for (size_t k = 0; k < n; k++)
+                reach = fmaxf(reach, rr[k]);
+            for (size_t k = 0; k < n; k++) {
+                if (t->dmg.n < 16) {
+                    t->dmg.r[t->dmg.n++] = r[k];
+                } else { /* (too many: one around all) */
+                    ap_rect *a = &t->dmg.r[15];
+                    float x1 = fmaxf(a->x + a->w, r[k].x + r[k].w), y1 = fmaxf(a->y + a->h, r[k].y + r[k].h);
+                    a->x = fminf(a->x, r[k].x), a->y = fminf(a->y, r[k].y);
+                    a->w = x1 - a->x, a->h = y1 - a->y;
+                }
+            }
+            t->dmg.reach = fmaxf(t->dmg.reach, reach);
+            t->dmg.upto = t->page_serial;
+        } else {
+            t->dmg.full = true;
+        }
+    } else {
+        t->dmg.full = true;
+    }
+    if (t->want_fragment && t->page) { /* a #fragment in the address: there, once it exists */
+        const char *hash = strchr(t->url, '#');
+        float y = hash ? shell_fragment_y(t->page, hash + 1) : -1;
+        if (y >= 0)
+            t->scroll = y, t->want_fragment = false;
+        else if (!t->loading || !hash)
+            t->want_fragment = false;
+    }
+    ap_page_free(t->stale);
+    t->stale = NULL;
+    if (t->retire && old) {
+        t->retired = ap_xrealloc(t->retired, (t->n_retired + 1) * sizeof(*t->retired));
+        t->retired[t->n_retired++] = old;
+    } else {
+        ap_page_free(old);
+    }
+    t->animating = t->anim && aperture_css_anim_clock_active(t->anim);
+    t->anim_at = now;
+    for (size_t i = 0; t->page && i < t->n_box_scrolls; i++) /* where the user had scrolled boxes to */
+        ap_page_set_box_scroll(t->page, t->box_scrolls[i].node, t->box_scrolls[i].x, t->box_scrolls[i].y);
+    if (getenv("AP_LAYOUT_TIME")) /* how long a page takes: layout (style, boxes, painting into items) */
+        fprintf(stderr, "layout %.1f ms:%s\n", ap_time_ms() - started, why);
+    shell_fonts_scope(sh, NULL);
+    shell_svgs_end(t);
+    shell_images_pump(sh, t);
+    t->page_w = width;
+    t->page_vh = height;

@@ -1,0 +1,30 @@
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true, view: G });
+    if (dispatch(this, ev) && n.tag(this) === 'a' && n.attr(this, 'href') !== null) {
+      const to = resolved(this, 'href');
+      if (to) n.navigate(to, false);
+    }
+  }
+}
+  click() {
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true, view: G });
+    if (dispatch(this, ev) && n.tag(this) === 'a' && n.attr(this, 'href') !== null) {
+      const to = resolved(this, 'href');
+      if (to) n.navigate(to, false);
+    }
+  }
+}
+reflect(HTMLElement.prototype, ['title', 'lang', 'dir', 'accessKey', 'name', 'type', 'alt', 'rel', 'target',
+  'placeholder', 'media', 'charset', 'crossOrigin', 'integrity', 'referrerPolicy', 'loading', 'decoding',
+{
+  const plain = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'async');
+  Object.defineProperty(HTMLElement.prototype, 'async', {
+    get() {
+      if (!n.isNode(this) || n.tag(this) !== 'script') return plain.get.call(this);
+      return n.attr(this, 'async') !== null || (MADE_SCRIPTS.has(this) && !n.scriptInOrder(this));
+    },
+    set(v) {
+      if (!n.isNode(this) || n.tag(this) !== 'script') { plain.set.call(this, v); return; }
+      if (v) n.setAttr(this, 'async', ''); else n.removeAttr(this, 'async');
+      if (MADE_SCRIPTS.has(this)) n.scriptInOrder(this, !v);
+    },
+    configurable: true,

@@ -1,0 +1,126 @@
+            i = t.skip_ws(i + 1, end);
+        }
+        return negate ? k_not(*result) : *result;
+    }
+
+    Kleene unknown(const Tokens &, size_t, size_t) { return Kleene::Unknown; }
+
+    /* <if-test>: supports(), media(), style(); anything else is general-enclosed */
+    Kleene if_test(const Tokens &t, size_t i, size_t close)
+    {
+        const Token &fn = t.tokens[i];
+        size_t a = t.skip_ws(i + 1, close), b = close;
+        while (b > a && t.tokens[b - 1].type == TokenType::Whitespace)
+            b--;
+        std::string_view inner = a < b ? t.text.substr(t.ranges[a].first, t.ranges[b - 1].second - t.ranges[a].first)
+                                       : std::string_view();
+        if (fn.is_ident("supports"))
+            return evaluate_css_supports(inner) == SupportsResult::Supported ? Kleene::True : Kleene::False;
+        if (fn.is_ident("media")) {
+            if (ctx_.media)
+                return ctx_.media(inner) ? Kleene::True : Kleene::False;
+            /* <media-feature> | <media-condition>; anything else is unknown */
+            ConditionalNodePtr node = parse_media_feature_or_condition(inner);
+            if (!node)
+                return Kleene::Unknown;
+            switch (MediaQueryEvaluator(ctx_.media_values).eval(*node)) {
+            case aperture::css::Kleene::True: return Kleene::True;
+            case aperture::css::Kleene::False: return Kleene::False;
+            case aperture::css::Kleene::Unknown: return Kleene::Unknown;
+            }
+            return Kleene::Unknown;
+        }
+        if (fn.is_ident("style")) {
+            if (std::optional<Kleene> r = boolean_expr(t, i + 1, close, &Substituter::unknown, &Substituter::style_feature))
+                return *r;
+            return style_feature(t, i + 1, close);
+        }
+        return Kleene::Unknown;
+    }
+
+    /* a custom property's computed value, as var() finds it (nullopt in a cycle too) */
+    std::optional<VariableData> lookup(const std::string &name, bool &cycle)
+    {
+        if (!detect_cycle(CycleNode { CycleNode::CustomProperty, name }))
+            apply_custom(name);
+        cycle = in_cycle();
+        return custom_value(name);
+    }
+
+    /* <style-feature>: --x, or --x: value (EvalIfStyleFeature); ranges aren't done */
+    Kleene style_feature(const Tokens &t, size_t i, size_t end)
+    {
+        i = t.skip_ws(i, end);
+        if (i >= end || t.tokens[i].type != TokenType::Ident || !dashed(t.tokens[i].value))
+            return Kleene::Unknown;
+        std::string name(t.tokens[i].value);
+        i = t.skip_ws(i + 1, end);
+        bool plain = i < end && t.tokens[i].type == TokenType::Colon;
+        if (i < end && !plain)
+            return Kleene::Unknown;
+        bool cycle = false;
+        std::optional<VariableData> computed = lookup(name, cycle);
+        if (cycle)
+            return Kleene::False;
+        if (computed && !computed->attr_tainted.empty())
+            if_tainted_ = true;
+        if (!plain)
+            return computed ? Kleene::True : Kleene::False;
+        size_t a = t.skip_ws(i + 1, end), b = end;
+        while (b > a && t.tokens[b - 1].type == TokenType::Whitespace)
+            b--;
+        std::string_view written =
+            a < b ? t.text.substr(t.ranges[a].first, t.ranges[b - 1].second - t.ranges[a].first) : std::string_view();
+        std::optional<VariableData> query;
+        if (std::optional<ValueId> keyword = lone_wide_keyword(written)) {
+            /* cascade-dependent keywords aren't allowed here */
+            if (*keyword == ValueId::Revert || *keyword == ValueId::RevertLayer || *keyword == ValueId::RevertRule)
+                return Kleene::False;
+            query = keyword_data(name, *keyword);
+            if (!computed && !query)
+                return Kleene::True; /* style(--x: initial) for the guaranteed-invalid value */
+        } else {
+            Tokens q(written);
+            Sequence seq;
+            if (resolve_tokens(q, 0, q.size(), seq)) {
+                query = VariableData { std::string(trim(seq.text())), seq.tainted() };
+                const PropertyRegistration *reg = registration(name);
+                if (reg && !reg->syntax.is_universal()) {
+                    std::optional<Value> v =
+                        reg->syntax.parse(query->text, parse_context(), !query->attr_tainted.empty());
+                    query = v ? std::optional<VariableData>(VariableData { serialize(*v), query->attr_tainted })
+                              : std::nullopt;
+                }
+            }
+        }
+        if (!computed || !query)
+            return Kleene::False;
+        if (!query->attr_tainted.empty())
+            if_tainted_ = true;
+        return computed->text == query->text ? Kleene::True : Kleene::False;
+    }
+
+    /* ResolveIfInto: the value of the first condition that's true; none is
+       invalid at computed-value time */
+    bool resolve_if(const Tokens &t, size_t i, size_t end, Sequence &out)
+    {
+        bool saved = if_tainted_;
+        if_tainted_ = false;
+        bool ok = false;
+        while (true) {
+            i = t.skip_ws(i, end);
+            size_t colon = find_top(t, i, end, TokenType::Colon);
+            if (i >= end || colon >= end)
+                break;
+            size_t semi = find_top(t, colon + 1, end, TokenType::Semicolon);
+            Kleene r;
+            if (t.skip_ws(i, colon) < colon && t.tokens[i].is_ident("else") && t.skip_ws(i + 1, colon) == colon)
+                r = Kleene::True;
+            else
+                r = boolean_expr(t, i, colon, &Substituter::if_test, &Substituter::unknown).value_or(Kleene::Unknown);
+            if (r == Kleene::True) {
+                Sequence value;
+                if (resolve_tokens(t, t.skip_ws(colon + 1, semi), semi, value))
+                    ok = out.append(VariableData { value.text(), value.tainted() }, if_tainted_);
+                break;
+            }

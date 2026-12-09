@@ -1,0 +1,54 @@
+    case ID_PAGE: {
+        /* the page's own handlers first: they may cancel the link, or move on themselves */
+        vx_tab *t = active_tab(sh);
+        uint64_t clicked = t->id;
+        unsigned gen = t->gen;
+        char *href = sh->hover_link ? ap_xstrdup(sh->hover_link) : NULL;
+        float px = sh->mouse_x - sh->page_rect.x, py = sh->mouse_y - sh->page_rect.y + t->scroll;
+        /* nodes outlive layouts (scripts detach, never free): find it before handlers change the page */
+        const ap_page *pg = t->page ? t->page : t->stale; /* (scripts may just have changed it) */
+        ap_node *at = pg ? (ap_node *)ap_page_node_at(pg, px, py) : NULL;
+        bool selected = t->sel.on; /* (text was selected: not a link click) */
+        bool cancelled = shell_js_click(sh, t, px, py);
+        shell_page_actions(sh); /* t may be gone after this */
+        bool navigated = true; /* a handler sent the tab elsewhere: that wins over the link */
+        for (size_t i = 0; i < sh->n_tabs; i++)
+            if (sh->tabs[i].id == clicked && sh->tabs[i].gen == gen)
+                navigated = false;
+        if (href && !cancelled && !navigated && !selected) {
+            if (active_tab(sh)->id == clicked)
+                follow_link(sh, href, false);
+            else /* a handler opened a window, now in front: the link is still the clicked tab's */
+                shell_open_from_page(sh, clicked, href, false);
+        } else if (!cancelled && !navigated) {
+            vx_tab *ct = NULL;
+            for (size_t i = 0; i < sh->n_tabs; i++)
+                if (sh->tabs[i].id == clicked)
+                    ct = &sh->tabs[i];
+            if (shell_form_activate(sh, ct, at, sh->mouse_x, sh->mouse_y) && shell_field_node(sh) == at)
+                page_caret_from_mouse(sh, sh->mouse_x, false);
+        }
+        free(href);
+        break;
+    }
+    case ID_SITE: run_action(sh, VX_CMD_SITE_INFO, NULL); break;
+    case ID_STAR: toggle_bookmark(sh); break;
+    case ID_SHIELD: vx_shell_show_panel(sh, VX_PANEL_DEVTOOLS); break;
+    case ID_POPUPS: vx_shell_toast(sh, "No popups blocked", "Popups this tab tries to open will show here."); break;
+    case ID_DOWNLOADS: toggle_panel(sh, VX_PANEL_DOWNLOADS); break;
+    case ID_EXTENSIONS: vx_shell_toast(sh, "Extensions", "The extension panel comes with the extension runtime."); break;
+    case ID_MENU:
+        if (sh->menu_open)
+            close_menu(sh);
+        else
+            vx_shell_main_menu(sh);
+        break;
+    case ID_NEWTAB: run_action(sh, ACT_NEW_TAB, NULL); break;
+    case ID_BOOKMARKS:
+        sh->rail_peek = false;
+        toggle_panel(sh, VX_PANEL_BOOKMARKS);
+        break;
+    case ID_HOME_SEARCH: vx_shell_focus_address(sh); break;
+    case ID_CAP_CLOSE: vx_shell_show_panel(sh, VX_PANEL_NONE); break;
+    case ID_CAP_EXPAND: {
+        /* open as a tab: the full page, not the capsule */

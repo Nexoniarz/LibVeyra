@@ -1,0 +1,50 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/lens/tests/lens.c
+@@
+ #include <stdint.h>
++#include <math.h>
+@@
+     CHECK(img->width == w && img->height == h && img->format == f);
++    if (f != AP_IMG_SVG) {
++        CHECK(img->natural_width == w && img->natural_height == h);
++        CHECK(fabsf(img->natural_ratio - (float)w / (float)h) < 0.0001f);
++    }
+@@
+         CHECK(ap_image_mime_supported("image/svg+xml"));
+     }
++
++    /* Raster viewport fallback dimensions must not invent an SVG's
++       natural ratio, nor turn an absent or zero dimension into 300/150. */
++    {
++        const struct {
++            const char *attributes;
++            float width, height, ratio, concrete_width, concrete_height;
++        } cases[] = {
++            { "width='20'", 20, -1, -1, 20, 150 },
++            { "width='20' height='0'", 20, 0, -1, 20, 0 },
++            { "viewBox='0 0 2 1'", -1, -1, 2, 300, 150 },
++            { "viewBox='0 0 1 1'", -1, -1, 1, 150, 150 },
++            { "", -1, -1, -1, 300, 150 },
++            { "height='100' viewBox='0 0 2 1'", -1, 100, 2, 200, 100 },
++            { "width='20' height='30' viewBox='0 0 2 1'", 20, 30, 20.f / 30, 20, 30 },
++            { "width='50%' height='20'", -1, 20, -1, 300, 20 },
++            { "width='0' viewBox='0 0 2 1'", 0, -1, 2, 0, 0 },
++            { "width='-1' height='20'", -1, 20, -1, 300, 20 },
++            { "width='1in' height='2in'", 96, 192, 0.5f, 96, 192 },
++        };
++        for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
++            char svg[256];
++            snprintf(svg, sizeof(svg), "<svg xmlns='http://www.w3.org/2000/svg' %s/>", cases[i].attributes);
++            img = ap_image_decode(svg, strlen(svg), 0, NULL);
++            CHECK(img != NULL);
++            if (!img)
++                continue;
++            CHECK(img->natural_width == cases[i].width && img->natural_height == cases[i].height);
++            CHECK(fabsf(img->natural_ratio - cases[i].ratio) < 0.0001f);
++            float w, h;
++            ap_image_natural_size(img, &w, &h);
++            CHECK(w == cases[i].concrete_width && h == cases[i].concrete_height);
++            ap_image_free(img);
++        }
++    }
+*** End Patch

@@ -1,0 +1,539 @@
+                r = std::min(r, hi.number);
+            if (lo.kind == ValueKind::Numeric)
+                r = std::max(r, lo.number);
+            return Value::numeric(r, u);
+        }
+        return v;
+    case ValueId::Round: {
+        size_t from = v.items[0].kind == ValueKind::Keyword ? 1 : 0;
+        ValueId strategy = from ? v.items[0].id : ValueId::Nearest;
+        if (strategy == ValueId::Nearest && from) /* the default isn't serialized */
+            v.items.erase(v.items.begin()), from = 0;
+        if (v.items.size() - from == 1) /* round(x): the step is 1, x a number */
+            v.items.push_back(number(1));
+        if (!same_unit(v.items, from, u))
+            return v;
+        double a = v.items[from].number, b = v.items[from + 1].number, r;
+        if (b == 0)
+            r = std::nan("");
+        else if (std::isinf(a))
+            r = std::isinf(b) ? std::nan("") : a;
+        else if (std::isinf(b))
+            r = strategy == ValueId::Up ? (a > 0 ? b : -0.0) : strategy == ValueId::Down ? (a < 0 ? -b : 0.0) : 0.0;
+        else {
+            double q = a / b;
+            switch (strategy) {
+            case ValueId::Up: r = std::ceil(q) * b; break;
+            case ValueId::Down: r = std::floor(q) * b; break;
+            case ValueId::ToZero: r = std::trunc(q) * b; break;
+            default: r = std::floor(q + 0.5) * b; break; /* nearest: halves go up */
+            }
+        }
+        return Value::numeric(r, u);
+    }
+    case ValueId::Mod:
+    case ValueId::Rem:
+        if (same_unit(v.items, 0, u)) {
+            double a = v.items[0].number, b = v.items[1].number;
+            double r = std::fmod(a, b); /* rem: the sign of a */
+            if (v.id == ValueId::Mod && r != 0 && (r < 0) != (b < 0))
+                r += b; /* mod: the sign of b */
+            if (v.id == ValueId::Mod && std::isinf(b) && !std::isinf(a) && a != 0 && (a < 0) != (b < 0))
+                r = std::nan("");
+            return Value::numeric(r, u);
+        }
+        return v;
+    case ValueId::Sin:
+    case ValueId::Cos:
+    case ValueId::Tan:
+        if (v.items[0].kind == ValueKind::Numeric) {
+            double x = to_radians(v.items[0]);
+            return number(v.id == ValueId::Sin ? std::sin(x) : v.id == ValueId::Cos ? std::cos(x) : std::tan(x));
+        }
+        return v;
+    case ValueId::Asin:
+    case ValueId::Acos:
+    case ValueId::Atan:
+        if (is_plain_number(v.items[0])) {
+            double x = v.items[0].number;
+            return degrees(v.id == ValueId::Asin ? std::asin(x) : v.id == ValueId::Acos ? std::acos(x) : std::atan(x));
+        }
+        return v;
+    case ValueId::Atan2:
+        if (same_unit(v.items, 0, u))
+            return degrees(std::atan2(v.items[0].number, v.items[1].number));
+        return v;
+    case ValueId::Pow:
+        if (is_plain_number(v.items[0]) && is_plain_number(v.items[1]))
+            return number(std::pow(v.items[0].number, v.items[1].number));
+        return v;
+    case ValueId::Sqrt:
+        if (is_plain_number(v.items[0]))
+            return number(std::sqrt(v.items[0].number));
+        return v;
+    case ValueId::Exp:
+        if (is_plain_number(v.items[0]))
+            return number(std::exp(v.items[0].number));
+        return v;
+    case ValueId::Log:
+        if (std::all_of(v.items.begin(), v.items.end(), is_plain_number)) {
+            double r = std::log(v.items[0].number);
+            if (v.items.size() == 2)
+                r /= std::log(v.items[1].number);
+            return number(r);
+        }
+        return v;
+    case ValueId::Hypot:
+        if (same_unit(v.items, 0, u)) {
+            double sum = 0;
+            for (const Value &x : v.items)
+                sum += x.number * x.number;
+            return Value::numeric(std::sqrt(sum), u);
+        }
+        return v;
+    case ValueId::Abs:
+        if (eagerly_simplified(v.items[0])) {
+            Value r = std::move(v.items[0]);
+            r.number = std::fabs(r.number);
+            return r;
+        }
+        return v;
+    case ValueId::Sign: {
+        if (eagerly_simplified(v.items[0])) {
+            double x = v.items[0].number;
+            return number(std::isnan(x) ? x : x > 0 ? 1 : x < 0 ? -1 : x); /* keeps -0 */
+        }
+        return v;
+    }
+    default: return v;
+    }
+}
+
+Value simplify(Value v)
+{
+    if (v.kind == ValueKind::Numeric) {
+        Unit to;
+        double f;
+        if (canonical(v.unit, to, f) && to != v.unit) {
+            v.number *= f;
+            v.unit = to;
+        }
+        return v;
+    }
+    for (Value &c : v.items)
+        c = simplify(std::move(c));
+    switch (op_of(v)) {
+    case '+': return simplify_sum(std::move(v));
+    case '*': return simplify_product(std::move(v));
+    case 'n': {
+        Value &c = v.items[0];
+        if (c.kind == ValueKind::Numeric) {
+            c.number = -c.number;
+            return std::move(c);
+        }
+        if (op_of(c) == 'n')
+            return std::move(c.items[0]);
+        return v;
+    }
+    case 'i': {
+        Value &c = v.items[0];
+        if (is_plain_number(c))
+            return number(1 / c.number);
+        if (op_of(c) == 'i')
+            return std::move(c.items[0]);
+        return v;
+    }
+    default: break;
+    }
+    if (v.kind == ValueKind::Math)
+        return simplify_function(std::move(v));
+    return v;
+}
+
+/* --- parsing (Blink's CSSMathExpressionNodeParser) --- */
+
+struct State {
+    int depth = 0;
+    bool allow_clamp_none = false;
+};
+
+class MathParser {
+  public:
+    MathParser(const Context &ctx, uint8_t flags, std::span<const ValueId> channels)
+        : ctx_(ctx), flags_(flags), channels_(channels)
+    {
+    }
+
+    bool supported(ValueId fn) const
+    {
+        switch (fn) {
+        case ValueId::Min:
+        case ValueId::Max:
+        case ValueId::Clamp:
+        case ValueId::Calc:
+        case ValueId::WebkitCalc:
+        case ValueId::Sin:
+        case ValueId::Cos:
+        case ValueId::Tan:
+        case ValueId::Asin:
+        case ValueId::Acos:
+        case ValueId::Atan:
+        case ValueId::Atan2:
+        case ValueId::Round:
+        case ValueId::Mod:
+        case ValueId::Rem:
+        case ValueId::Pow:
+        case ValueId::Sqrt:
+        case ValueId::Hypot:
+        case ValueId::Log:
+        case ValueId::Exp:
+        case ValueId::Abs:
+        case ValueId::Sign: return true;
+        default: return false; /* (progress(), random(), sibling-index() aren't shipped for author sheets) */
+        }
+    }
+
+    bool function(ValueId fn, Stream &s, State state, Value &out)
+    {
+        state.allow_clamp_none = false;
+        if (!supported(fn))
+            return false;
+        size_t min_args = 1, max_args = SIZE_MAX;
+        switch (fn) {
+        case ValueId::Calc:
+        case ValueId::WebkitCalc:
+        case ValueId::Sin:
+        case ValueId::Cos:
+        case ValueId::Tan:
+        case ValueId::Asin:
+        case ValueId::Acos:
+        case ValueId::Atan:
+        case ValueId::Exp:
+        case ValueId::Sqrt:
+        case ValueId::Abs:
+        case ValueId::Sign: max_args = 1; break;
+        case ValueId::Clamp:
+            min_args = max_args = 3;
+            state.allow_clamp_none = true;
+            break;
+        case ValueId::Pow:
+        case ValueId::Mod:
+        case ValueId::Rem:
+        case ValueId::Atan2: min_args = max_args = 2; break;
+        case ValueId::Hypot: max_args = kMaxDepth; break;
+        case ValueId::Log:
+        case ValueId::Round: max_args = 2; break;
+        default: break;
+        }
+        std::vector<Value> nodes;
+        Value strategy;
+        bool has_strategy = false;
+        if (fn == ValueId::Round) {
+            ValueId id = s.peek_id();
+            if (id == ValueId::Nearest || id == ValueId::Up || id == ValueId::Down || id == ValueId::ToZero) {
+                s.consume_including_ws();
+                if (!consume_comma(s))
+                    return false;
+                strategy = Value::keyword(id);
+                has_strategy = true;
+            }
+        }
+        while (!s.at_end() && nodes.size() < max_args) {
+            if (!nodes.empty() && !consume_comma(s))
+                return false;
+            s.consume_ws();
+            Value node;
+            if (!expression(s, state, node))
+                return false;
+            nodes.push_back(std::move(node));
+        }
+        if (!s.at_end() || nodes.size() < min_args)
+            return false;
+        if (has_strategy)
+            nodes.insert(nodes.begin(), std::move(strategy));
+        out = fn_node(fn, std::move(nodes));
+        return true;
+    }
+
+  private:
+    /* a number, percentage, dimension or constant */
+    bool value(Stream &s, State state, bool &ws_after, Value &out)
+    {
+        const Token tok = s.consume();
+        ws_after = s.peek().type == TokenType::Whitespace;
+        s.consume_ws();
+        if (tok.type == TokenType::Ident) {
+            ValueId id = value_by_name(tok.value);
+            constexpr double kPi = 3.14159265358979323846, kE = 2.71828182845904523536;
+            switch (id) {
+            case ValueId::Infinity: out = number(HUGE_VAL); return true;
+            case ValueId::NegativeInfinity: out = number(-HUGE_VAL); return true;
+            case ValueId::Nan: out = number(std::nan("")); return true;
+            case ValueId::Pi: out = number(kPi); return true;
+            case ValueId::E: out = number(kE); return true;
+            case ValueId::None:
+                if (state.allow_clamp_none) {
+                    out = Value::keyword(ValueId::None);
+                    return true;
+                }
+                return false;
+            default:
+                if (std::find(channels_.begin(), channels_.end(), id) != channels_.end()) {
+                    out = Value::custom_ident(value_name(id));
+                    return true;
+                }
+                return false;
+            }
+        }
+        if (tok.type == TokenType::Number) {
+            out = Value::numeric(tok.number, tok.numeric_type == NumericType::Integer ? Unit::Integer : Unit::Number);
+            return true;
+        }
+        if (tok.type == TokenType::Percentage && (flags_ & math::AllowPercent)) {
+            out = Value::numeric(tok.number, Unit::Percentage);
+            return true;
+        }
+        if (tok.type == TokenType::Dimension) {
+            Unit u = unit_by_name(tok.value);
+            if (u == Unit::Unknown || u == Unit::UserUnits || (u == Unit::QuirkyEm && ctx_.mode != ParserMode::UASheet))
+                return false;
+            out = Value::numeric(tok.number, u);
+            return true;
+        }
+        return false;
+    }
+
+    bool term(Stream &s, State state, bool &ws_after, Value &out)
+    {
+        if (s.at_end())
+            return false;
+        const Token &tok = s.peek();
+        if (tok.type == TokenType::LeftParen || (tok.type == TokenType::Function && s.peek_function() == ValueId::Calc)) {
+            Stream inner = s.block();
+            inner.consume_ws();
+            if (!expression(inner, state, out) || !inner.at_end() || out.kind == ValueKind::Keyword)
+                return false; /* (clamp's none only stands alone) */
+            ws_after = s.peek().type == TokenType::Whitespace;
+            s.consume_ws();
+            return true;
+        }
+        if (tok.type == TokenType::Function) {
+            ValueId fn = s.peek_function();
+            Stream inner = s.block();
+            inner.consume_ws();
+            if (!function(fn, inner, state, out))
+                return false;
+            ws_after = s.peek().type == TokenType::Whitespace;
+            s.consume_ws();
+            return true;
+        }
+        if (tok.block != BlockType::None)
+            return false;
+        return value(s, state, ws_after, out);
+    }
+
+    bool product(Stream &s, State state, bool &ws_after, Value &out)
+    {
+        Value first;
+        if (!term(s, state, ws_after, first))
+            return false;
+        std::vector<Value> factors;
+        factors.push_back(std::move(first));
+        while (!s.at_end()) {
+            const Token &op = s.peek();
+            bool mul = op.is_delim('*'), div = op.is_delim('/');
+            if (!mul && !div)
+                break;
+            s.consume_including_ws();
+            Value rhs;
+            if (!term(s, state, ws_after, rhs))
+                return false;
+            factors.push_back(div ? op_node('i', { std::move(rhs) }) : std::move(rhs));
+            if (factors.size() > kMaxDepth)
+                return false;
+        }
+        out = factors.size() == 1 ? std::move(factors[0]) : op_node('*', std::move(factors));
+        return true;
+    }
+
+    bool sum(Stream &s, State state, Value &out)
+    {
+        bool ws_after = false;
+        Value first;
+        if (!product(s, state, ws_after, first))
+            return false;
+        std::vector<Value> terms;
+        terms.push_back(std::move(first));
+        while (!s.at_end()) {
+            const Token &op = s.peek();
+            bool plus = op.is_delim('+'), minus = op.is_delim('-');
+            if (!plus && !minus)
+                break;
+            if (!ws_after)
+                return false; /* calc(1px+ 2px) is invalid */
+            s.consume();
+            if (s.peek().type != TokenType::Whitespace)
+                return false; /* calc(1px +2px) too */
+            s.consume_ws();
+            Value rhs;
+            if (!product(s, state, ws_after, rhs))
+                return false;
+            terms.push_back(minus ? op_node('n', { std::move(rhs) }) : std::move(rhs));
+            if (terms.size() > kMaxDepth)
+                return false;
+        }
+        out = terms.size() == 1 ? std::move(terms[0]) : op_node('+', std::move(terms));
+        return true;
+    }
+
+    bool expression(Stream &s, State state, Value &out)
+    {
+        if (++state.depth > kMaxDepth)
+            return false;
+        return sum(s, state, out);
+    }
+
+    const Context &ctx_;
+    uint8_t flags_;
+    std::span<const ValueId> channels_;
+};
+
+/* --- serialization (css-values-4 10.11) --- */
+
+void serialize_node(const Value &v, std::string &out, bool nested);
+
+void serialize_numeric(const Value &v, std::string &out)
+{
+    if (!std::isfinite(v.number) && unit_category(v.unit) != Category::Number) {
+        serialize_number(v.number, out); /* calc(infinity * 1px) */
+        out += " * 1";
+        out += unit_name(v.unit);
+        return;
+    }
+    serialize_number(v.number, out);
+    out += unit_name(v.unit);
+}
+
+void serialize_node(const Value &v, std::string &out, bool nested)
+{
+    switch (op_of(v)) {
+    case '+':
+        if (nested)
+            out += '(';
+        for (size_t i = 0; i < v.items.size(); i++) {
+            const Value &c = v.items[i];
+            if (i == 0) {
+                serialize_node(c, out, true);
+            } else if (op_of(c) == 'n') {
+                out += " - ";
+                serialize_node(c.items[0], out, true);
+            } else if (c.kind == ValueKind::Numeric && c.number < 0) {
+                out += " - ";
+                Value pos = c;
+                pos.number = -pos.number;
+                serialize_numeric(pos, out);
+            } else {
+                out += " + ";
+                serialize_node(c, out, true);
+            }
+        }
+        if (nested)
+            out += ')';
+        return;
+    case '*':
+        if (nested)
+            out += '(';
+        for (size_t i = 0; i < v.items.size(); i++) {
+            const Value &c = v.items[i];
+            if (op_of(c) == 'i') {
+                out += i ? " / " : "1 / ";
+                serialize_node(c.items[0], out, true);
+            } else {
+                if (i)
+                    out += " * ";
+                serialize_node(c, out, true);
+            }
+        }
+        if (nested)
+            out += ')';
+        return;
+    case 'n':
+        out += nested ? "(-1 * " : "-1 * ";
+        serialize_node(v.items[0], out, true);
+        if (nested)
+            out += ')';
+        return;
+    case 'i':
+        out += nested ? "(1 / " : "1 / ";
+        serialize_node(v.items[0], out, true);
+        if (nested)
+            out += ')';
+        return;
+    default: break;
+    }
+    if (v.kind == ValueKind::Numeric) {
+        serialize_numeric(v, out);
+        return;
+    }
+    if (v.kind == ValueKind::Math) {
+        out += value_name(v.id);
+        out += '(';
+        for (size_t i = 0; i < v.items.size(); i++) {
+            if (i)
+                out += ", ";
+            serialize_node(v.items[i], out, false);
+        }
+        out += ')';
+        return;
+    }
+    serialize(v, out); /* none, a rounding strategy */
+}
+
+} // namespace
+
+Value math::simplify(Value tree) { return aperture::css::simplify(std::move(tree)); }
+
+/* the root of a parsed math function: Math(calc) around a simplified tree, or the
+   function the tree simplified to */
+void serialize_math(const Value &v, std::string &out)
+{
+    if (v.kind == ValueKind::Math && v.id != ValueId::Calc) {
+        serialize_node(v, out, false);
+        return;
+    }
+    out += "calc(";
+    serialize_node(v.kind == ValueKind::Math ? v.items[0] : v, out, false);
+    out += ')';
+}
+
+bool consume_math_function(Stream &s, const Context &ctx, uint8_t flags, Value &out, CalcCategory &category,
+                           std::span<const ValueId> channels)
+{
+    if (s.peek().type != TokenType::Function)
+        return false;
+    ValueId fn = s.peek_function();
+    size_t save = s.save();
+    MathParser p(ctx, flags, channels);
+    Stream inner = s.block();
+    inner.consume_ws();
+    Value tree;
+    if (!p.function(fn, inner, State{}, tree)) {
+        s.restore(save);
+        return false;
+    }
+    Type t = type_of(tree);
+    category = category_of(t);
+    if (category == CalcCategory::Invalid || category == CalcCategory::Other) {
+        s.restore(save);
+        return false;
+    }
+    tree = simplify(std::move(tree));
+    if (tree.kind == ValueKind::Math)
+        out = std::move(tree);
+    else
+        out = fn_node(ValueId::Calc, { std::move(tree) });
+    s.consume_ws();
+    return true;
+}
+
+} // namespace aperture::css

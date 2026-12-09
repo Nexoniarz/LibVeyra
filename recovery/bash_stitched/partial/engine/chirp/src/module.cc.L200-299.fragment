@@ -1,0 +1,100 @@
+    for (chirp_named &n : *r->named)
+        if (n.mod.Get(r->iso) == mod) {
+            *base = n.base;
+            *meta = n.meta;
+            return true;
+        }
+    return false;
+}
+
+static v8::MaybeLocal<v8::Module> resolve(v8::Local<v8::Context> ctx, v8::Local<v8::String> specifier,
+                                          v8::Local<v8::FixedArray> attributes, v8::Local<v8::Module> referrer)
+{
+    (void)attributes;
+    v8::Isolate *iso = v8::Isolate::GetCurrent();
+    ap_chirp_realm *r = chirp_realm_of(iso);
+    (void)ctx;
+    std::string base, meta;
+    if (!base_of(r, referrer, &base, &meta))
+        base = r->url;
+    v8::String::Utf8Value spec(iso, specifier);
+    std::string url = resolve_spec(r, *spec ? *spec : "", base.c_str());
+    if (url.empty()) {
+        std::string msg = std::string("Failed to resolve module specifier '") + (*spec ? *spec : "") + "'";
+        iso->ThrowException(v8::Exception::TypeError(chirp_str(iso, msg.c_str())));
+        return {};
+    }
+    return fetched(r, url);
+}
+
+static void import_meta(v8::Local<v8::Context> ctx, v8::Local<v8::Module> mod, v8::Local<v8::Object> meta)
+{
+    v8::Isolate *iso = v8::Isolate::GetCurrent();
+    ap_chirp_realm *r = chirp_realm_of(iso);
+    std::string base, url;
+    if (!base_of(r, mod, &base, &url))
+        url = r->url;
+    (void)meta->Set(ctx, chirp_str(iso, "url"), chirp_str(iso, url.c_str()));
+}
+
+/* Links and evaluates mod: its promise (V8's, for top-level await), or empty with an exception pending. */
+static v8::MaybeLocal<v8::Value> run(ap_chirp_realm *r, v8::Local<v8::Module> mod)
+{
+    v8::Local<v8::Context> ctx = r->ctx.Get(r->iso);
+    if (mod->GetStatus() < v8::Module::kInstantiated && mod->InstantiateModule(ctx, resolve).IsNothing())
+        return {};
+    return mod->Evaluate(ctx);
+}
+
+/* the namespace, once evaluation is done (data: the namespace) */
+static void give_namespace(const v8::FunctionCallbackInfo<v8::Value> &a)
+{
+    a.GetReturnValue().Set(a.DataV2().As<v8::Value>());
+}
+
+/* import(): only ever of a graph loadGraph brought in (dom.js's __vx_import), so it's all here */
+static v8::MaybeLocal<v8::Promise> dynamic_import(v8::Local<v8::Context> ctx, v8::Local<v8::Data> options,
+                                                  v8::Local<v8::Value> resource, v8::Local<v8::String> specifier,
+                                                  v8::Local<v8::FixedArray> attributes)
+{
+    (void)options, (void)attributes;
+    v8::Isolate *iso = v8::Isolate::GetCurrent();
+    ap_chirp_realm *r = chirp_realm_of(iso);
+    v8::EscapableHandleScope hs(iso);
+    v8::Local<v8::Promise::Resolver> res;
+    if (!v8::Promise::Resolver::New(ctx).ToLocal(&res))
+        return {};
+    v8::String::Utf8Value spec(iso, specifier), from(iso, resource);
+    v8::TryCatch tc(iso);
+    std::string url = resolve_spec(r, *spec ? *spec : "", *from ? *from : r->url);
+    v8::Local<v8::Module> mod;
+    v8::Local<v8::Value> done;
+    v8::Local<v8::Function> give;
+    v8::Local<v8::Promise> after;
+    if (url.empty()) {
+        std::string msg = std::string("Failed to resolve module specifier '") + (*spec ? *spec : "") + "'";
+        (void)res->Reject(ctx, v8::Exception::TypeError(chirp_str(iso, msg.c_str())));
+    } else if (!fetched(r, url).ToLocal(&mod) || !run(r, mod).ToLocal(&done)) {
+        if (tc.HasTerminated())
+            return {};
+        (void)res->Reject(ctx, tc.Exception());
+    } else if (done->IsPromise() &&
+               v8::Function::New(ctx, give_namespace, mod->GetModuleNamespace()).ToLocal(&give) &&
+               done.As<v8::Promise>()->Then(ctx, give).ToLocal(&after)) {
+        (void)res->Resolve(ctx, after);
+    } else {
+        (void)res->Resolve(ctx, mod->GetModuleNamespace());
+    }
+    return hs.Escape(res->GetPromise());
+}
+
+void chirp_modules_init(ap_chirp_realm *r)
+{
+    r->mods = new std::vector<chirp_mod>();
+    r->graphs = new std::vector<chirp_graph>();
+    r->named = new std::vector<chirp_named>();
+    r->iso->SetHostImportModuleDynamicallyCallback(dynamic_import);
+    r->iso->SetHostInitializeImportMetaObjectCallback(import_meta);
+}
+
+/* --- running a graph ------------------------------------------------------------------- */

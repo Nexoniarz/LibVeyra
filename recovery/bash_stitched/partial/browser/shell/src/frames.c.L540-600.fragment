@@ -1,0 +1,61 @@
+    return f ? f->id : 0;
+}
+
+/* the innermost frame under t's viewport point (x, y), with the point moved
+   into its viewport; t itself when it's over none */
+vx_tab *shell_frame_under(vx_shell *sh, vx_tab *t, float *x, float *y)
+{
+    for (int depth = 0; depth <= MAX_DEPTH; depth++) {
+        const ap_page *pg = t->page ? t->page : t->stale;
+        const ap_node *el = pg ? ap_page_node_at(pg, *x, *y + t->scroll) : NULL;
+        while (el && el->type != AP_NODE_ELEMENT)
+            el = el->parent;
+        float fx = *x, fy = *y;
+        vx_tab *f = el ? shell_frame_in(sh, t, el, &fx, &fy) : NULL;
+        if (!f)
+            break;
+        t = f, *x = fx, *y = fy;
+    }
+    return t;
+}
+
+bool shell_frames_wheel(vx_shell *sh, vx_tab *t, float x, float y, float dx, float dy)
+{
+    vx_tab *chain[MAX_DEPTH + 1];
+    float cx[MAX_DEPTH + 1], cy[MAX_DEPTH + 1];
+    int n = 0;
+    while (n <= MAX_DEPTH) { /* (as shell_frame_under, keeping each frame on the way) */
+        const ap_page *pg = t->page ? t->page : t->stale;
+        const ap_node *el = pg ? ap_page_node_at(pg, x, y + t->scroll) : NULL;
+        while (el && el->type != AP_NODE_ELEMENT)
+            el = el->parent;
+        vx_tab *f = el ? shell_frame_in(sh, t, el, &x, &y) : NULL;
+        if (!f)
+            break;
+        chain[n] = t = f, cx[n] = x, cy[n] = y;
+        n++;
+    }
+    for (int i = n - 1; i >= 0; i--) {
+        vx_tab *f = chain[i];
+        if (!f->page)
+            continue;
+        float to_x, to_y;
+        const ap_node *box = ap_page_scroll_box_at(f->page, cx[i], cy[i] + f->scroll, dx, dy, &to_x, &to_y);
+        if (box) {
+            size_t k = 0;
+            while (k < f->n_box_scrolls && f->box_scrolls[k].node != box)
+                k++;
+            if (k == f->n_box_scrolls) {
+                f->box_scrolls = ap_xrealloc(f->box_scrolls, (k + 1) * sizeof(*f->box_scrolls));
+                f->n_box_scrolls++;
+            }
+            f->box_scrolls[k].node = box, f->box_scrolls[k].x = to_x, f->box_scrolls[k].y = to_y;
+            f->box_scrolls[k].tell = true;
+            return true;
+        }
+        float max = fmaxf(0, ap_page_height(f->page) - f->frame_h);
+        float to = fminf(fmaxf(f->scroll + dy, 0), max);
+        if (fabsf(to - f->scroll) > 0.5f) {
+            f->scroll = to;
+            return true;
+        }

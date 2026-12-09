@@ -1,0 +1,11 @@
+    getPropertyValue: p => get(p),
+    getPropertyPriority: () => '',
+    item: () => '',
+    length: 0,
+    get cssText() { return ''; },
+  };
+  return new Proxy(target, {
+    get(t, p) { return typeof p !== 'string' || p in t ? t[p] : get(p); },
+    set() { throw new DOMException('Computed styles are read-only', 'NoModificationAllowedError'); },
+  });
+}

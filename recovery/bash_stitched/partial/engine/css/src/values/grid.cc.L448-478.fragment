@@ -1,0 +1,31 @@
+Maybe grid_lanes_template_areas(std::string_view text, bool for_columns)
+{
+    Areas areas;
+    std::vector<Value> rows;
+    std::string row;
+    if (for_columns) { /* one row of areas */
+        if (!areas.row(text, row))
+            return std::nullopt;
+        rows.push_back(Value::string(row));
+    } else { /* "a b c": a row each */
+        for (const std::string &name : area_column_names(text)) {
+            row.clear();
+            if (!areas.row(name, row))
+                return std::nullopt;
+            rows.push_back(Value::string(row));
+        }
+    }
+    if (rows.empty())
+        return std::nullopt;
+    return Value::list(ValueKind::List, std::move(rows));
+}
+
+Maybe consume_grid_template_areas(Stream &s)
+{
+    if (s.peek_id() == ValueId::None)
+        return consume_ident(s);
+    Areas areas;
+    std::vector<Value> rows;
+    while (s.peek().type == TokenType::String)
+        if (!area_row(s, areas, rows))
+            return std::nullopt;

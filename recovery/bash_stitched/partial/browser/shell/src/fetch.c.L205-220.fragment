@@ -1,0 +1,16 @@
+            ap_url_free(&sender);
+
+        sh->fetches = ap_xrealloc(sh->fetches, (sh->n_fetches + 1) * sizeof(vx_fetch));
+        vx_fetch *f = &sh->fetches[sh->n_fetches++];
+        memset(f, 0, sizeof(*f));
+        f->tab = t->id;
+        f->gen = t->gen;
+        f->url = ap_xstrdup(t->url);
+        f->log_id = log_id;
+        f->kind = VX_FETCH_DOCUMENT;
+        f->task = ap_http_start(&job, sh->wake, sh->wake_ctx);
+        t->loading = true;
+        return true;
+    }
+}
+

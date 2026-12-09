@@ -1,0 +1,61 @@
+static void n_computed(Args a)
+{
+    NODE(0);
+    ap_chirp_realm *r = realm_of(a);
+    NEEDS_DOC(r);
+    std::string prop_s;
+    if (!arg_str(a, 1, prop_s))
+        return;
+    const char *prop = prop_s.c_str();
+    if (r->host.computed) {
+        if (char *v = r->host.computed(r->host.ctx, node, prop)) {
+            ret_str(a, v);
+            free(v);
+            return;
+        }
+    }
+    unsigned gen = 0;
+    const prism_styler *st = r->host.styler ? r->host.styler(r->host.ctx, &gen) : nullptr;
+    if (!st) { /* no CSS (any more): nothing cascaded */
+        prism_styles_free(r->computed);
+        r->computed = nullptr;
+    } else if (!r->computed || r->computed_version != r->doc->version || r->computed_gen != gen) {
+        prism_styles_free(r->computed);
+        prism_env e;
+        page_env(r, &e);
+        r->computed = prism_cascade(st, r->doc, &e, nullptr);
+        r->computed_version = r->doc->version;
+        r->computed_gen = gen;
+    }
+    bool inherits = tag_in(prop, inherited) || strncmp(prop, "--", 2) == 0;
+    const char *value = nullptr;
+    for (const ap_node *e = node; e && e->type == AP_NODE_ELEMENT && !value; e = inherits ? e->parent : nullptr) {
+        size_t n = 0;
+        const prism_decl *d = r->computed ? prism_styles_of(r->computed, e, &n) : nullptr;
+        for (size_t i = 0; i < n; i++)
+            if (strcmp(d[i].name, prop) == 0 && strcmp(d[i].value, "inherit") != 0)
+                value = d[i].value;
+    }
+    if (!value && strcmp(prop, "display") == 0) {
+        bool is_connected = false;
+        for (const ap_node *e = node; e; e = e->parent)
+            is_connected |= e->type == AP_NODE_DOCUMENT;
+        value = !is_connected || tag_in(node->name, unshown) || ap_node_attr(node, "hidden")
+                    ? (is_connected ? "none" : "")
+                : tag_in(node->name, blocks)          ? "block"
+                : strcmp(node->name, "li") == 0       ? "list-item"
+                : strcmp(node->name, "table") == 0    ? "table"
+                                                      : "inline";
+    } else if (!value) {
+        static const struct {
+            const char *prop, *value;
+        } initial[] = { { "visibility", "visible" }, { "position", "static" }, { "opacity", "1" },
+                        { "float", "none" }, { "overflow", "visible" }, { "color", "rgb(0, 0, 0)" },
+                        { "background-color", "rgba(0, 0, 0, 0)" }, { "font-style", "normal" },
+                        { "font-weight", "400" }, { "font-size", "16px" }, { "direction", "ltr" },
+                        { "pointer-events", "auto" }, { "z-index", "auto" }, { "box-sizing", "content-box" },
+                        { "transform", "none" } };
+        for (const auto &i : initial)
+            if (strcmp(prop, i.prop) == 0)
+                value = i.value;
+    }

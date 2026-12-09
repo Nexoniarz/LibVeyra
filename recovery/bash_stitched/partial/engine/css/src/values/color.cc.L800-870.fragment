@@ -1,0 +1,71 @@
+        full.items.push_back(channel_value((c & 0xff) / 255.0));
+        serialize_color(full, out);
+        return;
+    }
+    const Value &alpha = v.items[3];
+    bool unresolved = v.keep_pair;
+    ValueId sp = v.id;
+    bool has_none = false;
+    for (const Value &x : v.items)
+        has_none = has_none || x.is(ValueId::None);
+    if (!unresolved && has_none && (sp == ValueId::Rgb || sp == ValueId::Hsl || sp == ValueId::Hwb)) {
+        /* a missing channel can't be written in rgb(): Chrome keeps the
+           space, sRGB as color(srgb ...) */
+        out += sp == ValueId::Rgb ? "color(srgb " : sp == ValueId::Hsl ? "hsl(" : "hwb(";
+        for (int i = 0; i < 3; i++) {
+            if (i)
+                out += ' ';
+            const Value &c = v.items[i];
+            if (c.is(ValueId::None)) {
+                out += "none";
+            } else if (sp == ValueId::Rgb) {
+                serialize_number(c.number / 255, out);
+            } else {
+                serialize_number(i ? c.number * 100 : c.number, out);
+                if (i)
+                    out += '%';
+            }
+        }
+        if (!(alpha.kind == ValueKind::Numeric && alpha.number == 1)) {
+            out += " / ";
+            serialize(alpha, out);
+        }
+        out += ')';
+        return;
+    }
+    if (!unresolved && (sp == ValueId::Rgb || sp == ValueId::Hsl || sp == ValueId::Hwb)) {
+        double rgb[3];
+        if (sp == ValueId::Rgb) {
+            for (int i = 0; i < 3; i++)
+                rgb[i] = channel(v.items[i]) / 255;
+        } else if (sp == ValueId::Hsl) {
+            hsl_to_rgb(channel(v.items[0]), channel(v.items[1]), channel(v.items[2]), rgb);
+        } else {
+            hwb_to_rgb(channel(v.items[0]), channel(v.items[1]), channel(v.items[2]), rgb);
+        }
+        double a = alpha.kind == ValueKind::Numeric ? alpha.number : 0;
+        bool opaque = a >= 1;
+        out += opaque ? "rgb(" : "rgba(";
+        for (int i = 0; i < 3; i++) {
+            if (i)
+                out += ", ";
+            serialize_number(std::round(std::fmin(std::fmax(rgb[i], 0.0), 1.0) * 255), out);
+        }
+        if (!opaque) {
+            out += ", ";
+            /* the alpha with two decimals if that maps back to the same byte, else three */
+            double byte = std::round(a * 255);
+            double two = std::round(byte / 2.55) / 100;
+            serialize_number(std::round(two * 255) == byte ? two : std::round(byte / 0.255) / 1000, out);
+        }
+        out += ')';
+        return;
+    }
+    bool fn = sp == ValueId::Rgb || sp == ValueId::Hsl || sp == ValueId::Hwb || sp == ValueId::Lab ||
+              sp == ValueId::Lch || sp == ValueId::Oklab || sp == ValueId::Oklch;
+    if (fn) {
+        out += value_name(sp);
+        out += '(';
+    } else {
+        out += "color(";
+        out += value_name(sp);

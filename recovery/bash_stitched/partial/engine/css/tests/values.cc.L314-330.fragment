@@ -1,0 +1,17 @@
+              "cubic-bezier(0.1, -2, 0.5, 3)");
+    CHECK_STR(value_of("animation-timing-function", "cubic-bezier(1.1, 0, 0, 0)"), "(invalid)");
+    CHECK_STR(value_of("animation-timing-function", "cubic-bezier(0, 0, -0.1, 0)"), "(invalid)");
+    CHECK_STR(value_of("animation-timing-function", "cubic-bezier(0, 0, 0)"), "(invalid)");
+    /* linear(): implicit inputs are filled in evenly, and never go back */
+    CHECK_STR(value_of("transition-timing-function", "linear(0, 0.25, 1)"), "linear(0 0%, 0.25 50%, 1 100%)");
+    CHECK_STR(value_of("transition-timing-function", "linear(0, 0.5 20% 40%, 0.7, 0.8, 1 30%)"),
+              "linear(0 0%, 0.5 20%, 0.5 40%, 0.7 40%, 0.8 40%, 1 40%)");
+    CHECK_STR(value_of("transition-timing-function", "linear(0 -10%, 1 150%)"), "linear(0 -10%, 1 150%)");
+    CHECK_STR(value_of("transition-timing-function", "linear(0, 0.2, 0.4 60%, 1)"),
+              "linear(0 0%, 0.2 30%, 0.4 60%, 1 100%)");
+    CHECK_STR(value_of("transition-timing-function", "linear(0, 1 50% 20%)"), "linear(0 0%, 1 50%, 1 50%)");
+    CHECK_STR(value_of("transition-timing-function", "linear(0, 0.5 150%, 1)"), "linear(0 0%, 0.5 150%, 1 150%)");
+    CHECK_STR(value_of("transition-timing-function", "linear(1)"), "(invalid)");
+    CHECK_STR(value_of("transition-timing-function", "linear(0 1 , 1)"), "(invalid)");
+    CHECK_STR(value_of("transition-timing-function", "linear(0 1% 2% 3%, 1)"), "(invalid)");
+    CHECK_STR(value_of("transition-timing-function", "linear(10%, 1)"), "(invalid)");

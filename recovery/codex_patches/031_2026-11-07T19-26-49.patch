@@ -1,0 +1,33 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/docs/deferred.md
+@@
+ - Static-position alignment of absolute children (flex and grid) ignores
+   `safe`: an overflowing box is still centred or end-aligned
+-  (`*-staticpos-align-self-safe-*`, `flexbox-safe-overflow-position-*`).
++  (`*-staticpos-align-self-safe-*`). Explicit safe alignment is implemented
++  for in-flow flex/grid items and reversed flex content axes; legacy
++  `-webkit-box` behaviour remains deferred (`flexbox-safe-overflow-position-006.html`).
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/docs/conformance.md
+@@
+ The same sweep leaves css-grid at 1129/1731 and css-tables at 117/171,
+ with identical failure lists in both suites.
++
++## 2026-11-07: safe flex and grid overflow alignment
++
++In-flow flex and grid items retain their explicit `safe` alignment flag.
++Oversized items fall back to the start edge; the two grid axes keep
++independent flags. Reversed flex main axes and wrap-reversed cross axes
++also preserve the start edge when content alignment overflows. Auto
++margins still take precedence, and `unsafe` alignment is unchanged.
++
++The nested css-flexbox HTML sweep goes from 623 to 628/894 (70.2%),
++with no losses or blank passes: `flexbox-safe-overflow-position-001.html`
++through `-005.html` pass. The symmetric square in the vertical-writing
++`-005` case also matches; general vertical flex layout remains deferred,
++as do absolute children's safe static positions and legacy `-webkit-box`.
++
++Fifteen fragment cases match Chromium, covering overflow versus available
++room, reverse directions, RTL, auto margins, unsafe alignment and separate
++grid axes. Nine fail before this fix. Normal ctest passes 79/79;
++ASan/UBSan `build-own` passes 75/75 at `-j2`.
+*** End Patch

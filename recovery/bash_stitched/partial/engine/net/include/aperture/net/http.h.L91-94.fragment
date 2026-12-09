@@ -1,0 +1,4 @@
+ap_http_state ap_http_parser_eof(ap_http_parser *p);
+const char *ap_http_parser_error(const ap_http_parser *p); /* static, after ERROR */
+/* Moves the finished response out (after DONE). */
+void ap_http_parser_take(ap_http_parser *p, ap_http_response *out);

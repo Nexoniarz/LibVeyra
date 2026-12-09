@@ -1,0 +1,4 @@
+enum class PseudoElement : uint8_t {
+    After,
+    Backdrop,
+    Before,

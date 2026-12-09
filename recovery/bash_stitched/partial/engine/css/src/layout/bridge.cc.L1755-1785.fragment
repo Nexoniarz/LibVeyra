@@ -1,0 +1,31 @@
+                        !as.get(PropertyId::ClipPath).is(ValueId::None)) {
+                        scroll = 0;
+                        break;
+                    }
+                }
+            } else if (pos.is(ValueId::Sticky)) {
+                auto inset = [&](PropertyId id) {
+                    const Value *v0 = &ps.get(id);
+                    /* anchor() has no anchor for a sticky box: its fallback (css-anchor-position-1 3.2) */
+                    const Value *q = v0;
+                    if (q->kind == ValueKind::Math && q->id != ValueId::Anchor && q->items.size() == 1)
+                        q = &q->items[0];
+                    if (q->kind == ValueKind::Math && (q->id == ValueId::Anchor || q->id == ValueId::AnchorSize)) {
+                        const Value &fb = q->items.empty() ? *q : q->items.back();
+                        if (q->items.size() < 2 || !(fb.kind == ValueKind::Numeric || fb.kind == ValueKind::Math))
+                            return -1e30f; /* (no fallback: auto) */
+                        v0 = &fb;
+                    }
+                    const Value &v = *v0;
+                    if (v.is(ValueId::Auto))
+                        return -1e30f;
+                    return resolve_length(v, LayoutUnit(cfg_ ? cfg_->height : 0)).value_or(LayoutUnit()).ToFloat();
+                };
+                sticky[2] = inset(PropertyId::Top), sticky[3] = inset(PropertyId::Bottom);
+                if (sticky[2] > -1e29f || sticky[3] > -1e29f) {
+                    scroll = 2;
+                    sticky[0] = at.top.ToFloat(), sticky[1] = f.size.height.ToFloat();
+                    /* within its containing block's content box (its parent's) */
+                    if (places_.empty() && tree_root_)
+                        note_places(*tree_root_, nullptr, {});
+                    auto it = places_.find(&f);

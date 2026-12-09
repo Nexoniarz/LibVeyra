@@ -1,0 +1,91 @@
+    Result compound_matches(const Selector &sel, size_t index, ElementHandle e, std::optional<PseudoElement> pseudo,
+                            ElementHandle anchor)
+    {
+        const CompoundSelector &c = sel.compounds[index];
+        /* :has() last: it's the expensive one */
+        for (int pass = 0; pass < 2; pass++)
+            for (size_t i = c.simple.size(); i-- > 0;) {
+                const SimpleSelector &s = c.simple[i];
+                bool has = s.type == T::PseudoClass && s.pseudo_class == PseudoClass::Has;
+                if (has != (pass == 1))
+                    continue;
+                if (!simple_matches(s, e, pseudo))
+                    return Result::Fails;
+            }
+        if (anchor && index == 0) /* a relative selector: its first compound against the anchor */
+            return related_to_anchor(c.combinator, e, anchor) ? Result::Matches : Result::Fails;
+        switch (c.combinator) {
+        case Combinator::None: return Result::Matches;
+        case Combinator::PseudoElement:
+            /* on to the originating element; nested pseudo-elements aren't supported */
+            if (!pseudo || index == 0)
+                return Result::Fails;
+            return compound_matches(sel, index - 1, e, std::nullopt, anchor);
+        case Combinator::Descendant:
+            for (ElementHandle up = dom_.parent(e); up; up = dom_.parent(up)) {
+                if (up == anchor)
+                    return Result::Fails;
+                Result r = compound_matches(sel, index - 1, up, std::nullopt, anchor);
+                if (r != Result::Fails)
+                    return r;
+            }
+            return Result::FailsCompletely;
+        case Combinator::Child: {
+            ElementHandle up = dom_.parent(e);
+            if (!up || up == anchor)
+                return Result::FailsCompletely;
+            return compound_matches(sel, index - 1, up, std::nullopt, anchor);
+        }
+        case Combinator::NextSibling: {
+            ElementHandle prev = dom_.previous_sibling(e);
+            if (!prev || prev == anchor)
+                return Result::Fails;
+            return weaken(compound_matches(sel, index - 1, prev, std::nullopt, anchor));
+        }
+        case Combinator::SubsequentSibling:
+            for (ElementHandle prev = dom_.previous_sibling(e); prev; prev = dom_.previous_sibling(prev)) {
+                if (prev == anchor)
+                    return Result::Fails;
+                Result r = compound_matches(sel, index - 1, prev, std::nullopt, anchor);
+                if (r != Result::Fails)
+                    return weaken(r);
+            }
+            return Result::Fails;
+        case Combinator::Column: return Result::Fails; /* tables' columns: not yet */
+        }
+        return Result::Fails;
+    }
+
+    /* past a sibling combinator, a complete failure is only this sibling
+       chain's: an outer descendant search may still find another */
+    static Result weaken(Result r) { return r == Result::FailsCompletely ? Result::Fails : r; }
+
+    /* how a relative selector's first compound stands to its anchor */
+    bool related_to_anchor(Combinator c, ElementHandle e, ElementHandle anchor)
+    {
+        switch (c) {
+        case Combinator::Child: return dom_.parent(e) == anchor;
+        case Combinator::Descendant:
+            for (ElementHandle up = dom_.parent(e); up; up = dom_.parent(up))
+                if (up == anchor)
+                    return true;
+            return false;
+        case Combinator::NextSibling: return dom_.previous_sibling(e) == anchor;
+        case Combinator::SubsequentSibling:
+            for (ElementHandle prev = dom_.previous_sibling(e); prev; prev = dom_.previous_sibling(prev))
+                if (prev == anchor)
+                    return true;
+            return false;
+        default: return false;
+        }
+    }
+
+    /* :has(): any element after the anchor in tree order that could be
+       reached (its subtree, and with sibling combinators, its following
+       siblings' subtrees), checked back to the anchor */
+    bool relative_matches(const Selector &sel, ElementHandle anchor)
+    {
+        bool siblings = false;
+        for (const CompoundSelector &c : sel.compounds)
+            siblings = siblings || c.combinator == Combinator::NextSibling ||
+                       c.combinator == Combinator::SubsequentSibling;

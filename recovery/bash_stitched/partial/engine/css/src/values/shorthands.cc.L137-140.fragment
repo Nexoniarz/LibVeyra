@@ -1,0 +1,4 @@
+    add_longhand(out, P::GridTemplateAreas, P::GridLanes, std::move(areas));
+    add_longhand(out, P::GridTemplateColumns, P::GridLanes, for_columns ? *tracks : Value::keyword(V::None));
+    add_longhand(out, P::GridTemplateRows, P::GridLanes, for_columns ? Value::keyword(V::None) : *tracks);
+    add_longhand(out, P::GridLanesDirection, P::GridLanes, std::move(*direction));

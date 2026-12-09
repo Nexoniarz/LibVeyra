@@ -1,0 +1,111 @@
+        ap_canvas_init(&c0, px, pw, ph, pw);
+        vx_shell_paint(sh, &c0, ap_time_ms());
+        shot_steps(sh, steps, n_steps, &c0, ap_time_ms());
+    }
+    for (double start = ap_time_ms(); ap_time_ms() - start < wait_ms;) {
+        int next = vx_shell_next_timer(sh, ap_time_ms());
+        if (next <= 1 && next >= 0 && vx_shell_tick(sh, ap_time_ms()) && animate) {
+            ap_canvas c0;
+            ap_canvas_init(&c0, px, pw, ph, pw);
+            vx_shell_paint(sh, &c0, ap_time_ms());
+        }
+        vx_shell_show_panel(sh, pn);
+    }
+    if (focus)
+        vx_shell_focus_address(sh);
+    /* a screenshot of a page shows the page, not "Loading" (up to 30 s) */
+    for (double start = ap_time_ms(); vx_shell_loading(sh) && ap_time_ms() - start < 30000;) {
+        nap_ms(20);
+        vx_shell_poll(sh);
+    }
+    if (animate) { /* laid out now, so its animations start with the wait; the steps
+                      too, so what they start (a :hover's transition) runs in it */
+        ap_canvas c0;
+        ap_canvas_init(&c0, px, pw, ph, pw);
+        vx_shell_paint(sh, &c0, ap_time_ms());
+        shot_steps(sh, steps, n_steps, &c0, ap_time_ms());
+    }
+    for (double start = ap_time_ms(); ap_time_ms() - start < wait_ms;) {
+        int next = vx_shell_next_timer(sh, ap_time_ms());
+        if (next <= 1 && next >= 0 && vx_shell_tick(sh, ap_time_ms()) && animate) {
+            ap_canvas c0;
+            ap_canvas_init(&c0, px, pw, ph, pw);
+            vx_shell_paint(sh, &c0, ap_time_ms());
+        }
+        else
+            nap_ms(next > 0 && next < 20 ? next : 20);
+        vx_shell_poll(sh);
+    }
+
+    ap_canvas c;
+    ap_canvas_init(&c, px, pw, ph, pw);
+    double now = 0;
+    vx_shell_paint(sh, &c, now); /* the first paint lays out the regions menus anchor to */
+    if (!animate) /* (with --animate they ran before the wait) */
+        shot_steps(sh, steps, n_steps, &c, now);
+    if (getenv("VORTEX_EVAL")) { /* debugging: a script run in the page before the shot */
+        char *code = NULL;
+        FILE *ef = fopen(getenv("VORTEX_EVAL"), "rb");
+        if (ef) {
+            fseek(ef, 0, SEEK_END);
+            long len = ftell(ef);
+            fseek(ef, 0, SEEK_SET);
+            code = ap_xmalloc(len > 0 ? (size_t)len + 1 : 1);
+            size_t got = len > 0 ? fread(code, 1, (size_t)len, ef) : 0;
+            code[got] = '\0';
+            fclose(ef);
+        }
+        if (code)
+            vx_shell_eval(sh, code);
+        free(code);
+        for (double start = ap_time_ms(); ap_time_ms() - start < 3000;) { /* (its timers, promises and loads) */
+            int next = vx_shell_next_timer(sh, ap_time_ms());
+            if (next >= 0 && next <= 1)
+                vx_shell_tick(sh, ap_time_ms());
+            nap_ms(10);
+            vx_shell_poll(sh);
+        }
+    }
+    if (getenv("VORTEX_DUMP_DOM")) { /* debugging: the page's DOM as it is when shot */
+        char *html = vx_shell_dom_html(sh);
+        FILE *df = fopen(getenv("VORTEX_DUMP_DOM"), "wb");
+        if (df && html)
+            fputs(html, df);
+        if (df)
+            fclose(df);
+        free(html);
+    }
+    if (scroll > 0) { /* scrolled, then the page's frames for a moment: what reacts to scrolling (observers) has run */
+        vx_shell_scroll(sh, scroll);
+        for (double start = ap_time_ms(); ap_time_ms() - start < 400;) {
+            ap_canvas c1;
+            ap_canvas_init(&c1, px, pw, ph, pw);
+            vx_shell_paint(sh, &c1, ap_time_ms());
+            int next = vx_shell_next_timer(sh, ap_time_ms());
+            if (next <= 1 && next >= 0)
+                vx_shell_tick(sh, ap_time_ms());
+            else
+                nap_ms(next > 0 && next < 20 ? next : 20);
+            vx_shell_poll(sh);
+        }
+    }
+    int n_suites = 0, pass = 0, total = 0, skipped = 0;
+    for (int i = first; i < argc; i++) {
+        bool mismatch = false;
+        char test[4096];
+        if (!ap_os_realpath(argv[i], test, sizeof(test))) {
+            skipped++;
+            continue;
+        }
+        char *ref = reference_of(test, &mismatch);
+        if (!ref) {
+            skipped++;
+            continue;
+        }
+        bool ok = render_page(sh, &c, test, a, pw, ph) && render_page(sh, &c, ref, b, pw, ph);
+        bool same = ok && memcmp(a, b, (size_t)pw * ph * 4) == 0;
+        bool passed = ok && same != mismatch;
+        free(ref);
+        /* the suite: the folder after css/ */
+        const char *css = strstr(test, "/css/");
+        char name[64] = "other";

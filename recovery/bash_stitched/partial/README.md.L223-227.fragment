@@ -1,0 +1,5 @@
+| libwebp | Lens (WebP) | BSD |
+| libjxl (with highway, brotli, skcms) | Lens (JPEG XL) | BSD / Apache 2.0 / MIT |
+| YAPF | Lens (YAPF) | Apache 2.0 |
+| nanosvg | Lens (SVG) | zlib |
+

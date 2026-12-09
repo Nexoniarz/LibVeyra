@@ -1,0 +1,53 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/tests/layout.cc
+@@
+     CHECK(expect("flex shrink", "<body><div style='display: flex; width: 100px'><div style='width: 100px'>aa</div><div style='width: 100px; flex-shrink: 3'>bb</div></div>",
+@@
+                  "        text \"bb\" 0,0 10x10\n"));
++    CHECK(expect("flex replaced base ignores min-width",
++                 "<body><div style='display: flex; width: 200px'>"
++                 "<canvas width=40 height=20 style='min-width: 100px; flex: 1 0 auto'></canvas>"
++                 "<div style='flex: 1 0 40px'></div></div>",
++                 "BlockFlow <body> 0,0 800x50\n"
++                 "  FlexibleBox <div> 0,0 200x50\n"
++                 "    Replaced <canvas> 0,0 100x50\n"
++                 "    BlockFlow <div> 100,0 100x50\n"));
++    CHECK(expect("flex replaced base ignores max-width",
++                 "<body><div style='display: flex; width: 300px'>"
++                 "<canvas width=300 height=150 style='max-width: 100px; min-width: 0'></canvas>"
++                 "<canvas width=300 height=150 style='min-width: 0'></canvas></div>",
++                 "BlockFlow <body> 0,0 800x100\n"
++                 "  FlexibleBox <div> 0,0 300x100\n"
++                 "    Replaced <canvas> 0,0 100x100\n"
++                 "    Replaced <canvas> 100,0 200x100\n"));
++    for (const char *minimum : { "40px", "100px" }) {
++        CHECK(expect("flex replaced base ignores min-height",
++                     std::string("<body><div style='display: flex; flex-direction: column; width: 200px; height: 200px; align-items: start'>"
++                                 "<canvas width=40 height=20 style='flex: 1 0 auto; min-height: ") + minimum + "'></canvas>"
++                     "<div style='flex: 1 0 20px'></div></div>",
++                     "BlockFlow <body> 0,0 800x200\n"
++                     "  FlexibleBox <div> 0,0 200x200\n"
++                     "    Replaced <canvas> 0,0 200x100\n"
++                     "    BlockFlow <div> 0,100 0x100\n"));
++    }
++    CHECK(expect("flex replaced content ignores width",
++                 "<body><div style='display: flex; width: 200px'>"
++                 "<canvas width=40 height=20 style='width: 140px; flex: 0 0 content; min-width: 0'></canvas></div>",
++                 "BlockFlow <body> 0,0 800x20\n"
++                 "  FlexibleBox <div> 0,0 200x20\n"
++                 "    Replaced <canvas> 0,0 40x20\n"));
++    CHECK(expect("flex replaced content ignores height",
++                 "<body><div style='display: flex; flex-direction: column; width: 200px; height: 200px; align-items: start'>"
++                 "<canvas width=40 height=20 style='height: 140px; flex: 0 0 content; min-height: 0'></canvas></div>",
++                 "BlockFlow <body> 0,0 800x200\n"
++                 "  FlexibleBox <div> 0,0 200x200\n"
++                 "    Replaced <canvas> 0,0 40x20\n"));
++    CHECK(expect("flex replaced base respects max-height",
++                 "<body><div style='display: flex; width: 200px'>"
++                 "<canvas width=300 height=150 style='max-height: 50px; flex: 1 0 auto'></canvas>"
++                 "<div style='flex: 1 0 100px'></div></div>",
++                 "BlockFlow <body> 0,0 800x50\n"
++                 "  FlexibleBox <div> 0,0 200x50\n"
++                 "    Replaced <canvas> 0,0 100x50\n"
++                 "    BlockFlow <div> 100,0 100x50\n"));
+*** End Patch

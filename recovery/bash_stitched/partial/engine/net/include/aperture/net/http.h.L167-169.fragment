@@ -1,0 +1,3 @@
+bool ap_http_result(ap_http_task *t, ap_http_response *out, const char **error);
+/* After done: what job.then returned (NULL if none), once; it's the caller's. */
+void *ap_http_take_extra(ap_http_task *t);

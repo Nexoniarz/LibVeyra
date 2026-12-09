@@ -1,0 +1,115 @@
+/* shot's --click, --hover, --type, --key, in order, each painted after */
+typedef struct {
+    char kind; /* c, t, k, h */
+    const char *arg;
+} shot_step;
+
+static void shot_steps(vx_shell *sh, const shot_step *steps, int n_steps, ap_canvas *c, double now)
+{
+    for (int i = 0; i < n_steps; i++) {
+        float hx, hy;
+        if (steps[i].kind == 'h' && sscanf(steps[i].arg, "@%f,%f", &hx, &hy) == 2) { /* --hover @X,Y: window px */
+            ap_event ev = { .type = AP_EV_MOUSE_MOVE, .x = (int)hx, .y = (int)hy };
+            vx_shell_event(sh, &ev, now);
+        } else if (steps[i].kind == 'c' || steps[i].kind == 'h') {
+            if (!vx_shell_point_element(sh, steps[i].arg, steps[i].kind == 'c', now))
+                fprintf(stderr, "vortex: nothing on the page matches \"%s\"\n", steps[i].arg);
+        } else if (steps[i].kind == 'd') { /* --drag X0,Y0,X1,Y1: pressed, moved, let go (window px) */
+            float q[4] = { 0 };
+            if (sscanf(steps[i].arg, "%f,%f,%f,%f", &q[0], &q[1], &q[2], &q[3]) != 4) {
+                fprintf(stderr, "vortex: --drag X0,Y0,X1,Y1\n");
+                continue;
+            }
+            ap_event ev = { .type = AP_EV_MOUSE_MOVE, .x = (int)q[0], .y = (int)q[1] };
+            vx_shell_event(sh, &ev, now);
+            ev.type = AP_EV_MOUSE_DOWN, ev.button = AP_BUTTON_LEFT, ev.clicks = 1;
+            vx_shell_event(sh, &ev, now);
+            for (int k = 1; k <= 8; k++) {
+                ap_event mv = { .type = AP_EV_MOUSE_MOVE, .x = (int)(q[0] + (q[2] - q[0]) * k / 8),
+                                .y = (int)(q[1] + (q[3] - q[1]) * k / 8) };
+                vx_shell_event(sh, &mv, now);
+            }
+            ev.type = AP_EV_MOUSE_UP, ev.x = (int)q[2], ev.y = (int)q[3];
+            vx_shell_event(sh, &ev, now);
+        } else if (steps[i].kind == 'w') { /* --wheel X,Y,DY: the wheel turned DY notches (window px; + is up) */
+            float q[3] = { 0 };
+            if (sscanf(steps[i].arg, "%f,%f,%f", &q[0], &q[1], &q[2]) != 3) {
+                fprintf(stderr, "vortex: --wheel X,Y,DY\n");
+                continue;
+            }
+            ap_event ev = { .type = AP_EV_MOUSE_MOVE, .x = (int)q[0], .y = (int)q[1] };
+            vx_shell_event(sh, &ev, now);
+            ev = (ap_event){ .type = AP_EV_WHEEL, .x = (int)q[0], .y = (int)q[1], .wheel_y = q[2] };
+            vx_shell_event(sh, &ev, now);
+            vx_shell_paint(sh, c, now);
+        } else if (steps[i].kind == 'p') { /* --pause MS: the page runs on (timers, loads) before the next step */
+            for (double start = ap_time_ms(); ap_time_ms() - start < atof(steps[i].arg);) {
+                int next = vx_shell_next_timer(sh, ap_time_ms());
+                if (next >= 0 && next <= 1)
+                    vx_shell_tick(sh, ap_time_ms());
+                else
+                    nap_ms(next > 0 && next < 10 ? next : 10);
+                vx_shell_poll(sh);
+            }
+            vx_shell_paint(sh, c, ap_time_ms()); /* (laid out as it is now: the next step hits that) */
+        } else if (steps[i].kind == 't') {
+            ap_event ev = { .type = AP_EV_TEXT };
+            snprintf(ev.text, sizeof(ev.text), "%s", steps[i].arg);
+            vx_shell_event(sh, &ev, now);
+        } else {
+            static const struct {
+                const char *name;
+                int key;
+            } keys[] = { { "enter", AP_KEY_ENTER }, { "tab", AP_KEY_TAB },   { "escape", AP_KEY_ESCAPE },
+                         { "up", AP_KEY_UP },       { "down", AP_KEY_DOWN }, { "backspace", AP_KEY_BACKSPACE } };
+            ap_event ev = { .type = AP_EV_KEY_DOWN };
+            /* ctrl+, shift+, alt+ in front; then a name, F1-F12 or one letter or digit */
+            const char *k = steps[i].arg;
+            for (bool more = true; more;) {
+                more = false;
+                static const struct {
+                    const char *p;
+                    unsigned m;
+                } mods[] = { { "ctrl+", AP_MOD_CTRL }, { "shift+", AP_MOD_SHIFT }, { "alt+", AP_MOD_ALT } };
+                for (size_t m = 0; m < sizeof(mods) / sizeof(mods[0]); m++)
+                    if (strncmp(k, mods[m].p, strlen(mods[m].p)) == 0) {
+                        ev.mods |= mods[m].m;
+                        k += strlen(mods[m].p);
+                        more = true;
+                    }
+            }
+            for (size_t n = 0; n < sizeof(keys) / sizeof(keys[0]); n++)
+                if (strcmp(keys[n].name, k) == 0)
+                    ev.key = keys[n].key;
+            if (!ev.key && (k[0] == 'f' || k[0] == 'F') && k[1] >= '1' && k[1] <= '9' && atoi(k + 1) <= 12)
+                ev.key = AP_KEY_F1 + atoi(k + 1) - 1;
+            else if (!ev.key && k[0] && !k[1] && ((k[0] >= 'a' && k[0] <= 'z') || (k[0] >= '0' && k[0] <= '9')))
+                ev.key = k[0] >= 'a' ? k[0] - 'a' + 'A' : k[0];
+            if (ev.key)
+                vx_shell_event(sh, &ev, now);
+            else
+                fprintf(stderr, "vortex: --key: [ctrl+|shift+|alt+]... enter, tab, escape, up, down, backspace, "
+                                "F1-F12 or a letter\n");
+        }
+        for (double start = ap_time_ms(); vx_shell_loading(sh) && ap_time_ms() - start < 30000;) {
+            nap_ms(20);
+            vx_shell_poll(sh);
+        }
+        vx_shell_paint(sh, c, now);
+    }
+}
+
+int vortex_shot(vx_profile *p, int argc, char **argv)
+{
+    const char *out = NULL, *url = NULL, *panel = NULL, *dump = NULL;
+    int width = 1280, height = 800;
+    float scale = 1;
+    bool menu = false, context = false, dark = env_dark(), focus = false, console = false, hitmap = false;
+    bool animate = false; /* --animate: CSS animations run, the shot is --wait ms into them */
+    int wait_ms = 0;
+    int tabs = 0;
+    /* after loading, in order: click an element, type, press a key */
+    shot_step steps[32];
+    int n_steps = 0;
+    float scroll = 0;
+    for (int i = 0; i < argc; i++) {

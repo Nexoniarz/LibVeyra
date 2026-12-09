@@ -1,0 +1,21 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/lens/src/svg.c
+@@
+-    /* Reuse the vendored XML/length parser, stopping at the first root.
++    /* Reuse the vendored XML/length parser, recording only the first root.
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/docs/deferred.md
+@@
+-  (the last remembered size) counts as its length. An image's natural size only comes from its decoded
+-  picture (no `srcset` density from attributes). The image-size callback
+-  also derives a ratio from a decoded SVG bitmap even when the SVG has
+-  only one natural dimension or a zero dimension; it needs separate
+-  natural-dimension and ratio metadata. Explicit grid stretching exposes
+-  this in `grid-item-no-aspect-ratio-stretch-2.html` and `-5.html`.
++  (the last remembered size) counts as its length. SVG images now provide
++  natural dimensions and ratio independently of their raster viewport,
++  preserving absent and zero dimensions; the host corrects dimensions
++  for `srcset` density. Rasterisation still uses the decoder's viewport:
++  SVG percentage geometry isn't redrawn for the CSS image viewport.
++  The CSS background `url_size` callback still exposes only the raster
++  fallback's concrete width/height.
+*** End Patch

@@ -1,0 +1,310 @@
+        ap_page_paint(t->page, u->c, page.x * u->s, page.y * u->s, u->s, 0, t->scroll, page.w, page.h);
+        if (getenv("AP_LAYOUT_TIME"))
+            fprintf(stderr, "paint %.1f ms\n", ap_time_ms() - painted);
+        shell_fonts_scope(sh, NULL);
+        if (px1 > px0 && py1 > py0) {
+            int w = px1 - px0, h = py1 - py0;
+            if (!t->pcache.px || t->pcache.w * t->pcache.h != w * h) {
+                free(t->pcache.px);
+                t->pcache.px = ap_xmalloc((size_t)w * (size_t)h * sizeof(uint32_t));
+            }
+            for (int y = 0; y < h; y++)
+                memcpy(t->pcache.px + (size_t)y * (size_t)w, u->c->px + (size_t)(py0 + y) * (size_t)u->c->stride + px0,
+                       (size_t)w * sizeof(uint32_t));
+    ui_fill(u, R(bar.x, bar.y - 1, bar.w, 1), 0, ap_color_mix(k->edge, k->ink, 0.15f));
+    ui_fill(u, R(bar.x, bar.y, bar.w, 1), 0, ap_color_alpha(0xFFFFFFFF, 0.25f + 0.6f * k->gloss * (k->dark ? 0.2f : 1)));
+    float b = m->btn, step = b + m->gap, pad = m->gap + 4;
+    float y = bar.y + (bar.h - b) / 2, x = bar.x + pad;
+    toolbar_button(sh, u, ID_BACK, R(x, y, b, b), ICON_BACK, 0, false);
+    x += step;
+    toolbar_button(sh, u, ID_FORWARD, R(x, y, b, b), ICON_FORWARD, 0, false);
+    x += step;
+    toolbar_button(sh, u, ID_RELOAD, R(x, y, b, b), ICON_RELOAD, 0, false);
+    x += step + 2;
+    float rx = bar.x + bar.w - pad - b;
+    ap_rect menu = R(rx, y, b, b);
+    rx -= step;
+    ap_rect ext = R(rx, y, b, b);
+    rx -= step;
+    ap_rect dl = R(rx, y, b, b);
+    rx -= step + 4;
+    ap_rect pop = R(rx, y, b, b);
+    rx -= step;
+    ap_rect shield = R(rx, y, b, b);
+    ap_rect field = R(x, bar.y + (bar.h - m->field_h) / 2, rx - m->gap - 2 - x, m->field_h);
+    if (field.w > 160)
+        paint_address(sh, u, field, now);
+    size_t active_dl = 0;
+    vx_dl_manager *dm = vx_profile_downloads(sh->p);
+    for (size_t i = 0; i < vx_dl_count(dm); i++)
+        active_dl += vx_dl_get(dm, i)->state == VX_DL_ACTIVE;
+    toolbar_button(sh, u, ID_SHIELD, shield, ICON_SHIELD, (unsigned long)vx_netlog_blocked(vx_profile_netlog(sh->p)),
+                   true);
+    toolbar_button(sh, u, ID_POPUPS, pop, ICON_POPUPS, 0, false);
+    toolbar_button(sh, u, ID_DOWNLOADS, dl, ICON_DOWNLOAD, (unsigned long)active_dl, false);
+    toolbar_button(sh, u, ID_EXTENSIONS, ext, ICON_EXTENSIONS, 0, false);
+    toolbar_button(sh, u, ID_MENU, menu, NULL, 0, false);
+}
+
+static void paint_tab(vx_shell *sh, ui_ctx *u, size_t i, float tx, float top, float w, ap_rect view)
+{
+    const vx_colors *k = u->k;
+    const vx_metrics *m = &sh->m;
+    bool on = i == sh->active;
+    bool hot = sh->hot == ID_TAB + (int)i || sh->hot == ID_TAB_CLOSE + (int)i;
+    float h = on ? m->tab_h + 3 : m->tab_h, rad = m->radius;
+    ap_rect r = R(tx, top, w, h);
+    ap_rect shape = R(tx, top - 14, w, h + 14); /* only the bottom corners show rounded */
+    if (on) {
+        ui_shadow(u, shape, rad, 10, 4, 0.16f);
+        ui_shadow(u, shape, rad, 2, 1, 0.20f);
+        ui_fill_v(u, shape, rad, k->tab_on_top, k->tab_on_bottom);
+        ui_fill(u, R(tx + rad, top + h - 1, w - 2 * rad, 1), 0, ap_color_alpha(0xFFFFFFFF, k->dark ? 0.06f : 0.9f));
+    } else {
+        ui_shadow(u, shape, rad, 1, 1, 0.12f);
+        float mix = hot ? 0.45f : 0;
+        ui_fill_v(u, shape, rad, ap_color_mix(k->tab_top, k->tab_on_bottom, mix),
+                  ap_color_mix(k->tab_bottom, k->tab_on_bottom, mix));
+        ui_inset(u, R(tx, top - 4, w, h + 4), rad, 3, 2, 0.22f);
+    }
+    const vx_tab *t = &sh->tabs[i];
+    bool internal = ap_str_starts_with(t->url, "vortex:");
+    float fi = fminf(16, m->tab_h - 14), cy = top + h / 2;
+    letter_tile(u, t->title, tx + 10, cy - fi / 2, fi, internal);
+    /* every tab can be closed from its own button, as long as there is room */
+    float xs = fminf(20, m->tab_h - 10);
+    bool show_x = w >= 64 || on || hot;
+    float title_x = tx + 10 + fi + 8, title_w = tx + w - (show_x ? xs + 10 : 10) - title_x;
+    if (title_w > 12)
+        ui_text_fit(u, UI_SANS, m->tab_font, on ? 600 : 500, t->title, title_x, cy + m->tab_font * 0.36f, title_w,
+                    on ? k->text : k->muted);
+    ap_rect hitr = r;
+    if (hitr.x < view.x) { /* half scrolled out: only the visible part clicks */
+        hitr.w -= view.x - hitr.x;
+        hitr.x = view.x;
+    }
+    if (hitr.x + hitr.w > view.x + view.w)
+        hitr.w = view.x + view.w - hitr.x;
+    if (hitr.w > 0)
+        shell_region(sh, ID_TAB + (int)i, hitr);
+    if (show_x) {
+        ap_rect xr = R(tx + w - xs - 7, cy - xs / 2, xs, xs);
+        if (sh->hot == ID_TAB_CLOSE + (int)i)
+            ui_fill(u, xr, 5, ap_color_alpha(k->ink, 0.12f));
+        float xi = xs * 0.6f;
+        ui_icon(u, ICON_CLOSE, xr.x + (xs - xi) / 2, xr.y + (xs - xi) / 2, xi,
+                on || hot ? k->text : ap_color_alpha(k->muted, 0.8f));
+        if (xr.x >= view.x && xr.x + xr.w <= view.x + view.w)
+            shell_region(sh, ID_TAB_CLOSE + (int)i, xr);
+    }
+}
+
+static void paint_tabs(vx_shell *sh, ui_ctx *u, ap_rect strip)
+{
+    const vx_colors *k = u->k;
+    const vx_metrics *m = &sh->m;
+    ui_fill_v(u, strip, 0, k->strip_top, k->strip_bottom);
+    ui_fill(u, R(strip.x, strip.y + 1, strip.w, 1), 0, ap_color_alpha(0xFFFFFFFF, k->dark ? 0.05f : 0.35f));
+    size_t n = sh->n_tabs;
+    float gap = 4, pad = m->gap + 4, plus_s = m->tab_h - 2;
+    /* the tabs share the width down to tab_min; past that the strip scrolls */
+    ap_rect view = R(strip.x + pad, strip.y, strip.w - 2 * pad - plus_s - 8, strip.h);
+    float w = fminf(m->tab_max, (view.w - gap * (float)(n - 1)) / (float)n);
+    if (w < m->tab_min)
+        w = fminf(m->tab_min, view.w);
+    float total = (float)n * w + (float)(n - 1) * gap;
+    float max_scroll = fmaxf(0, total - view.w);
+    if (sh->tab_follow) {
+        float a0 = (float)sh->active * (w + gap), a1 = a0 + w;
+        if (a0 < sh->tab_scroll)
+            sh->tab_scroll = a0;
+        if (a1 > sh->tab_scroll + view.w)
+            sh->tab_scroll = a1 - view.w;
+        sh->tab_follow = false;
+    }
+    if (sh->tab_scroll > max_scroll)
+        sh->tab_scroll = max_scroll;
+    if (sh->tab_scroll < 0)
+        sh->tab_scroll = 0;
+    float x0 = view.x - sh->tab_scroll;
+    ui_clip(u, R(view.x - 6, strip.y, view.w + 12, strip.h), 0);
+    for (size_t pass = 0; pass < 2; pass++) /* the active tab last, on top of its neighbours' shadows */
+        for (size_t i = 0; i < n; i++) {
+            if ((pass == 0) == (i == sh->active))
+                continue;
+            float tx = x0 + (float)i * (w + gap);
+            if (tx + w < view.x - 6 || tx > view.x + view.w + 6)
+                continue;
+            paint_tab(sh, u, i, tx, strip.y, w, view);
+        }
+    ui_unclip(u);
+    /* fades say there are more tabs that way; the wheel scrolls to them */
+    if (sh->tab_scroll > 0.5f)
+        ui_fill(u, R(view.x - 6, strip.y + 2, 3, strip.h - 6), 1.5f, ap_color_alpha(k->accent, 0.55f));
+    if (sh->tab_scroll < max_scroll - 0.5f)
+        ui_fill(u, R(view.x + view.w + 3, strip.y + 2, 3, strip.h - 6), 1.5f, ap_color_alpha(k->accent, 0.55f));
+    float nx = fminf(x0 + total + 8, view.x + view.w + 10);
+    ap_rect plus = R(nx, strip.y + (strip.h - plus_s) / 2 - 1, plus_s, plus_s);
+    ui_button(u, plus, m->radius - 2, sh->hot == ID_NEWTAB, sh->pressed == ID_NEWTAB && sh->hot == ID_NEWTAB);
+    float pi = plus_s * 0.5f;
+    ui_icon(u, ICON_PLUS, plus.x + (plus_s - pi) / 2, plus.y + (plus_s - pi) / 2, pi, k->text);
+    shell_region(sh, ID_NEWTAB, plus);
+}
+
+/* --- toasts and menus ------------------------------------------------------- */
+
+static void paint_toasts(vx_shell *sh, ui_ctx *u, float right, double now)
+{
+    const vx_colors *k = u->k;
+    float w = fminf(360, sh->lw - 32), y = 16;
+    for (size_t i = 0; i < sh->n_toasts; i++) {
+        vx_toast *t = &sh->toasts[i];
+        if (t->until < 0)
+            t->until = now + 5000;
+        float h = *t->body ? 76 : 50;
+        ap_rect r = R(right - w, y, w, h);
+        ui_shadow(u, r, 16, 34, 14, 0.18f);
+        ui_shadow(u, r, 16, 4, 2, 0.10f);
+        ui_fill_v(u, r, 16, ap_color_mix(k->panel, 0xFFFFFFFF, k->dark ? 0.03f : 0.5f), k->panel_2);
+        ui_stroke(u, r, 16, 1, ap_color_alpha(k->ink, 0.14f));
+        ui_fill(u, R(r.x + 14, r.y + 14, 4, h - 28), 2, k->accent);
+        ui_text_fit(u, UI_SANS, 14, 800, t->title, r.x + 28, r.y + 26, w - 70, k->text);
+        if (*t->body)
+            wrap_text(u, UI_SANS, 13, 500, t->body, r.x + 28, r.y + 46, w - 64, 18, 2, k->muted);
+        ap_rect xr = R(r.x + w - 34, r.y + 10, 24, 24);
+        if (sh->hot == ID_TOAST_CLOSE + (int)i)
+            ui_fill(u, xr, 6, ap_color_alpha(k->ink, 0.10f));
+        ui_icon(u, ICON_CLOSE, xr.x + 5, xr.y + 5, 14, k->muted);
+        shell_region(sh, ID_TOAST_CLOSE + (int)i, xr);
+        y += h + 10;
+    }
+}
+
+static void paint_menu(vx_shell *sh, ui_ctx *u)
+{
+    const vx_colors *k = u->k;
+    float full = 12;
+    for (size_t i = 0; i < sh->n_menu; i++)
+        full += sh->menu[i].action == 0 ? 9 : 32;
+    float h = sh->menu_h > 0 && sh->menu_h < full ? sh->menu_h : full;
+    if (sh->menu_scroll > full - h)
+        sh->menu_scroll = full - h;
+    ap_rect r = R(sh->menu_x, sh->menu_y, sh->menu_w, h);
+    ui_shadow(u, r, 14, 30, 12, 0.22f);
+    ui_shadow(u, r, 14, 3, 1, 0.14f);
+    ui_fill_v(u, r, 14, ap_color_mix(k->panel, 0xFFFFFFFF, k->dark ? 0.03f : 0.4f), k->panel);
+    ui_stroke(u, r, 14, 1, ap_color_alpha(k->ink, 0.16f));
+    shell_region(sh, ID_MENU_BOX, r);
+    ui_clip(u, r, 14);
+    float y = r.y + 6 - sh->menu_scroll;
+    for (size_t i = 0; i < sh->n_menu; i++) {
+        const vx_menu_line *l = &sh->menu[i];
+        if (y + 32 < r.y || y > r.y + r.h) { /* scrolled away */
+            y += l->action == 0 ? 9 : 32;
+            continue;
+        }
+        if (l->action == 0) {
+            ui_fill(u, R(r.x + 10, y + 4, r.w - 20, 1), 0, k->edge);
+            y += 9;
+            continue;
+        }
+        ap_rect row = R(r.x + 6, y, r.w - 12, 32);
+        bool hot = sh->hot == ID_MENU_ITEM + (int)i && l->enabled;
+        if (hot)
+            ui_fill_v(u, row, 9, k->accent, k->accent_2);
+        ap_color fg = hot ? k->on_accent : l->enabled ? k->text : ap_color_alpha(k->muted, 0.6f);
+    float caret_x = ui_text_w(u, face, size, weight, "") ; /* 0 */
+            fg = k->muted;
+        char *pre = ap_xstrndup(s, e->caret);
+        caret_x = ui_text_w(u, face, size, weight, pre);
+        ui_text_fit(u, UI_SANS, 13.5f, l->header ? 700 : 600, l->label, ix, row.y + 21, row.w - (ix - row.x) - sw - 24, fg);
+        if (l->shortcut)
+    /* keep the caret in view */
+    if (caret_x - e->scroll > text_box.w - 4)
+        e->scroll = caret_x - text_box.w + 4;
+    if (caret_x - e->scroll < 0)
+        e->scroll = caret_x;
+                shell_region(sh, ID_MENU_ITEM + (int)i, R(row.x, top, row.w, bottom - top));
+        }
+        y += 32;
+    }
+    if (full > h) { /* where you are in a long one */
+        float track = h - 16, thumb = fmaxf(24, track * h / full);
+        float ty = r.y + 8 + (track - thumb) * (sh->menu_scroll / (full - h));
+        ui_fill(u, R(r.x + r.w - 7, ty, 4, thumb), 2, ap_color_alpha(k->ink, 0.3f));
+    }
+    ui_unclip(u);
+}
+
+/* --- all of it ---------------------------------------------------------------- */
+
+void vx_shell_paint(vx_shell *sh, ap_canvas *c, double now)
+    if (focused && !edit_has_selection(e) && shell_caret_visible(sh, now))
+        ui_fill(u, R(text_box.x + caret_x - e->scroll, text_box.y + text_box.h / 2 - size * 0.7f, 1.6f, size * 1.4f), 0,
+    ui_ctx u = { c, sh->scale, sh->fonts, &sh->k };
+    const vx_colors *k = &sh->k;
+    float lw = sh->lw, lh = sh->lh;
+    ap_rect content = R(0, 0, lw, lh - CHROME_H(sh));
+    ap_rect page = content, capsule = { 0, 0, 0, 0 };
+    float toast_right = lw - 16;
+    if (sh->panel != VX_PANEL_NONE) {
+        vx_capsule_layout lay;
+        vx_profile_capsule_place(sh->p, (int)lw, (int)lh, 0, (int)CHROME_H(sh), &lay);
+        capsule = from_vx(lay.capsule);
+        page = lay.overlay ? content : from_vx(lay.page);
+        toast_right = (float)lay.toast_right;
+    }
+
+    /* the page */
+    ui_fill_v(&u, content, 0, k->page_top, k->page_bottom);
+    shell_region(sh, ID_PAGE, page);
+    sh->page_rect = page;
+    ui_clip(&u, page, 0);
+    vx_tab *tab = &sh->tabs[sh->active];
+    if (strcmp(tab->url, "vortex://home") == 0)
+        paint_home(sh, &u, page);
+    else if (tab->doc)
+        paint_document(sh, &u, tab, page);
+    else
+        paint_placeholder(sh, &u, page);
+    if (tab->loading) { /* a segment sweeping under the toolbar */
+        float seg = page.w * 0.28f, span = page.w + seg;
+        float x = page.x - seg + (float)fmod(now * 0.6, (double)span);
+        ui_fill(&u, R(page.x, page.y, page.w, 2), 0, ap_color_alpha(sh->k.accent, 0.18f));
+        ui_fill(&u, R(fmaxf(page.x, x), page.y, fminf(x + seg, page.x + page.w) - fmaxf(page.x, x), 2), 0, sh->k.accent);
+static void paint_address(vx_shell *sh, ui_ctx *u, ap_rect f, double now)
+{
+    const vx_colors *k = u->k;
+    const vx_metrics *m = &sh->m;
+    const vx_tab *t = &sh->tabs[sh->active];
+    bool focused = sh->focus == FOCUS_ADDRESS;
+    float fr = m->field_r, fs = m->font, base = f.y + f.h / 2 + fs * 0.36f;
+    ui_fill_v(u, f, fr, k->field_top, k->field_bottom);
+    ui_inset(u, f, fr, 3, 1.5f, 0.30f);
+    ui_stroke(u, f, fr, focused ? 1.5f : 1, focused ? ap_color_alpha(k->accent, 0.75f) : ap_color_alpha(k->ink, 0.16f));
+    if (!k->dark)
+        ui_fill(u, R(f.x + fr, f.y + f.h, f.w - 2 * fr, 1), 0, ap_color_alpha(0xFFFFFFFF, 0.8f));
+
+    float x = f.x + 4, inner = f.h - 8, is = fminf(18, f.h * 0.5f);
+    bool home = strcmp(t->url, "vortex://home") == 0;
+    bool https = ap_str_starts_with(t->url, "https:"), http = ap_str_starts_with(t->url, "http:");
+    bool internal = ap_str_starts_with(t->url, "vortex:") && !home;
+    if (!home && !focused && (https || http || internal)) {
+        const char *label = https ? "Secure" : http ? "Not secure" : "Vortex";
+        ap_color fg = https ? k->good : http ? k->bad : k->accent;
+        float cf = fs - 1.5f, ci = inner * 0.6f;
+        float lw = ui_text_w(u, UI_SANS, cf, 700, label);
+        ap_rect chip = R(x, f.y + 4, lw + ci + 20, inner);
+        ui_button(u, chip, fr - 3, sh->hot == ID_SITE, false);
+        if (internal)
+            ui_logo(u, chip.x + 7, chip.y + (inner - ci) / 2, ci);
+        else
+            ui_icon(u, https ? ICON_LOCK : ICON_UNLOCK, chip.x + 7, chip.y + (inner - ci) / 2, ci, fg);
+        ui_text(u, UI_SANS, cf, 700, label, chip.x + ci + 12, chip.y + inner / 2 + cf * 0.36f, fg);
+        shell_region(sh, ID_SITE, chip);
+        x += chip.w + 8;
+    } else {
+        ui_icon(u, ICON_SEARCH, x + 6, f.y + (f.h - is) / 2, is, k->muted);
+        x += is + 14;
+    }
+    ap_rect star = R(f.x + f.w - inner - 4, f.y + 4, inner, inner);

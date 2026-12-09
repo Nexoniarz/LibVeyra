@@ -1,0 +1,4 @@
+| libhubbub, libdom, libparserutils, libwapcaplet | Threshold | MIT |
+| V8 (with ICU, abseil, simdutf, highway, fast_float, dragonbox, fp16) | Chirp | BSD-3 / Unicode / Apache 2.0 / MIT |
+| zlib, libpng | Lens (PNG) | zlib, libpng |
+| libjpeg-turbo | Lens (JPEG) | IJG + BSD |

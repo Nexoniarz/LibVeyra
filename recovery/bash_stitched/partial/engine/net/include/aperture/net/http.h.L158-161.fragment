@@ -1,0 +1,4 @@
+ap_http_task *ap_http_start(ap_http_job *job, void (*wake)(void *ctx), void *ctx);
+bool ap_http_done(const ap_http_task *t);
+/* Asks the worker to stop soon; it still finishes (with an error). */
+void ap_http_cancel(ap_http_task *t);

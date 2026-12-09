@@ -1,0 +1,12 @@
+/* Aperture Chirp - a page's realm: the native side of the DOM.
+ *
+ * dom.js holds the classes and behaviour; this file is the only way they
+ * reach the document. Each node gets one wrapper for the realm's life
+ * (node->user indexes it), and no node is ever freed here: removed nodes
+ * stay owned by the document, so a pointer the browser holds (layout,
+ * stylesheets) can't dangle because of a script. */
+#include "internal.h"
+
+#include <aperture/core/os.h>
+#include <aperture/core/str.h>
+#include <aperture/css/css.h>

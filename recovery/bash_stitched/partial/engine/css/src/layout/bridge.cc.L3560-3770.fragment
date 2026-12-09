@@ -1,0 +1,211 @@
+    };
+    paint(PropertyId::Fill, out->fill_set, out->fill);
+    paint(PropertyId::Stroke, out->stroke_set, out->stroke);
+    return true;
+}
+
+extern "C" ap_css_layout *aperture_css_layout(const ap_css_sheet_input *sheets, size_t n, const ap_doc *doc,
+                                              const ap_css_env *env, const ap_css_callbacks *cb,
+                                              const ap_css_layout_config *cfg)
+{
+    auto *out = new ap_css_layout;
+    set_standard_family(cfg ? cfg->font_standard : nullptr);
+    out->width = cfg ? cfg->width : 800;
+    out->height = cfg ? cfg->height : 600;
+    if (!doc || !doc->root)
+        return out;
+    ap_css_callbacks none {};
+    if (!cb)
+        cb = &none;
+
+    std::unordered_map<const StyleSheet *, const ap_css_sheet *> wrappers;
+    for (size_t i = 0; i < n; i++)
+        if (sheets[i].sheet)
+            wrappers[sheets[i].sheet->sheet.get()] = sheets[i].sheet;
+    RuleConditions conditions;
+    conditions.media_values = bridge::media_values(env);
+    if (cb->import)
+        conditions.import = [cb, wrappers](const StyleSheet &importer, std::string_view url) mutable
+            -> const StyleSheet * {
+            auto it = wrappers.find(&importer);
+            if (it == wrappers.end())
+                return nullptr;
+            std::string u(url);
+            const ap_css_sheet *child = cb->import(cb->ctx, it->second, u.c_str());
+            if (!child)
+                return nullptr;
+            wrappers[child->sheet.get()] = child;
+            return child->sheet.get();
+        };
+    std::vector<SheetInput> inputs;
+    for (size_t i = 0; i < n; i++) {
+        if (!sheets[i].sheet)
+            continue;
+        if (sheets[i].media && *sheets[i].media &&
+            !media_query_list_matches(sheets[i].media, conditions.media_values))
+            continue;
+        inputs.push_back(SheetInput { sheets[i].sheet->sheet.get(), bridge::origin_of(sheets[i].origin) });
+    }
+
+    StyleEngineConfig config;
+    config.media = conditions.media_values;
+    config.compute.viewport_width = out->width;
+    config.compute.viewport_height = out->height;
+    config.compute.device_pixel_ratio = conditions.media_values.device_pixel_ratio;
+    config.compute.dark = env && env->dark;
+    if (cfg && cfg->fonts) {
+        config.compute.font_metrics = font_metrics;
+        config.compute.font_metrics_ctx = cfg->fonts;
+    }
+    config.states = [cb](const ap_node *el) -> uint32_t { return cb->states ? cb->states(cb->ctx, el) : 0; };
+    if (cfg && cfg->clock)
+        config.clock = &cfg->clock->c;
+    ComputeContext cctx = config.compute;
+    /* AP_LAYOUT_TIME: each stage's time on stderr */
+    font_metrics_cache_check(cfg ? cfg->fonts : nullptr);
+    bool timed = std::getenv("AP_LAYOUT_TIME") != nullptr;
+    auto clock = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+    double t0 = clock();
+    bool reused = false;
+    /* an animation frame, or a document change: the last layout's styles,
+       restyled where it changed (when its sheets are these) */
+    const char *refused = "no last layout";
+    if (cfg && cfg->reuse && cfg->reuse->engine) {
+        if (!cfg->reuse->engine->same_sheets(inputs)) {
+            refused = "other sheets";
+        } else {
+            out->engine = std::move(cfg->reuse->engine);
+            out->engine->refresh(config);
+            reused = out->engine->restyle_partial(doc);
+            refused = out->engine->refused();
+        }
+    }
+    if (timed)
+        std::fprintf(stderr, "  style: %s%s%s\n", reused ? "partial" : "full", reused ? "" : ": ", reused ? "" : refused);
+    if (!reused) {
+        out->engine = std::make_unique<StyleEngine>(std::move(config));
+        out->engine->set_sheets(inputs, conditions);
+        out->engine->update(doc);
+    }
+    double t1 = clock();
+    out->tree = std::make_unique<BoxTree>();
+    out->tree->build(doc, *out->engine, cctx);
+    double t2 = clock();
+
+    LayoutContext lctx;
+    lctx.fonts = cfg ? cfg->fonts : nullptr;
+    ShapeCache shapes;
+    lctx.shapes = &shapes;
+    if (cfg) {
+        lctx.image_size = cfg->image_size;
+        lctx.image_natural_size = cfg->image_natural_size;
+        lctx.image_ctx = cfg->image_ctx;
+    }
+    lctx.viewport_width = LayoutUnit(out->width);
+    lctx.viewport_height = LayoutUnit(out->height);
+    out->root = layout_tree(*out->tree, lctx);
+    double t3 = clock();
+    if (!out->root)
+        return out;
+    out->height = out->root->size.height.ToFloat();
+
+    /* the canvas's background: the root element's, or else body's when the
+       root is html (css-backgrounds-3 2.11.2) */
+    Painter painter(*out);
+    painter.cfg_ = cfg;
+    auto has_bg = [](const ComputedStyle *cs) {
+        if (!cs)
+            return false;
+        const Value &img = cs->get(PropertyId::BackgroundImage);
+        bool layers = !img.is(ValueId::None) &&
+                      !(img.kind == ValueKind::CommaList && img.items.size() == 1 && img.items[0].is(ValueId::None));
+        return layers || (color_of(*cs, PropertyId::BackgroundColor) >> 24) != 0;
+    };
+    if (const ap_node *html = ap_doc_html(doc)) {
+        const ComputedStyle *hs = out->engine->style(html);
+        if (has_bg(hs)) {
+            out->background = color_of(*hs, PropertyId::BackgroundColor);
+            painter.root_bg_node_ = html;
+        } else if (const ap_node *body = ap_doc_body(doc)) {
+            const ComputedStyle *bs = out->engine->style(body);
+            if (has_bg(bs)) {
+                out->background = color_of(*bs, PropertyId::BackgroundColor);
+                painter.root_bg_node_ = body;
+            }
+        }
+        /* a dark root (color-scheme): the canvas is the dark Canvas (css-color-adjust-1 2.2) */
+        if (!(out->background >> 24) && hs && hs->dark())
+            out->background = 0xFF121212u;
+    }
+    painter.paint_root(*out->root);
+    /* what clicks don't find: pointer-events: none, visibility hidden */
+    {
+        const ap_node *last = nullptr;
+        bool last_no = false;
+        for (ap_css_op &op : out->ops) {
+            if (!op.node || op.hit_only)
+                continue;
+            if (op.node != last) {
+                last = op.node;
+                const ap_node *el = op.node->type == AP_NODE_ELEMENT ? op.node : op.node->parent;
+                const ComputedStyle *cs = el ? out->engine->style(el) : nullptr;
+                last_no = cs && (cs->get(PropertyId::PointerEvents).is(ValueId::None) ||
+                                 !cs->get(PropertyId::Visibility).is(ValueId::Visible));
+            }
+            op.no_hit = last_no;
+        }
+    }
+    if (timed)
+        std::fprintf(stderr, "  style %.1f ms, boxes %.1f ms, layout %.1f ms, paint %.1f ms, %zu ops\n", t1 - t0, t2 - t1,
+                     t3 - t2, clock() - t3, out->ops.size());
+    /* the page scrolls as far down as anything was put, positioned boxes
+       included (a stand-in for scrollable overflow); what an overflow clip
+       cuts off doesn't count (css-overflow-3 2.2) */
+    std::vector<float> clip_bottom;
+    std::vector<bool> fixed_layer; /* what's in a fixed layer doesn't scroll, so doesn't count */
+    size_t fixed_depth = 0;
+    for (const ap_css_op &op : out->ops) {
+        if (op.kind == AP_CSS_OP_LAYER) {
+            fixed_layer.push_back(op.scroll == 1);
+            fixed_depth += op.scroll == 1;
+        } else if (op.kind == AP_CSS_OP_UNLAYER) {
+            if (!fixed_layer.empty()) {
+                fixed_depth -= fixed_layer.back();
+                fixed_layer.pop_back();
+            }
+        } else if (fixed_depth) {
+            continue;
+        } else if (op.kind == AP_CSS_OP_CLIP) {
+            float b = op.y + op.h;
+            clip_bottom.push_back(clip_bottom.empty() ? b : std::min(clip_bottom.back(), b));
+        } else if (op.kind == AP_CSS_OP_UNCLIP) {
+            if (!clip_bottom.empty())
+                clip_bottom.pop_back();
+        } else if (op.kind == AP_CSS_OP_BOX) {
+            float b = op.y + op.h;
+            if (!clip_bottom.empty())
+                b = std::min(b, clip_bottom.back());
+            out->height = std::max(out->height, b);
+        }
+    }
+    /* a viewport that clips vertically (overflow from the root, or from
+       body when the root's is visible: css-overflow-3 3.3) doesn't scroll
+       for the user; its content keeps its height, as a fragment or a script
+       may still scroll it (Acid2's face is a #top away in a hidden viewport) */
+    if (const ap_node *html = ap_doc_html(doc)) {
+        auto clips_y = [](const ComputedStyle *s) {
+            return s && (s->get(PropertyId::OverflowY).is(ValueId::Hidden) || s->get(PropertyId::OverflowY).is(ValueId::Clip));
+        };
+        const ComputedStyle *hs = out->engine->style(html);
+        const ap_node *body = ap_doc_body(doc);
+        bool root_visible = hs && hs->get(PropertyId::OverflowX).is(ValueId::Visible) &&
+            std::fprintf(stderr, "op %d %g,%g %gx%g color %08x r %g bw %g %g %g %g grads %d %s\n", int(op.kind), op.x,
+                         op.y, op.w, op.h, op.color, op.radius, op.bw[0], op.bw[1], op.bw[2], op.bw[3], op.n_grads,
+                         op.n_grads ? op.grads[0] : (op.url ? op.url : ""));
+            if (op.tile[2] > 0)
+                std::fprintf(stderr, "   tile %g,%g %gx%g rep %d %d\n", op.tile[0], op.tile[1], op.tile[2], op.tile[3], op.rep[0], op.rep[1]);
+        }
+    if (std::getenv("AP_CSS_FRAGMENTS"))
+        std::fprintf(stderr, "--- fragments\n%s", dump_fragments(*out->root).c_str());
+    return out;
+}

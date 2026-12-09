@@ -1,0 +1,41 @@
+            const Value &clip = layer_of(s.get(lp.clip), k);
+            const Value &origin = layer_of(s.get(lp.origin), k);
+            float cl, ct, cr, cb, ol, ot, orr, ob;
+            box_edges(f, clip.kind == ValueKind::Wide ? Value::keyword(ValueId::BorderBox) : clip, cl, ct, cr, cb);
+            box_edges(f, origin.kind == ValueKind::Wide ? Value::keyword(lp.default_origin) : origin, ol, ot, orr, ob);
+            float ax = x + ol, ay = y + ot, aw = std::max(0.f, w - ol - orr), ah = std::max(0.f, h - ot - ob);
+            /* background-attachment: fixed (css-backgrounds-3 3.5): placed in the viewport, and
+               drawn in a layer that doesn't scroll, cut to the box (which does) */
+            bool fixed_bg = !lp.mask && cfg_ && layer_of(s.get(PropertyId::BackgroundAttachment), k).is(ValueId::Fixed);
+            /* (under a transform it's the transformed box's, not the viewport's: as scroll, as Chromium has it) */
+            for (const Box *a = f.box; fixed_bg && a; a = a->Parent())
+                if (has_transform(a->Style()))
+                    fixed_bg = false;
+            if (fixed_bg)
+                ax = 0, ay = 0, aw = cfg_->width, ah = cfg_->height;
+            /* the tile's size (css-backgrounds-3 3.9): auto is the natural
+               size, or the area's for a gradient; one auto keeps the ratio */
+            const Value &sz = layer_of(s.get(lp.size), k);
+            float tw = natural ? nw : aw, th = natural ? nh : ah;
+            auto dim = [](const Value &v, float base) -> std::optional<float> {
+                if (v.is(ValueId::Auto) || v.kind == ValueKind::Wide)
+                    return std::nullopt;
+                if (auto len = resolve_length(v, LayoutUnit(base)))
+                    return std::max(0.f, len->ToFloat());
+                return std::nullopt;
+            };
+            auto pair = [&](std::optional<float> a, std::optional<float> b) {
+                if (a && b)
+                    tw = *a, th = *b;
+                else if (a)
+                    tw = *a, th = natural ? *a * nh / nw : ah;
+                else if (b)
+                    th = *b, tw = natural ? *b * nw / nh : aw;
+            };
+            if (sz.is(ValueId::Contain) || sz.is(ValueId::Cover)) {
+                if (natural) {
+                    float k2 = sz.is(ValueId::Contain) ? std::min(aw / nw, ah / nh) : std::max(aw / nw, ah / nh);
+                    tw = nw * k2, th = nh * k2;
+                }
+            } else if (sz.kind == ValueKind::Pair && sz.items.size() == 2) {
+                pair(dim(sz.items[0], aw), dim(sz.items[1], ah));

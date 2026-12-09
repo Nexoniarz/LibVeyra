@@ -1,0 +1,82 @@
+    /* the config again (the states callback, the clock) without the rules
+       built again: for restyle_animations after a new layout call */
+    void refresh(StyleEngineConfig config) { config_ = std::move(config); }
+    /* an animation frame: only the elements with animations (and what's in
+       them) styled again, at the clock's now. False when doc isn't the one
+       last styled (then update() it) */
+    bool restyle_animations(const ap_doc *doc) { return restyle_partial(doc); }
+    /* restyles only what changed since the last pass: the subtrees the
+       document's change log names (ap_doc_changes), and animated elements.
+       False when that can't be done (the log ran out, the root element
+       changed, a change :has() could see...): then update() */
+    bool restyle_partial(const ap_doc *doc);
+    const char *refused() const { return refused_ ? refused_ : "?"; } /* why restyle_partial said no */
+
+    /* el's styles after the last update; nullptr for an element not styled
+       (not an element, or not in the document then) */
+    const ElementStyle *get(const ap_node *el) const;
+    const ComputedStyle *style(const ap_node *el) const;
+    const ComputedStyle *root_style() const { return root_.get(); }
+    const RuleSet &rules() const { return rules_; }
+
+  private:
+    void rebuild_rules(bool quirks);
+    void element(const ap_node *el, const std::shared_ptr<const ComputedStyle> &parent, WritingDirection direction,
+                 bool in_visited_link, TreePosition position);
+
+    StyleEngineConfig config_;
+    std::vector<SheetInput> sheets_;
+    RuleConditions conditions_;
+    /* @keyframes by name (the last one wins), with their sheets */
+    std::unordered_map<std::string, std::pair<const Rule *, const StyleSheet *>> keyframes_;
+    /* the declarations an element's finished animations leave (fill-mode
+       forwards/both), empty when none */
+    std::vector<Declaration> animation_end(const ComputedStyle &style, const StyleSheet *&sheet) const;
+    /* the running animations' values now (config_.clock), as declarations
+       parsed into sheet; var() in keyframes through resolve */
+    std::vector<Declaration> animation_live(const ap_node *el, const ComputedStyle &style,
+                                            const std::function<std::optional<std::string>(std::string_view)> &resolve,
+                                            std::unique_ptr<StyleSheet> &sheet, bool &running);
+    /* the last full pass's styles: transitions start where a style changed */
+    std::unordered_map<const ap_node *, std::shared_ptr<const ComputedStyle>> prev_styles_;
+    bool rules_dirty_ = true;
+    bool rules_quirks_ = false;
+    RuleSet rules_;
+    PropertyRegistry registry_;
+    FunctionRegistry functions_;
+
+    /* per update */
+    std::unique_ptr<DocDom> dom_;
+    std::unique_ptr<MatchContext> match_;
+    AncestorFilter ancestors_;
+    ContainerLookup containers_;
+    const ap_doc *doc_ = nullptr;
+    std::shared_ptr<const ComputedStyle> root_;
+    std::unordered_map<const ap_node *, ElementStyle> styles_;
+    /* computed styles shared by elements with the same parent style and the
+       same matched declarations (Blink's style sharing, by what matched) */
+    unsigned styled_version_ = 0, styled_states_ = 0; /* doc->version, ->states when styled */
+    /* :has() for restyling part of a page: each :has() in a rule's compound,
+       with the rest of that compound (the elements it can be on); each
+       element's results at the last pass, a bit per probe. Untracked: a
+       :has() nested in another pseudo-class, one on any element, too many */
+    struct HasProbe {
+        Selector candidate, has;
+    };
+    std::vector<HasProbe> has_probes_;
+    bool has_untracked_ = false;
+    std::unordered_map<const ap_node *, uint64_t> has_results_;
+    /* :hover, :active, :focus (and -within, -visible) the same way: the rest
+       of each compound they're in; a flip matters to an element that matches
+       one (else its style can't see it). Untracked states: kState* bits */
+    std::vector<std::pair<uint32_t, Selector>> state_candidates_;
+    uint32_t states_untracked_ = 0;
+    void collect_has_probes();
+    std::unordered_map<const ap_node *, uint64_t> has_now(const ap_doc *doc) const;
+    const char *refused_ = nullptr;
+    std::unordered_map<std::string, std::shared_ptr<const ComputedStyle>> shared_;
+    LonghandCache longhands_; /* var() substituted, shared across elements */
+    std::unordered_map<std::string, std::optional<std::vector<Longhand>>> parsed_; /* and parsed */
+};
+
+} // namespace aperture::css

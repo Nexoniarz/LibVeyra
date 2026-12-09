@@ -1,0 +1,52 @@
+LayoutResult layout_atomic_inline(const Box &box, LayoutUnit content_inline, const LayoutContext &ctx)
+{
+    const ComputedStyle &s = box.Style();
+    ConstraintSpace space;
+    space.percentage_resolution_size = { content_inline, kIndefiniteSize };
+    space.is_new_formatting_context = true;
+    BoxStrut margins = compute_margins(s, content_inline);
+    if (s.get(PropertyId::Width).is(ValueId::Auto) && !box.IsReplaced()) {
+        /* shrink-to-fit (CSS 2 10.3.9): min(max(min-content, available), max-content) */
+        MinMaxSizes mm = compute_min_max_sizes(box, ctx);
+        LayoutUnit avail = (content_inline - margins.InlineSum()).ClampNegativeToZero();
+        space.available_size = { std::min(std::max(mm.min_size, avail), mm.max_size), kIndefiniteSize };
+        space.is_fixed_inline_size = true;
+    } else {
+        space.available_size = { content_inline, kIndefiniteSize };
+    }
+    return layout_box(box, space, ctx);
+}
+
+struct LayoutCache {
+    struct Key {
+        const Box *box;
+        int32_t v[8];
+        bool operator==(const Key &o) const
+        {
+            return box == o.box && std::equal(std::begin(v), std::end(v), std::begin(o.v));
+        }
+    };
+    struct Hash {
+        size_t operator()(const Key &k) const
+        {
+            size_t h = std::hash<const void *>()(k.box);
+            for (int32_t x : k.v)
+                h = h * 1000003u ^ size_t(uint32_t(x));
+            return h;
+        }
+    };
+    std::unordered_map<Key, LayoutResult, Hash> map;
+};
+
+static LayoutResult layout_box_uncached(const Box &box, const ConstraintSpace &space, const LayoutContext &ctx);
+
+LayoutResult layout_box(const Box &box, const ConstraintSpace &space, const LayoutContext &ctx)
+{
+    /* only what its constraint space decides alone: a new formatting
+       context (no outside floats), no clearance, no collapsed-border cell */
+    bool cacheable = ctx.results && space.is_new_formatting_context && !space.clearance_top &&
+                     !space.border_override && !box.IsReplaced();
+    if (!cacheable)
+        return layout_box_uncached(box, space, ctx);
+    LayoutCache::Key k { &box,
+                         { space.available_size.inline_size.RawValue(), space.available_size.block_size.RawValue(),

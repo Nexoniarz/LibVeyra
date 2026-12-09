@@ -1,0 +1,51 @@
+vx_shell *vx_shell_new(vx_profile *p, ap_fonts *fonts)
+{
+    vx_shell *sh = ap_xcalloc(1, sizeof(*sh));
+    sh->p = p;
+    sh->fonts = fonts;
+    sh->scale = 1;
+    sh->hot = sh->pressed = ID_NONE;
+    sh->drag_tab = -1;
+    edit_set(&sh->console, "");
+    shell_refresh_theme(sh);
+    vx_shell_new_tab(sh, NULL);
+    vx_shell_resize(sh, 1280, 800, 1);
+    return sh;
+}
+
+static void close_menu(vx_shell *sh)
+{
+    for (size_t i = 0; i < sh->n_menu; i++)
+        free(sh->menu[i].arg);
+    free(sh->menu);
+    sh->menu = NULL;
+    sh->n_menu = 0;
+    sh->menu_open = false;
+}
+
+void vx_shell_free(vx_shell *sh)
+{
+    if (!sh)
+        return;
+    close_menu(sh);
+    shell_free_fetches(sh);
+    free(sh->post_url);
+    free(sh->post_body);
+    free(sh->post_from);
+    shell_frames_free(sh); /* (before their tabs) */
+    shell_posts_free(sh);
+    for (size_t i = 0; i < sh->n_tabs; i++)
+        shell_tab_free(&sh->tabs[i]);
+    free(sh->tabs);
+    shell_favicons_free(sh);
+    shell_downloads_free();
+    free(sh->gen_url);
+    free(sh->gen_html);
+    while (sh->n_toasts)
+        drop_toast(sh, 0);
+    edit_free(&sh->address);
+    edit_free(&sh->console);
+    edit_free(&sh->page_edit);
+    free(sh->regions);
+    free(sh->hover_link);
+    free(sh);

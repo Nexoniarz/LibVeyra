@@ -1,0 +1,29 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/docs/conformance.md
+@@
+ ASan/UBSan `build-own` configuration passes all 74 of its ctests.
++
++## 2026-11-07: flex aspect-ratio sizing
++
++Flex bases use the preferred aspect ratio when the cross size is definite,
++including single-line stretch. Automatic minimum sizes combine the content
++and transferred size suggestions, clamp them by cross-axis constraints,
++and cap them by the specified and maximum main sizes (css-flexbox-1 4.5).
++Replaced elements use the smaller suggestion; other elements use the larger.
++Ratio-only SVGs do not acquire invented natural dimensions for this minimum.
++
++The same nested sweep goes from 603 to 612 of 894 in css-flexbox (68.5%):
++11 gains and two losses, with no blank passes. css-grid stays at 1126/1731,
++with exactly the same failure list. The flex losses are
++`balance/balance-percentage-size-002.html` (unsupported balanced wrapping)
++and `flex-abspos-inset-cross-size-001.html` (intrinsic sizing lacks the
++inset-derived definite height, while its reference now sizes correctly).
++Both limitations remain in deferred.md.
++
++Nine new fragment cases cover row/column minimums, cross constraints,
++natural versus preferred ratios, padding, single-line versus wrapped
++stretch, and ratio-only SVGs. The sizing matrix was checked against Chromium.
++Normal ctest passes 78/78; ASan/UBSan passes 74/74 at `-j2`. An initial
++`-j6` sanitizer run timed out in the unrelated `chirp.dom` node-flood
++test; its isolated rerun and the complete `-j2` run pass.
+*** End Patch

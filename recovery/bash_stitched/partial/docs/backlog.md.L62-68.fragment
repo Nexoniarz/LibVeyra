@@ -1,0 +1,7 @@
+- [ ] Google Charts lays out as if its chart were 100 px smaller each way (it measures with a div placed at the chart's right/bottom: 410,210 in Vortex, 510,310 in Chromium for a 500x300 chart), so the legend is cut ("S...") and the axis labels sit inside the bars
+- [ ] reCAPTCHA: the `clr` request fails CORS (the frame's origin is wrong), and clicks on the tiles all land on the bottom-right one
+- [ ] Google AI Mode: the glow doesn't show on hover (jsaction mouseenter), and clicking it does nothing
+- [ ] Google's anti-bot script: `I is not a function` (this is what brings the captchas)
+- [ ] Text selection with the mouse selects things it shouldn't
+- [ ] YouTube draws some buttons twice
+- [ ] Style recalculation is 70-270 ms on Google pages (`style: full`): profile the cascade. 2026-11-13: per load apnews 25 s, investing 16 s, bloomberg 14 s, kickstarter 11 s of style. No one hot spot (scripts/prof): selector matching, strlen/memcmp (~15%), malloc; and every sheet change (`full: other sheets`) restyles everything

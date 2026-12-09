@@ -1,0 +1,66 @@
+        }
+        if (ap_node_is(n, "input") && type_is(n, "color")) {
+            const char *v = ap_node_attr(n, "value");
+            uint32_t c = 0xFF000000u;
+            if (v && v[0] == '#' && std::strlen(v) == 7)
+                c = 0xFF000000u | uint32_t(std::strtoul(v + 1, nullptr, 16));
+            const PhysicalBoxStrut pad { LayoutUnit(5), LayoutUnit(5), LayoutUnit(5), LayoutUnit(5) };
+            float p = pad.top.ToFloat();
+            fill(x + p, y + p, w - 2 * p, h - 2 * p, fade(c, k), 1, n);
+            ring(x + p, y + p, w - 2 * p, h - 2 * p, 1, fade(edge, k), 1, n);
+            return;
+        }
+        if (ap_node_is(n, "progress") || ap_node_is(n, "meter")) {
+            bool meter = ap_node_is(n, "meter");
+            double lo = meter ? num_attr(n, "min", 0) : 0, hi = num_attr(n, "max", 1);
+            if (hi <= lo)
+                hi = lo + 1;
+            const char *va = ap_node_attr(n, "value");
+            float r = std::min(h / 2, 4.f);
+            fill(x, y, w, h, dark ? 0xFF3B3B3Bu : 0xFFEFEFEFu, r, n);
+            ring(x, y, w, h, 1, dark ? 0xFF6B6B6Bu : 0xFFB2B2B2u, r, n);
+            if (!va && !meter) { /* indeterminate: a stretch of it */
+                fill(x + w * 0.3f, y, w * 0.4f, h, fade(accent, 0.6f), r, n);
+                return;
+            }
+            double v = va ? std::strtod(va, nullptr) : 0;
+            float t = float(std::clamp((v - lo) / (hi - lo), 0.0, 1.0));
+            uint32_t bar = accent;
+            if (meter) { /* the optimum's region green, the rest yellow or red (HTML 4.10.14) */
+                double low = std::clamp(num_attr(n, "low", lo), lo, hi), high = std::clamp(num_attr(n, "high", hi), low, hi);
+                double opt = std::clamp(num_attr(n, "optimum", (lo + hi) / 2), lo, hi);
+                auto region = [&](double x0) { return x0 < low ? 0 : x0 > high ? 2 : 1; };
+                int ro = region(opt), rv = region(v);
+                bar = ro == rv ? 0xFF107C10u : std::abs(ro - rv) == 1 ? 0xFFF2C811u : 0xFFD13438u;
+            }
+            fill(x, y, w * t, h, bar, r, n);
+            return;
+        }
+        if (ap_node_is(n, "select") && !ap_node_attr(n, "multiple")) {
+            const char *size = ap_node_attr(n, "size");
+            if (size && std::atoi(size) > 1)
+                return;
+            uint32_t c = fade(text_color_of(s), k);
+            float aw = 8, ah = 5, ax = x + w - 7 - aw, ay = y + (h - ah) / 2;
+            if (ax < x + 2)
+                return;
+            char path[192];
+            std::snprintf(path, sizeof path, "M%g %gL%g %gL%g %gL%g %gL%g %gL%g %gZ", ax, ay, ax + aw / 2, ay + ah - 1.6f,
+                          ax + aw, ay, ax + aw, ay + 1.6f, ax + aw / 2, ay + ah, ax, ay + 1.6f);
+            shape(path, ax, ay, aw, ah, c, n);
+            return l->ToFloat();
+        return (room - size) / 2;
+    }
+
+    /* a replaced element's picture in its content box, by object-fit and object-position */
+    void image(const PhysicalBoxFragment &f, const ComputedStyle &s, float x, float y, float w, float h)
+    {
+        const ap_node *el = f.box->node;
+        bool svg = ap_node_is(el, "svg") && !(f.box->flags & Box::kGenerated);
+        if (!(ap_node_is(el, "img") || ap_node_is(el, "input") || ap_node_is(el, "video") || svg ||
+              (f.box->flags & Box::kGenerated)))
+            return; /* canvas, iframe...: not drawn yet (docs/deferred.md) */
+        float cx = x + (f.borders.left + f.padding.left).ToFloat(), cy = y + (f.borders.top + f.padding.top).ToFloat();
+        float cw = w - (f.borders.HorizontalSum() + f.padding.HorizontalSum()).ToFloat();
+        float ch = h - (f.borders.VerticalSum() + f.padding.VerticalSum()).ToFloat();
+        if (cw <= 0 || ch <= 0)

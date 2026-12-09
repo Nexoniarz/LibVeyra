@@ -1,0 +1,3 @@
+            if (c.fragment->IsBox() && c.fragment->box && c.fragment->box->GetNode() &&
+                !positioned(c.fragment->Style()) && !root_el_)
+                root_el_ = c.fragment.get();

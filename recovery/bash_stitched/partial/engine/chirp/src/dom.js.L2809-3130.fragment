@@ -1,0 +1,322 @@
+// Request and Response bodies: bytes (or a stream a page gave), read once;
+// .body is a ReadableStream of them, made when it's first asked for
+const body_mixin = {
+  get bodyUsed() { return this._used; },
+  get body() {
+    if (this._stream) return this._stream;
+    if (!this._bytes) return null;
+    const self = this;
+    const s = new (streams_api().ReadableStream)({
+      pull(c) {
+        self._used = true;
+        if (self._bytes && self._bytes.length) c.enqueue(self._bytes.slice());
+        c.close();
+      },
+    }, { highWaterMark: 0 });
+    hide(this, '_stream', s);
+    return s;
+  },
+  _take() {
+    if (this._used || (this._stream && this._stream.locked))
+      return Promise.reject(new TypeError('The body has already been read'));
+    this._used = true;
+    if (this._stream) return read_all(this._stream);
+    return Promise.resolve(this._bytes || new Uint8Array(0));
+  },
+  arrayBuffer() { return this._take().then(b => b.slice().buffer); },
+  bytes() { return this._take().then(b => b.slice()); },
+  text() { return this._take().then(b => n.utf8(b)); },
+  json() { return this.text().then(t => JSON.parse(t)); },
+  blob() { return this._take().then(b => new Blob([b], { type: this.headers.get('content-type') || '' })); },
+  formData() { return this.text().then(t => { const f = new FormData(); for (const [k, v] of new URLSearchParams(t)) f.append(k, v); return f; }); },
+};
+class Request {
+  constructor(input, init) {
+    init = init || {};
+    const from = input instanceof Request ? input : null;
+    const url = from ? from.url : n.resolve(String(input));
+    if (url === null) throw new TypeError(`'${input}' is not a valid URL`);
+    hide(this, '_url', url);
+    this.method = method_of(init.method !== undefined ? init.method : from ? from.method : 'GET');
+    this.headers = new Headers(init.headers !== undefined ? init.headers : from ? from.headers : undefined);
+    this.credentials = init.credentials || (from ? from.credentials : 'same-origin');
+    this.mode = init.mode || (from ? from.mode : 'cors');
+    this.cache = init.cache || 'default';
+    this.redirect = init.redirect || 'follow';
+    this.referrer = 'about:client';
+    this.referrerPolicy = init.referrerPolicy || '';
+    this.integrity = init.integrity || '';
+    this.keepalive = !!init.keepalive;
+    this.signal = init.signal || (from ? from.signal : null) || new AbortController().signal;
+    const b = init.body !== undefined ? body_of(init.body) : { bytes: from ? from._bytes : null, type: null };
+    if (b.bytes && (this.method === 'GET' || this.method === 'HEAD')) throw new TypeError('A GET or HEAD request has no body');
+    if (b.type && !this.headers.has('content-type')) this.headers.set('content-type', b.type);
+    hide(this, '_bytes', b.bytes);
+    hide(this, '_used', false);
+    if (b.stream) hide(this, '_stream', b.stream);
+  }
+  get url() { return this._url; }
+  clone() { if (this._used) throw new TypeError('The body has already been read'); return new Request(this); }
+}
+mix(Request, body_mixin);
+class Response {
+  constructor(body, init) {
+    init = init || {};
+    const status = init.status === undefined ? 200 : init.status | 0;
+    if (status < 200 || status > 599) throw new RangeError('A Response status is 200 to 599');
+    const b = body_of(body);
+    this.status = status;
+    this.statusText = init.statusText === undefined ? '' : String(init.statusText);
+    this.headers = new Headers(init.headers);
+    if (b.type && !this.headers.has('content-type')) this.headers.set('content-type', b.type);
+    this.type = 'default';
+    this.url = '';
+    this.redirected = false;
+    hide(this, '_bytes', b.bytes);
+    hide(this, '_used', false);
+    if (b.stream) hide(this, '_stream', b.stream);
+  }
+  get ok() { return this.status >= 200 && this.status <= 299; }
+  clone() {
+    if (this._used) throw new TypeError('The body has already been read');
+    const r = Object.create(Response.prototype);
+    Object.assign(r, { status: this.status, statusText: this.statusText, headers: new Headers(this.headers),
+      type: this.type, url: this.url, redirected: this.redirected });
+    hide(r, '_bytes', this._bytes);
+    hide(r, '_used', false);
+    return r;
+  }
+  static error() { const r = new Response(null); r.status = 0; r.type = 'error'; return r; }
+  static json(data, init) {
+    const r = new Response(JSON.stringify(data), init);
+    r.headers.set('content-type', 'application/json');
+    return r;
+  }
+  static redirect(url, status) { const r = new Response(null, { status: status || 302 }); r.headers.set('location', n.resolve(String(url)) || String(url)); return r; }
+}
+mix(Response, body_mixin);
+// CacheStorage (service-workers 5.4): kept for this visit, in memory, as localStorage is
+function cache_key(req) {
+  const url = req instanceof Request ? req.url : n.resolve(String(req));
+  if (url === null) throw new TypeError(`'${req}' is not a valid URL`);
+  return url.replace(/#.*$/, '');
+}
+function stored_copy(res) {
+  const r = Object.create(Response.prototype);
+  Object.assign(r, { status: res.status, statusText: res.statusText, headers: new Headers(res.headers),
+    type: res.type, url: res.url, redirected: res.redirected });
+  hide(r, '_bytes', res._bytes);
+  hide(r, '_used', false);
+  return r;
+}
+class Cache {
+  constructor() { hide(this, '_map', new Map()); }
+  match(req, opts) { return this.matchAll(req, opts).then(a => a[0]); }
+  matchAll(req, opts) {
+    try {
+      if (req === undefined) return Promise.resolve([...this._map.values()].map(e => stored_copy(e.res)));
+      let key = cache_key(req);
+      const out = [];
+      for (const [k, e] of this._map) {
+        const kk = opts && opts.ignoreSearch ? k.replace(/\?.*$/, '') : k;
+        if (opts && opts.ignoreSearch) key = key.replace(/\?.*$/, '');
+        if (kk === key) out.push(stored_copy(e.res));
+      }
+      return Promise.resolve(out);
+    } catch (e) { return Promise.reject(e); }
+  }
+  put(req, res) {
+    try {
+      const key = cache_key(req);
+      if (!(res instanceof Response)) throw new TypeError('Cache.put needs a Response');
+      if (res._used) throw new TypeError('The body has already been read');
+      res._used = true;
+      this._map.set(key, { req: req instanceof Request ? req : new Request(key), res: stored_copy(res) });
+      return Promise.resolve();
+    } catch (e) { return Promise.reject(e); }
+  }
+  add(req) { return this.addAll([req]); }
+  addAll(reqs) {
+    return Promise.all(reqs.map(r => fetch(r).then(res => {
+      if (!res.ok) throw new TypeError('Cache.add: the response was not ok');
+      return [r, res];
+    }))).then(pairs => Promise.all(pairs.map(([r, res]) => this.put(r, res)))).then(() => undefined);
+  }
+  delete(req) { try { return Promise.resolve(this._map.delete(cache_key(req))); } catch (e) { return Promise.reject(e); } }
+  keys(req) {
+    try {
+      const want = req === undefined ? null : cache_key(req);
+      return Promise.resolve([...this._map].filter(([k]) => want === null || k === want).map(([, e]) => e.req));
+    } catch (e) { return Promise.reject(e); }
+  }
+}
+class CacheStorage {
+  constructor() { hide(this, '_caches', new Map()); }
+  open(name) {
+    name = String(name);
+    if (!this._caches.has(name)) this._caches.set(name, new Cache());
+    return Promise.resolve(this._caches.get(name));
+  }
+  has(name) { return Promise.resolve(this._caches.has(String(name))); }
+  delete(name) { return Promise.resolve(this._caches.delete(String(name))); }
+  keys() { return Promise.resolve([...this._caches.keys()]); }
+  match(req, opts) {
+    const list = [...this._caches.values()];
+    return list.reduce((p, c) => p.then(r => r || c.match(req, opts)), Promise.resolve(undefined));
+  }
+}
+function answer_response(a) {
+  const r = Object.create(Response.prototype);
+  Object.assign(r, { status: a.status, statusText: a.statusText, headers: new Headers(a.headers),
+    type: a.cross ? 'cors' : 'basic', url: a.url, redirected: a.redirected });
+  hide(r, '_bytes', new Uint8Array(a.body));
+  hide(r, '_used', false);
+  return r;
+}
+function abort_reason(signal) { return signal && signal.reason !== undefined ? signal.reason : new DOMException('The request was aborted', 'AbortError'); }
+const BLOBS = new Map(); // blob: URL -> Blob
+// a data: URL's type and bytes (Fetch's "data: URL processor"), or null
+function data_url(u) {
+  const m = /^data:([^,]*),([^]*)$/i.exec(String(u).replace(/#.*$/, ''));
+  if (!m) return null;
+  let type = m[1].trim(), body = m[2];
+  const b64 = /;\s*base64\s*$/i.test(type);
+  if (b64) type = type.replace(/;\s*base64\s*$/i, '');
+  if (!type || type.startsWith(';')) type = 'text/plain' + type + (type ? '' : ';charset=US-ASCII');
+  let bytes;
+  if (b64) {
+    let bin;
+    try { bin = atob(decodeURIComponent(body).replace(/[\t\n\f\r ]/g, '')); } catch (e) { return null; }
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } else {
+    const out = [];
+    for (let i = 0; i < body.length; i++) {
+      const c = body.charCodeAt(i);
+      if (body[i] === '%' && /^[0-9a-f]{2}$/i.test(body.slice(i + 1, i + 3))) { out.push(parseInt(body.slice(i + 1, i + 3), 16)); i += 2; }
+      else if (c < 0x80) out.push(c);
+      else for (const x of new TextEncoder().encode(body[i])) out.push(x);
+    }
+    bytes = new Uint8Array(out);
+  }
+  return { type, bytes };
+}
+function fetch(input, init) {
+  const target = typeof input === 'string' ? input : input && typeof input.url === 'string' ? input.url : String(input);
+  if (/^data:/i.test(target)) { // its own contents: no network
+    const d = data_url(target);
+    if (!d) return Promise.reject(new TypeError('Failed to fetch'));
+    const r = new Response(d.bytes, { status: 200, statusText: 'OK', headers: { 'Content-Type': d.type } });
+    r.url = target;
+    return Promise.resolve(r);
+  }
+  if (typeof input === 'string' && input.startsWith('blob:')) { // the realm's own: no network
+    const b = BLOBS.get(input.replace(/#.*$/, ''));
+    if (!b) return Promise.reject(new TypeError('Failed to fetch'));
+    const r = new Response(b);
+    r.url = input;
+    return Promise.resolve(r);
+  }
+  return new Promise((resolve, reject) => {
+    const req = new Request(input, init); // throws into the promise
+    const signal = req.signal;
+    if (signal.aborted) { reject(abort_reason(signal)); return; }
+    if (!/^https?:/.test(req.url) && !/^data:/.test(req.url)) { reject(new TypeError(`fetch() of ${req.url} isn't supported`)); return; }
+    const id = send_request(req.method, req.url, req.headers, req._bytes, req.credentials, a => {
+      if (a.error) reject(new TypeError('Failed to fetch'));
+      else resolve(answer_response(a));
+    });
+    signal.addEventListener('abort', () => {
+      if (PENDING.delete(id)) { n.cancel(id); reject(abort_reason(signal)); }
+    });
+  });
+}
+
+class ProgressEvent extends Event {
+  constructor(type, init) { super(type, init); init = init || {}; this.lengthComputable = !!init.lengthComputable; this.loaded = +init.loaded || 0; this.total = +init.total || 0; }
+}
+const XHR_EVENTS = ['readystatechange', 'loadstart', 'progress', 'abort', 'error', 'load', 'timeout', 'loadend'];
+class XMLHttpRequestEventTarget extends EventTarget {}
+class XMLHttpRequestUpload extends XMLHttpRequestEventTarget {}
+handler_props(XMLHttpRequestEventTarget.prototype, XHR_EVENTS);
+class XMLHttpRequest extends XMLHttpRequestEventTarget {
+  constructor() {
+    super();
+    hide(this, '_s', { state: 0, sent: false, id: 0, method: 'GET', url: '', headers: new Headers(), a: null, text: null, timer: 0 });
+    this.responseType = '';
+    this.timeout = 0;
+    this.withCredentials = false;
+    this.upload = new XMLHttpRequestUpload();
+  }
+  get readyState() { return this._s.state; }
+  get status() { return this._s.a && !this._s.a.error ? this._s.a.status : 0; }
+  get statusText() { return this._s.a && !this._s.a.error ? this._s.a.statusText : ''; }
+  get responseURL() { return this._s.a && !this._s.a.error ? this._s.a.url : ''; }
+  get responseXML() { return null; }
+  _fire(type, progress) {
+    const ev = progress ? new ProgressEvent(type, { lengthComputable: !!this._s.a, loaded: this._s.a && this._s.a.body ? this._s.a.body.byteLength : 0, total: this._s.a && this._s.a.body ? this._s.a.body.byteLength : 0 }) : new Event(type);
+    dispatch(this, ev);
+  }
+  _state(k) { this._s.state = k; this._fire('readystatechange'); }
+  open(method, url, async) {
+    if (arguments.length > 2 && !async)
+      throw new DOMException('Synchronous XMLHttpRequest is not supported', 'InvalidAccessError'); // it would stop the whole window
+    const to = n.resolve(String(url));
+    if (to === null) throw new DOMException(`'${url}' is not a valid URL`, 'SyntaxError');
+    this._cancel();
+    Object.assign(this._s, { method: method_of(method), url: to, headers: new Headers(), a: null, text: null, sent: false });
+    this._state(1);
+  }
+  setRequestHeader(k, v) {
+    if (this._s.state !== 1 || this._s.sent) throw new DOMException('Call open() first', 'InvalidStateError');
+    if (!FORBIDDEN_HEADER.test(String(k))) this._s.headers.append(k, v);
+  }
+  send(body) {
+    const s = this._s;
+    if (s.state !== 1 || s.sent) throw new DOMException('Call open() first', 'InvalidStateError');
+    const b = s.method === 'GET' || s.method === 'HEAD' ? { bytes: null, type: null } : body_of(body);
+    if (b.type && !s.headers.has('content-type')) s.headers.set('content-type', b.type);
+    s.sent = true;
+    this._fire('loadstart', true);
+    s.id = send_request(s.method, s.url, s.headers, b.bytes, this.withCredentials ? 'include' : 'same-origin', a => this._done(a));
+    if (this.timeout > 0) s.timer = add_timer(() => { if (this._cancel()) this._fail('timeout'); }, this.timeout, [], false);
+  }
+  _cancel() { // true when one was in flight
+    const s = this._s;
+    if (s.timer) { timers.delete(s.timer); s.timer = 0; }
+    if (s.id && PENDING.delete(s.id)) { n.cancel(s.id); s.id = 0; return true; }
+    return false;
+  }
+  _done(a) {
+    const s = this._s;
+    s.id = 0;
+    if (s.timer) { timers.delete(s.timer); s.timer = 0; }
+    if (a.error) { this._fail('error'); return; }
+    s.a = a;
+    s.rh = new Headers(a.headers);
+    this._state(2);
+    this._state(3);
+    this._fire('progress', true);
+    this._state(4);
+    this._fire('load', true);
+    this._fire('loadend', true);
+  }
+  _fail(type) {
+    const s = this._s;
+    s.a = { error: type };
+    s.sent = false;
+    this._state(4);
+    this._fire(type, true);
+    this._fire('loadend', true);
+  }
+  abort() {
+    if (this._cancel()) { this._fail('abort'); this._s.state = 0; }
+  }
+  get responseText() {
+    if (this.responseType !== '' && this.responseType !== 'text') throw new DOMException('responseText is only for text responses', 'InvalidStateError');
+    const s = this._s;
+    if (s.state < 3 || !s.a || s.a.error) return '';
+    if (s.text === null) s.text = n.utf8(s.a.body);
+    return s.text;
+  }
+  get response() {

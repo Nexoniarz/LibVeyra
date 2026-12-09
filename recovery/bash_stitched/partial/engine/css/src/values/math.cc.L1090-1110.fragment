@@ -1,0 +1,21 @@
+            out += ')';
+        return;
+    default: break;
+    }
+    if (v.kind == ValueKind::Numeric) {
+        serialize_numeric(v, out);
+        return;
+    }
+    if (v.kind == ValueKind::Math && (v.id == ValueId::Anchor || v.id == ValueId::AnchorSize) && v.items.size() == 3) {
+        /* CSSMathExpressionAnchorQuery::CustomCSSText */
+        out += value_name(v.id);
+        out += '(';
+        bool any = false;
+        for (size_t i = 0; i < 2; i++) {
+            const Value &x = v.items[i];
+            if (x.is(ValueId::Invalid))
+                continue;
+            if (any)
+                out += ' ';
+            serialize(x, out);
+            any = true;

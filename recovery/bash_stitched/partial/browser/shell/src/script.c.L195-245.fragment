@@ -1,0 +1,51 @@
+        if (n == el) {
+            f |= PRISM_ACTIVE;
+            break;
+        }
+    if (t->shown_focus == el)
+        f |= PRISM_FOCUS;
+    return f;
+}
+
+/* an <img>'s picture, for complete, naturalWidth and decode() */
+static int host_image_state(void *ctx, const ap_node *el, float *w, float *h)
+{
+    struct vx_js_host *h_ = ctx;
+    vx_tab *t = tab_of(h_->sh, h_->tab);
+    return t ? shell_image_state(t, el, w, h) : -1;
+}
+
+/* localStorage kept per origin in the profile: storage/<hash of the origin>.json
+   (guests, and pages with an opaque origin: this visit only) */
+static char *storage_path(struct vx_js_host *h, bool make_dir)
+{
+    vx_tab *t = tab_of(h->sh, h->tab);
+    if (!t || vx_profile_is_guest(h->sh->p) || !vx_profile_dir(h->sh->p))
+        return NULL;
+    ap_url u;
+    if (ap_url_parse(t->url, NULL, &u) != AP_URL_OK)
+        return NULL;
+    char origin[512] = "";
+    if ((strcmp(u.scheme, "http") == 0 || strcmp(u.scheme, "https") == 0) && u.host && *u.host)
+        snprintf(origin, sizeof origin, "%s://%s:%d", u.scheme, u.host, u.port);
+    else if (strcmp(u.scheme, "file") == 0)
+        snprintf(origin, sizeof origin, "file:");
+    ap_url_free(&u);
+    if (!*origin)
+        return NULL;
+    uint64_t hash = 1469598103934665603ull;
+    for (const char *c = origin; *c; c++)
+        hash = (hash ^ (unsigned char)*c) * 1099511628211ull;
+    char dir[1024];
+    snprintf(dir, sizeof dir, "%s/storage", vx_profile_dir(h->sh->p));
+    if (make_dir)
+        ap_os_mkdir(dir);
+    size_t n = strlen(dir) + 32;
+    char *path = ap_xmalloc(n);
+    snprintf(path, n, "%s/%016llx.json", dir, (unsigned long long)hash);
+    return path;
+}
+
+static char *host_storage_load(void *ctx)
+{
+    char *path = storage_path(ctx, false);

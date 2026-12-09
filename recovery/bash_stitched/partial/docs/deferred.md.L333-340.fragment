@@ -1,0 +1,8 @@
+## Scripts and the engine
+
+- CSS animations run in the window (not in `vortex shot` unless
+  `--animate`, nor in reftests, which keep the end-state stills): keyframes
+  sampled each frame, values combined as `calc()`/`color-mix()` text;
+  transform lists combine only when their functions match (else they jump
+  at the halfway point, no matrix interpolation); shadows, gradients and
+  other structured values jump. `animation-play-state: paused` and

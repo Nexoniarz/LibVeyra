@@ -1,0 +1,36 @@
+    for (int p = 1; p < VX_PANEL__COUNT; p++)
+        CHECK(vx_panel_for_url(vx_panel_url((vx_panel)p)) == (vx_panel)p);
+
+    /* wide window: the page reflows beside the capsule */
+    vx_capsule_layout l;
+    vx_capsule_input in = { 1440, 900, 0, 114, 420, false };
+    vx_capsule_place(&in, &l);
+    CHECK(!l.overlay);
+    CHECK(l.capsule.x == 1440 - 12 - 420 && l.capsule.y == 12 && l.capsule.w == 420 && l.capsule.h == 900 - 114 - 24);
+    CHECK(l.page.x == 0 && l.page.w == 1440 - 420 - 24 && l.page.h == 786);
+    CHECK(l.toast_right == l.page.w - 16);
+
+    /* on the left */
+    in.left = true;
+    vx_capsule_place(&in, &l);
+    CHECK(l.capsule.x == 12 && l.page.x == 444 && l.page.x + l.page.w == 1440);
+
+    /* width is capped near half the window */
+    in = (vx_capsule_input){ 1200, 800, 0, 100, 720, false };
+    vx_capsule_place(&in, &l);
+    CHECK(l.capsule.w == 540 && !l.overlay);
+
+    /* narrow window: overlay sheet, toasts back at the window edge */
+    in = (vx_capsule_input){ 700, 900, 0, 114, 420, false };
+    vx_capsule_place(&in, &l);
+    CHECK(l.overlay && l.capsule.w == 420 && l.page.w == 700 && l.toast_right == 684);
+    in.window_w = 360; /* phone-sized */
+    vx_capsule_place(&in, &l);
+    CHECK(l.overlay && l.capsule.w == 336 && l.capsule.x == 12);
+
+    vx_capsule_state s = { VX_PANEL_NONE };
+    CHECK(vx_capsule_toggle(&s, VX_PANEL_HISTORY) == VX_PANEL_HISTORY);
+    CHECK(vx_capsule_toggle(&s, VX_PANEL_DEVTOOLS) == VX_PANEL_DEVTOOLS); /* switches */
+    CHECK(vx_capsule_toggle(&s, VX_PANEL_DEVTOOLS) == VX_PANEL_NONE);    /* closes */
+    return TEST_RESULT();
+}

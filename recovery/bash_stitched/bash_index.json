@@ -1,0 +1,6703 @@
+[
+ {
+  "file": ".agents/messages/20261107-151851-Orion-Lyra.md",
+  "lines_seen": 7,
+  "ranges": [
+   [
+    1,
+    7
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 7,
+  "complete": true
+ },
+ {
+  "file": ".agents/messages/20261107-202054-Vega-all.md",
+  "lines_seen": 8,
+  "ranges": [
+   [
+    1,
+    8
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 8,
+  "complete": true
+ },
+ {
+  "file": "README.md",
+  "lines_seen": 15,
+  "ranges": [
+   [
+    138,
+    143
+   ],
+   [
+    218,
+    221
+   ],
+   [
+    223,
+    227
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": 143,
+  "complete": false
+ },
+ {
+  "file": "app/src/commands.c",
+  "lines_seen": 32,
+  "ranges": [
+   [
+    55,
+    70
+   ],
+   [
+    765,
+    780
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "app/src/window.c",
+  "lines_seen": 252,
+  "ranges": [
+   [
+    95,
+    120
+   ],
+   [
+    126,
+    240
+   ],
+   [
+    360,
+    470
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/downloads/src/downloads.c",
+  "lines_seen": 6,
+  "ranges": [
+   [
+    75,
+    75
+   ],
+   [
+    200,
+    200
+   ],
+   [
+    204,
+    204
+   ],
+   [
+    286,
+    288
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/history/src/history.c",
+  "lines_seen": 65,
+  "ranges": [
+   [
+    356,
+    420
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/menu/src/menu.c",
+  "lines_seen": 3,
+  "ranges": [
+   [
+    256,
+    256
+   ],
+   [
+    262,
+    262
+   ],
+   [
+    271,
+    271
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/niveus/CMakeLists.txt",
+  "lines_seen": 7,
+  "ranges": [
+   [
+    6,
+    7
+   ],
+   [
+    9,
+    12
+   ],
+   [
+    14,
+    14
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/niveus/src/kit.c",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    230,
+    230
+   ],
+   [
+    232,
+    232
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/niveus/src/themes.c",
+  "lines_seen": 4,
+  "ranges": [
+   [
+    13,
+    13
+   ],
+   [
+    17,
+    17
+   ],
+   [
+    29,
+    29
+   ],
+   [
+    315,
+    315
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/panels/include/vortex/panels.h",
+  "lines_seen": 27,
+  "ranges": [
+   [
+    22,
+    22
+   ],
+   [
+    25,
+    25
+   ],
+   [
+    38,
+    62
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/panels/src/panels.c",
+  "lines_seen": 49,
+  "ranges": [
+   [
+    8,
+    8
+   ],
+   [
+    11,
+    11
+   ],
+   [
+    24,
+    24
+   ],
+   [
+    32,
+    32
+   ],
+   [
+    37,
+    37
+   ],
+   [
+    42,
+    42
+   ],
+   [
+    47,
+    47
+   ],
+   [
+    52,
+    52
+   ],
+   [
+    60,
+    100
+   ]
+  ],
+  "n_ranges": 9,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/panels/tests/panels.c",
+  "lines_seen": 36,
+  "ranges": [
+   [
+    18,
+    53
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 53,
+  "complete": false
+ },
+ {
+  "file": "browser/profile/include/vortex/profile.h",
+  "lines_seen": 32,
+  "ranges": [
+   [
+    5,
+    5
+   ],
+   [
+    22,
+    23
+   ],
+   [
+    30,
+    30
+   ],
+   [
+    36,
+    36
+   ],
+   [
+    60,
+    61
+   ],
+   [
+    70,
+    70
+   ],
+   [
+    77,
+    77
+   ],
+   [
+    114,
+    114
+   ],
+   [
+    128,
+    128
+   ],
+   [
+    130,
+    133
+   ],
+   [
+    136,
+    137
+   ],
+   [
+    149,
+    161
+   ],
+   [
+    170,
+    170
+   ],
+   [
+    173,
+    173
+   ]
+  ],
+  "n_ranges": 14,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/profile/src/eggs.c",
+  "lines_seen": 3,
+  "ranges": [
+   [
+    144,
+    144
+   ],
+   [
+    224,
+    224
+   ],
+   [
+    274,
+    274
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/profile/src/pages.c",
+  "lines_seen": 52,
+  "ranges": [
+   [
+    151,
+    151
+   ],
+   [
+    203,
+    203
+   ],
+   [
+    241,
+    241
+   ],
+   [
+    262,
+    262
+   ],
+   [
+    277,
+    277
+   ],
+   [
+    318,
+    318
+   ],
+   [
+    379,
+    379
+   ],
+   [
+    439,
+    439
+   ],
+   [
+    447,
+    447
+   ],
+   [
+    510,
+    510
+   ],
+   [
+    591,
+    591
+   ],
+   [
+    772,
+    772
+   ],
+   [
+    821,
+    860
+   ]
+  ],
+  "n_ranges": 13,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/profile/src/profile.c",
+  "lines_seen": 23,
+  "ranges": [
+   [
+    135,
+    136
+   ],
+   [
+    146,
+    146
+   ],
+   [
+    215,
+    228
+   ],
+   [
+    511,
+    511
+   ],
+   [
+    609,
+    610
+   ],
+   [
+    627,
+    627
+   ],
+   [
+    645,
+    646
+   ]
+  ],
+  "n_ranges": 7,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/profile/src/router.c",
+  "lines_seen": 21,
+  "ranges": [
+   [
+    47,
+    47
+   ],
+   [
+    66,
+    66
+   ],
+   [
+    82,
+    82
+   ],
+   [
+    86,
+    86
+   ],
+   [
+    212,
+    213
+   ],
+   [
+    237,
+    237
+   ],
+   [
+    652,
+    652
+   ],
+   [
+    830,
+    842
+   ]
+  ],
+  "n_ranges": 8,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/settings/include/vortex/settings.h",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    20,
+    20
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/settings/src/settings.c",
+  "lines_seen": 24,
+  "ranges": [
+   [
+    139,
+    152
+   ],
+   [
+    157,
+    162
+   ],
+   [
+    238,
+    238
+   ],
+   [
+    283,
+    283
+   ],
+   [
+    285,
+    285
+   ],
+   [
+    289,
+    289
+   ]
+  ],
+  "n_ranges": 6,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/include/vortex/shell.h",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    29,
+    29
+   ],
+   [
+    38,
+    38
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/devtools_ui.c",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    227,
+    227
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/favicons.c",
+  "lines_seen": 4,
+  "ranges": [
+   [
+    107,
+    107
+   ],
+   [
+    241,
+    241
+   ],
+   [
+    245,
+    246
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/fetch.c",
+  "lines_seen": 373,
+  "ranges": [
+   [
+    72,
+    72
+   ],
+   [
+    188,
+    188
+   ],
+   [
+    205,
+    220
+   ],
+   [
+    224,
+    224
+   ],
+   [
+    260,
+    480
+   ],
+   [
+    509,
+    509
+   ],
+   [
+    511,
+    511
+   ],
+   [
+    513,
+    513
+   ],
+   [
+    515,
+    515
+   ],
+   [
+    517,
+    517
+   ],
+   [
+    520,
+    520
+   ],
+   [
+    640,
+    766
+   ]
+  ],
+  "n_ranges": 12,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/forms.c",
+  "lines_seen": 120,
+  "ranges": [
+   [
+    56,
+    56
+   ],
+   [
+    60,
+    175
+   ],
+   [
+    245,
+    245
+   ],
+   [
+    290,
+    290
+   ],
+   [
+    295,
+    295
+   ]
+  ],
+  "n_ranges": 5,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/frames.c",
+  "lines_seen": 67,
+  "ranges": [
+   [
+    163,
+    163
+   ],
+   [
+    167,
+    167
+   ],
+   [
+    336,
+    337
+   ],
+   [
+    459,
+    460
+   ],
+   [
+    540,
+    600
+   ]
+  ],
+  "n_ranges": 5,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/images.c",
+  "lines_seen": 41,
+  "ranges": [
+   [
+    2,
+    2
+   ],
+   [
+    17,
+    17
+   ],
+   [
+    26,
+    26
+   ],
+   [
+    47,
+    47
+   ],
+   [
+    53,
+    53
+   ],
+   [
+    115,
+    115
+   ],
+   [
+    126,
+    127
+   ],
+   [
+    130,
+    130
+   ],
+   [
+    137,
+    137
+   ],
+   [
+    161,
+    162
+   ],
+   [
+    165,
+    165
+   ],
+   [
+    167,
+    167
+   ],
+   [
+    177,
+    178
+   ],
+   [
+    182,
+    182
+   ],
+   [
+    187,
+    187
+   ],
+   [
+    199,
+    200
+   ],
+   [
+    209,
+    209
+   ],
+   [
+    213,
+    213
+   ],
+   [
+    238,
+    239
+   ],
+   [
+    245,
+    247
+   ],
+   [
+    251,
+    251
+   ],
+   [
+    265,
+    265
+   ],
+   [
+    274,
+    274
+   ],
+   [
+    298,
+    298
+   ],
+   [
+    306,
+    306
+   ],
+   [
+    318,
+    318
+   ],
+   [
+    373,
+    373
+   ],
+   [
+    375,
+    376
+   ],
+   [
+    381,
+    381
+   ],
+   [
+    447,
+    447
+   ],
+   [
+    474,
+    474
+   ],
+   [
+    523,
+    523
+   ],
+   [
+    530,
+    530
+   ]
+  ],
+  "n_ranges": 33,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/internal.h",
+  "lines_seen": 100,
+  "ranges": [
+   [
+    14,
+    27
+   ],
+   [
+    58,
+    58
+   ],
+   [
+    60,
+    90
+   ],
+   [
+    106,
+    106
+   ],
+   [
+    130,
+    130
+   ],
+   [
+    167,
+    167
+   ],
+   [
+    207,
+    208
+   ],
+   [
+    214,
+    215
+   ],
+   [
+    292,
+    292
+   ],
+   [
+    322,
+    322
+   ],
+   [
+    326,
+    326
+   ],
+   [
+    335,
+    375
+   ],
+   [
+    383,
+    383
+   ],
+   [
+    404,
+    404
+   ],
+   [
+    526,
+    526
+   ]
+  ],
+  "n_ranges": 15,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/load.c",
+  "lines_seen": 116,
+  "ranges": [
+   [
+    2,
+    2
+   ],
+   [
+    56,
+    56
+   ],
+   [
+    87,
+    87
+   ],
+   [
+    114,
+    114
+   ],
+   [
+    144,
+    144
+   ],
+   [
+    147,
+    147
+   ],
+   [
+    150,
+    150
+   ],
+   [
+    155,
+    155
+   ],
+   [
+    221,
+    221
+   ],
+   [
+    256,
+    256
+   ],
+   [
+    273,
+    273
+   ],
+   [
+    277,
+    277
+   ],
+   [
+    283,
+    290
+   ],
+   [
+    305,
+    400
+   ]
+  ],
+  "n_ranges": 14,
+  "eof": 322,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/pagecmd.c",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    363,
+    363
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/paint.c",
+  "lines_seen": 658,
+  "ranges": [
+   [
+    21,
+    21
+   ],
+   [
+    31,
+    31
+   ],
+   [
+    150,
+    168
+   ],
+   [
+    245,
+    245
+   ],
+   [
+    278,
+    278
+   ],
+   [
+    405,
+    420
+   ],
+   [
+    565,
+    565
+   ],
+   [
+    570,
+    730
+   ],
+   [
+    739,
+    740
+   ],
+   [
+    753,
+    754
+   ],
+   [
+    756,
+    800
+   ],
+   [
+    815,
+    830
+   ],
+   [
+    902,
+    903
+   ],
+   [
+    909,
+    909
+   ],
+   [
+    951,
+    951
+   ],
+   [
+    977,
+    977
+   ],
+   [
+    979,
+    980
+   ],
+   [
+    983,
+    984
+   ],
+   [
+    993,
+    993
+   ],
+   [
+    995,
+    995
+   ],
+   [
+    998,
+    998
+   ],
+   [
+    1005,
+    1005
+   ],
+   [
+    1020,
+    1021
+   ],
+   [
+    1026,
+    1335
+   ],
+   [
+    1399,
+    1399
+   ],
+   [
+    1407,
+    1407
+   ],
+   [
+    1687,
+    1687
+   ],
+   [
+    1702,
+    1702
+   ],
+   [
+    1717,
+    1717
+   ],
+   [
+    1728,
+    1788
+   ],
+   [
+    2080,
+    2080
+   ]
+  ],
+  "n_ranges": 31,
+  "eof": 1788,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/script.c",
+  "lines_seen": 590,
+  "ranges": [
+   [
+    60,
+    90
+   ],
+   [
+    117,
+    117
+   ],
+   [
+    119,
+    149
+   ],
+   [
+    195,
+    245
+   ],
+   [
+    290,
+    340
+   ],
+   [
+    375,
+    375
+   ],
+   [
+    381,
+    383
+   ],
+   [
+    425,
+    425
+   ],
+   [
+    432,
+    433
+   ],
+   [
+    443,
+    445
+   ],
+   [
+    458,
+    458
+   ],
+   [
+    481,
+    481
+   ],
+   [
+    503,
+    503
+   ],
+   [
+    508,
+    509
+   ],
+   [
+    564,
+    564
+   ],
+   [
+    569,
+    569
+   ],
+   [
+    620,
+    730
+   ],
+   [
+    823,
+    824
+   ],
+   [
+    828,
+    880
+   ],
+   [
+    886,
+    886
+   ],
+   [
+    890,
+    905
+   ],
+   [
+    916,
+    916
+   ],
+   [
+    921,
+    921
+   ],
+   [
+    1009,
+    1009
+   ],
+   [
+    1025,
+    1025
+   ],
+   [
+    1042,
+    1262
+   ]
+  ],
+  "n_ranges": 26,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/shell.c",
+  "lines_seen": 543,
+  "ranges": [
+   [
+    18,
+    18
+   ],
+   [
+    60,
+    60
+   ],
+   [
+    77,
+    77
+   ],
+   [
+    102,
+    102
+   ],
+   [
+    194,
+    216
+   ],
+   [
+    270,
+    270
+   ],
+   [
+    276,
+    276
+   ],
+   [
+    278,
+    278
+   ],
+   [
+    284,
+    285
+   ],
+   [
+    287,
+    287
+   ],
+   [
+    346,
+    346
+   ],
+   [
+    401,
+    409
+   ],
+   [
+    450,
+    500
+   ],
+   [
+    546,
+    546
+   ],
+   [
+    552,
+    552
+   ],
+   [
+    559,
+    560
+   ],
+   [
+    566,
+    569
+   ],
+   [
+    591,
+    592
+   ],
+   [
+    617,
+    617
+   ],
+   [
+    629,
+    629
+   ],
+   [
+    631,
+    631
+   ],
+   [
+    650,
+    700
+   ],
+   [
+    728,
+    728
+   ],
+   [
+    736,
+    736
+   ],
+   [
+    790,
+    790
+   ],
+   [
+    797,
+    797
+   ],
+   [
+    874,
+    874
+   ],
+   [
+    910,
+    910
+   ],
+   [
+    963,
+    963
+   ],
+   [
+    1000,
+    1130
+   ],
+   [
+    1149,
+    1150
+   ],
+   [
+    1162,
+    1215
+   ],
+   [
+    1252,
+    1253
+   ],
+   [
+    1270,
+    1330
+   ],
+   [
+    1378,
+    1378
+   ],
+   [
+    1404,
+    1405
+   ],
+   [
+    1413,
+    1413
+   ],
+   [
+    1551,
+    1551
+   ],
+   [
+    1607,
+    1607
+   ],
+   [
+    1612,
+    1629
+   ]
+  ],
+  "n_ranges": 59,
+  "eof": 1629,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/subres.c",
+  "lines_seen": 5,
+  "ranges": [
+   [
+    76,
+    76
+   ],
+   [
+    165,
+    165
+   ],
+   [
+    190,
+    190
+   ],
+   [
+    195,
+    195
+   ],
+   [
+    258,
+    258
+   ]
+  ],
+  "n_ranges": 5,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/ui.c",
+  "lines_seen": 145,
+  "ranges": [
+   [
+    14,
+    20
+   ],
+   [
+    86,
+    86
+   ],
+   [
+    230,
+    230
+   ],
+   [
+    255,
+    390
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": 390,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/webfonts.c",
+  "lines_seen": 126,
+  "ranges": [
+   [
+    23,
+    23
+   ],
+   [
+    68,
+    68
+   ],
+   [
+    78,
+    78
+   ],
+   [
+    80,
+    81
+   ],
+   [
+    85,
+    199
+   ],
+   [
+    261,
+    261
+   ],
+   [
+    263,
+    263
+   ],
+   [
+    265,
+    265
+   ],
+   [
+    280,
+    280
+   ],
+   [
+    287,
+    287
+   ],
+   [
+    302,
+    302
+   ]
+  ],
+  "n_ranges": 11,
+  "eof": 199,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/ws.c",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    81,
+    81
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/src/xhr.c",
+  "lines_seen": 18,
+  "ranges": [
+   [
+    227,
+    227
+   ],
+   [
+    268,
+    284
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "browser/shell/tests/shell.c",
+  "lines_seen": 229,
+  "ranges": [
+   [
+    180,
+    235
+   ],
+   [
+    370,
+    410
+   ],
+   [
+    477,
+    477
+   ],
+   [
+    560,
+    585
+   ],
+   [
+    750,
+    800
+   ],
+   [
+    830,
+    881
+   ],
+   [
+    888,
+    889
+   ]
+  ],
+  "n_ranges": 7,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "cmake/Aperture.cmake",
+  "lines_seen": 6,
+  "ranges": [
+   [
+    36,
+    41
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 41,
+  "complete": false
+ },
+ {
+  "file": "docs/backlog.md",
+  "lines_seen": 29,
+  "ranges": [
+   [
+    11,
+    11
+   ],
+   [
+    34,
+    34
+   ],
+   [
+    48,
+    48
+   ],
+   [
+    56,
+    56
+   ],
+   [
+    58,
+    59
+   ],
+   [
+    62,
+    68
+   ],
+   [
+    71,
+    71
+   ],
+   [
+    73,
+    79
+   ],
+   [
+    81,
+    83
+   ],
+   [
+    85,
+    85
+   ],
+   [
+    87,
+    90
+   ]
+  ],
+  "n_ranges": 11,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "docs/conformance.md",
+  "lines_seen": 12,
+  "ranges": [
+   [
+    137,
+    138
+   ],
+   [
+    274,
+    274
+   ],
+   [
+    317,
+    317
+   ],
+   [
+    324,
+    324
+   ],
+   [
+    326,
+    326
+   ],
+   [
+    448,
+    448
+   ],
+   [
+    452,
+    452
+   ],
+   [
+    502,
+    502
+   ],
+   [
+    519,
+    519
+   ],
+   [
+    566,
+    566
+   ],
+   [
+    589,
+    589
+   ]
+  ],
+  "n_ranges": 11,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "docs/css-engine.md",
+  "lines_seen": 505,
+  "ranges": [
+   [
+    1,
+    464
+   ],
+   [
+    476,
+    507
+   ],
+   [
+    518,
+    526
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": 507,
+  "complete": false
+ },
+ {
+  "file": "docs/deferred.md",
+  "lines_seen": 76,
+  "ranges": [
+   [
+    7,
+    7
+   ],
+   [
+    10,
+    10
+   ],
+   [
+    22,
+    22
+   ],
+   [
+    34,
+    41
+   ],
+   [
+    57,
+    57
+   ],
+   [
+    69,
+    69
+   ],
+   [
+    80,
+    80
+   ],
+   [
+    154,
+    154
+   ],
+   [
+    164,
+    164
+   ],
+   [
+    166,
+    166
+   ],
+   [
+    168,
+    168
+   ],
+   [
+    170,
+    170
+   ],
+   [
+    172,
+    172
+   ],
+   [
+    176,
+    184
+   ],
+   [
+    187,
+    188
+   ],
+   [
+    191,
+    191
+   ],
+   [
+    196,
+    196
+   ],
+   [
+    198,
+    198
+   ],
+   [
+    200,
+    202
+   ],
+   [
+    228,
+    252
+   ],
+   [
+    259,
+    259
+   ],
+   [
+    284,
+    284
+   ],
+   [
+    290,
+    290
+   ],
+   [
+    292,
+    292
+   ],
+   [
+    303,
+    303
+   ],
+   [
+    333,
+    340
+   ],
+   [
+    407,
+    407
+   ]
+  ],
+  "n_ranges": 27,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "docs/engines.md",
+  "lines_seen": 4,
+  "ranges": [
+   [
+    3,
+    3
+   ],
+   [
+    8,
+    8
+   ],
+   [
+    28,
+    28
+   ],
+   [
+    50,
+    50
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "docs/gui-plan.md",
+  "lines_seen": 26,
+  "ranges": [
+   [
+    6,
+    6
+   ],
+   [
+    36,
+    50
+   ],
+   [
+    66,
+    66
+   ],
+   [
+    68,
+    68
+   ],
+   [
+    128,
+    128
+   ],
+   [
+    137,
+    137
+   ],
+   [
+    148,
+    153
+   ]
+  ],
+  "n_ranges": 7,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/canvas/include/aperture/canvas/canvas.h",
+  "lines_seen": 32,
+  "ranges": [
+   [
+    38,
+    66
+   ],
+   [
+    101,
+    101
+   ],
+   [
+    105,
+    105
+   ],
+   [
+    132,
+    132
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/canvas/src/canvas.c",
+  "lines_seen": 458,
+  "ranges": [
+   [
+    60,
+    240
+   ],
+   [
+    310,
+    344
+   ],
+   [
+    353,
+    376
+   ],
+   [
+    390,
+    500
+   ],
+   [
+    520,
+    600
+   ],
+   [
+    664,
+    689
+   ]
+  ],
+  "n_ranges": 6,
+  "eof": 689,
+  "complete": false
+ },
+ {
+  "file": "engine/canvas/src/filter.c",
+  "lines_seen": 88,
+  "ranges": [
+   [
+    80,
+    165
+   ],
+   [
+    184,
+    184
+   ],
+   [
+    207,
+    207
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/canvas/src/internal.h",
+  "lines_seen": 31,
+  "ranges": [
+   [
+    1,
+    31
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/canvas/tests/canvas.c",
+  "lines_seen": 3,
+  "ranges": [
+   [
+    58,
+    58
+   ],
+   [
+    126,
+    126
+   ],
+   [
+    317,
+    317
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/chirp/include/aperture/chirp/chirp.h",
+  "lines_seen": 28,
+  "ranges": [
+   [
+    100,
+    120
+   ],
+   [
+    240,
+    246
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/chirp/src/chirp.cc",
+  "lines_seen": 48,
+  "ranges": [
+   [
+    2,
+    2
+   ],
+   [
+    5,
+    5
+   ],
+   [
+    36,
+    36
+   ],
+   [
+    61,
+    61
+   ],
+   [
+    63,
+    63
+   ],
+   [
+    138,
+    138
+   ],
+   [
+    158,
+    158
+   ],
+   [
+    180,
+    180
+   ],
+   [
+    185,
+    185
+   ],
+   [
+    189,
+    189
+   ],
+   [
+    355,
+    384
+   ],
+   [
+    398,
+    398
+   ],
+   [
+    418,
+    419
+   ],
+   [
+    430,
+    430
+   ],
+   [
+    506,
+    506
+   ],
+   [
+    518,
+    518
+   ],
+   [
+    533,
+    533
+   ],
+   [
+    542,
+    542
+   ]
+  ],
+  "n_ranges": 18,
+  "eof": 384,
+  "complete": false
+ },
+ {
+  "file": "engine/chirp/src/dom.cc",
+  "lines_seen": 251,
+  "ranges": [
+   [
+    1,
+    12
+   ],
+   [
+    23,
+    23
+   ],
+   [
+    27,
+    27
+   ],
+   [
+    90,
+    141
+   ],
+   [
+    195,
+    215
+   ],
+   [
+    332,
+    332
+   ],
+   [
+    346,
+    346
+   ],
+   [
+    565,
+    565
+   ],
+   [
+    593,
+    593
+   ],
+   [
+    690,
+    690
+   ],
+   [
+    715,
+    775
+   ],
+   [
+    855,
+    855
+   ],
+   [
+    862,
+    862
+   ],
+   [
+    983,
+    983
+   ],
+   [
+    1000,
+    1012
+   ],
+   [
+    1160,
+    1200
+   ],
+   [
+    1298,
+    1298
+   ],
+   [
+    1372,
+    1387
+   ],
+   [
+    1395,
+    1414
+   ],
+   [
+    1424,
+    1425
+   ],
+   [
+    1510,
+    1510
+   ],
+   [
+    1546,
+    1546
+   ]
+  ],
+  "n_ranges": 22,
+  "eof": 1414,
+  "complete": false
+ },
+ {
+  "file": "engine/chirp/src/dom.js",
+  "lines_seen": 1402,
+  "ranges": [
+   [
+    104,
+    116
+   ],
+   [
+    122,
+    125
+   ],
+   [
+    225,
+    300
+   ],
+   [
+    405,
+    420
+   ],
+   [
+    563,
+    572
+   ],
+   [
+    600,
+    759
+   ],
+   [
+    1031,
+    1100
+   ],
+   [
+    1349,
+    1400
+   ],
+   [
+    1430,
+    1465
+   ],
+   [
+    1505,
+    1530
+   ],
+   [
+    1592,
+    1640
+   ],
+   [
+    1720,
+    1760
+   ],
+   [
+    1965,
+    2000
+   ],
+   [
+    2076,
+    2100
+   ],
+   [
+    2120,
+    2149
+   ],
+   [
+    2476,
+    2530
+   ],
+   [
+    2809,
+    3130
+   ],
+   [
+    3310,
+    3419
+   ],
+   [
+    4040,
+    4085
+   ],
+   [
+    4185,
+    4260
+   ],
+   [
+    4415,
+    4435
+   ],
+   [
+    4482,
+    4500
+   ],
+   [
+    4590,
+    4600
+   ],
+   [
+    5045,
+    5095
+   ],
+   [
+    5375,
+    5405
+   ],
+   [
+    6280,
+    6295
+   ]
+  ],
+  "n_ranges": 26,
+  "eof": 3419,
+  "complete": false
+ },
+ {
+  "file": "engine/chirp/src/internal.h",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    112,
+    112
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/chirp/src/module.cc",
+  "lines_seen": 102,
+  "ranges": [
+   [
+    106,
+    106
+   ],
+   [
+    178,
+    178
+   ],
+   [
+    200,
+    299
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": 299,
+  "complete": false
+ },
+ {
+  "file": "engine/chirp/src/worker.cc",
+  "lines_seen": 57,
+  "ranges": [
+   [
+    242,
+    242
+   ],
+   [
+    269,
+    269
+   ],
+   [
+    320,
+    320
+   ],
+   [
+    430,
+    430
+   ],
+   [
+    442,
+    442
+   ],
+   [
+    498,
+    498
+   ],
+   [
+    640,
+    690
+   ]
+  ],
+  "n_ranges": 7,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/chirp/tests/dom.c",
+  "lines_seen": 40,
+  "ranges": [
+   [
+    320,
+    359
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 359,
+  "complete": false
+ },
+ {
+  "file": "engine/core/include/aperture/core/str.h",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    22,
+    22
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/include/aperture/css/css.h",
+  "lines_seen": 15,
+  "ranges": [
+   [
+    20,
+    20
+   ],
+   [
+    59,
+    60
+   ],
+   [
+    87,
+    87
+   ],
+   [
+    161,
+    161
+   ],
+   [
+    186,
+    192
+   ],
+   [
+    273,
+    274
+   ],
+   [
+    322,
+    322
+   ]
+  ],
+  "n_ranges": 7,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/box/builder.cc",
+  "lines_seen": 167,
+  "ranges": [
+   [
+    11,
+    11
+   ],
+   [
+    195,
+    244
+   ],
+   [
+    340,
+    395
+   ],
+   [
+    418,
+    418
+   ],
+   [
+    434,
+    434
+   ],
+   [
+    474,
+    474
+   ],
+   [
+    530,
+    580
+   ],
+   [
+    644,
+    644
+   ],
+   [
+    858,
+    858
+   ],
+   [
+    893,
+    893
+   ],
+   [
+    901,
+    901
+   ],
+   [
+    920,
+    920
+   ],
+   [
+    997,
+    997
+   ]
+  ],
+  "n_ranges": 13,
+  "eof": 244,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/box/dump.cc",
+  "lines_seen": 4,
+  "ranges": [
+   [
+    68,
+    68
+   ],
+   [
+    71,
+    71
+   ],
+   [
+    100,
+    100
+   ],
+   [
+    122,
+    122
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/box/generated.cc",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    208,
+    208
+   ],
+   [
+    239,
+    239
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/bridge.cc",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    12,
+    12
+   ],
+   [
+    22,
+    22
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/cascade/cascade.cc",
+  "lines_seen": 207,
+  "ranges": [
+   [
+    30,
+    44
+   ],
+   [
+    140,
+    260
+   ],
+   [
+    290,
+    290
+   ],
+   [
+    390,
+    459
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/cascade/cascade.h",
+  "lines_seen": 5,
+  "ranges": [
+   [
+    12,
+    12
+   ],
+   [
+    106,
+    107
+   ],
+   [
+    109,
+    109
+   ],
+   [
+    149,
+    149
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/cascade/map.cc",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    93,
+    93
+   ],
+   [
+    116,
+    116
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/cascade/rule_set.cc",
+  "lines_seen": 42,
+  "ranges": [
+   [
+    44,
+    44
+   ],
+   [
+    412,
+    412
+   ],
+   [
+    640,
+    679
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": 679,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/cascade/rule_set.h",
+  "lines_seen": 16,
+  "ranges": [
+   [
+    6,
+    6
+   ],
+   [
+    36,
+    36
+   ],
+   [
+    40,
+    40
+   ],
+   [
+    47,
+    57
+   ],
+   [
+    97,
+    97
+   ],
+   [
+    225,
+    225
+   ]
+  ],
+  "n_ranges": 6,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/cascade/substitute.cc",
+  "lines_seen": 234,
+  "ranges": [
+   [
+    28,
+    28
+   ],
+   [
+    62,
+    165
+   ],
+   [
+    735,
+    860
+   ],
+   [
+    984,
+    984
+   ],
+   [
+    1145,
+    1145
+   ],
+   [
+    1299,
+    1299
+   ]
+  ],
+  "n_ranges": 6,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/cascade/substitute.h",
+  "lines_seen": 42,
+  "ranges": [
+   [
+    27,
+    27
+   ],
+   [
+    60,
+    100
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/cascade/ua_sheet.cc",
+  "lines_seen": 5,
+  "ranges": [
+   [
+    12,
+    12
+   ],
+   [
+    16,
+    16
+   ],
+   [
+    23,
+    23
+   ],
+   [
+    29,
+    29
+   ],
+   [
+    33,
+    33
+   ]
+  ],
+  "n_ranges": 5,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/cascade/ua_sheet.h",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    15,
+    15
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/cascade_bridge.cc",
+  "lines_seen": 14,
+  "ranges": [
+   [
+    47,
+    52
+   ],
+   [
+    293,
+    293
+   ],
+   [
+    302,
+    302
+   ],
+   [
+    311,
+    311
+   ],
+   [
+    313,
+    313
+   ],
+   [
+    409,
+    409
+   ],
+   [
+    411,
+    411
+   ],
+   [
+    423,
+    423
+   ],
+   [
+    437,
+    437
+   ]
+  ],
+  "n_ranges": 9,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/compute/colors.cc",
+  "lines_seen": 72,
+  "ranges": [
+   [
+    1,
+    55
+   ],
+   [
+    748,
+    749
+   ],
+   [
+    752,
+    753
+   ],
+   [
+    758,
+    758
+   ],
+   [
+    761,
+    762
+   ],
+   [
+    764,
+    767
+   ],
+   [
+    770,
+    771
+   ],
+   [
+    792,
+    792
+   ],
+   [
+    808,
+    809
+   ],
+   [
+    867,
+    867
+   ]
+  ],
+  "n_ranges": 10,
+  "eof": 55,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/compute/colors.h",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    19,
+    19
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/compute/compute_value.cc",
+  "lines_seen": 430,
+  "ranges": [
+   [
+    1,
+    426
+   ],
+   [
+    872,
+    872
+   ],
+   [
+    886,
+    886
+   ],
+   [
+    889,
+    889
+   ],
+   [
+    894,
+    894
+   ]
+  ],
+  "n_ranges": 5,
+  "eof": 426,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/compute/compute_value.h",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    34,
+    34
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/compute/computed.cc",
+  "lines_seen": 252,
+  "ranges": [
+   [
+    31,
+    31
+   ],
+   [
+    44,
+    44
+   ],
+   [
+    78,
+    78
+   ],
+   [
+    85,
+    281
+   ],
+   [
+    322,
+    322
+   ],
+   [
+    325,
+    325
+   ],
+   [
+    374,
+    376
+   ],
+   [
+    380,
+    425
+   ],
+   [
+    494,
+    494
+   ]
+  ],
+  "n_ranges": 9,
+  "eof": 281,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/compute/computed.h",
+  "lines_seen": 4,
+  "ranges": [
+   [
+    44,
+    44
+   ],
+   [
+    51,
+    51
+   ],
+   [
+    62,
+    62
+   ],
+   [
+    83,
+    83
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/doc_dom.cc",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    159,
+    159
+   ],
+   [
+    211,
+    211
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/doc_dom.h",
+  "lines_seen": 13,
+  "ranges": [
+   [
+    22,
+    22
+   ],
+   [
+    28,
+    39
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": 39,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/fonts/font_face.h",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    36,
+    36
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/block.cc",
+  "lines_seen": 312,
+  "ranges": [
+   [
+    12,
+    12
+   ],
+   [
+    14,
+    19
+   ],
+   [
+    124,
+    124
+   ],
+   [
+    185,
+    250
+   ],
+   [
+    296,
+    400
+   ],
+   [
+    437,
+    437
+   ],
+   [
+    450,
+    480
+   ],
+   [
+    495,
+    540
+   ],
+   [
+    552,
+    552
+   ],
+   [
+    689,
+    740
+   ],
+   [
+    763,
+    764
+   ]
+  ],
+  "n_ranges": 11,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/bridge.cc",
+  "lines_seen": 1100,
+  "ranges": [
+   [
+    34,
+    34
+   ],
+   [
+    120,
+    175
+   ],
+   [
+    202,
+    204
+   ],
+   [
+    224,
+    224
+   ],
+   [
+    241,
+    241
+   ],
+   [
+    287,
+    287
+   ],
+   [
+    325,
+    325
+   ],
+   [
+    330,
+    330
+   ],
+   [
+    334,
+    334
+   ],
+   [
+    344,
+    344
+   ],
+   [
+    351,
+    352
+   ],
+   [
+    360,
+    390
+   ],
+   [
+    401,
+    401
+   ],
+   [
+    436,
+    436
+   ],
+   [
+    515,
+    515
+   ],
+   [
+    565,
+    565
+   ],
+   [
+    600,
+    625
+   ],
+   [
+    655,
+    655
+   ],
+   [
+    658,
+    658
+   ],
+   [
+    713,
+    713
+   ],
+   [
+    1213,
+    1213
+   ],
+   [
+    1565,
+    1565
+   ],
+   [
+    1567,
+    1567
+   ],
+   [
+    1615,
+    1615
+   ],
+   [
+    1617,
+    1617
+   ],
+   [
+    1755,
+    1785
+   ],
+   [
+    1800,
+    2060
+   ],
+   [
+    2130,
+    2330
+   ],
+   [
+    2360,
+    2400
+   ],
+   [
+    2462,
+    2462
+   ],
+   [
+    2465,
+    2530
+   ],
+   [
+    2730,
+    2730
+   ],
+   [
+    2736,
+    2736
+   ],
+   [
+    2956,
+    2996
+   ],
+   [
+    3030,
+    3095
+   ],
+   [
+    3126,
+    3126
+   ],
+   [
+    3185,
+    3215
+   ],
+   [
+    3392,
+    3392
+   ],
+   [
+    3504,
+    3504
+   ],
+   [
+    3508,
+    3509
+   ]
+  ],
+  "n_ranges": 45,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/flex.cc",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    702,
+    702
+   ],
+   [
+    733,
+    733
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/floats.cc",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    45,
+    45
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/fragment.h",
+  "lines_seen": 13,
+  "ranges": [
+   [
+    26,
+    26
+   ],
+   [
+    29,
+    29
+   ],
+   [
+    34,
+    34
+   ],
+   [
+    43,
+    43
+   ],
+   [
+    45,
+    46
+   ],
+   [
+    52,
+    52
+   ],
+   [
+    57,
+    57
+   ],
+   [
+    60,
+    61
+   ],
+   [
+    75,
+    75
+   ],
+   [
+    78,
+    78
+   ],
+   [
+    112,
+    112
+   ]
+  ],
+  "n_ranges": 11,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/grid.cc",
+  "lines_seen": 144,
+  "ranges": [
+   [
+    413,
+    413
+   ],
+   [
+    416,
+    416
+   ],
+   [
+    494,
+    496
+   ],
+   [
+    1314,
+    1314
+   ],
+   [
+    1371,
+    1371
+   ],
+   [
+    1382,
+    1382
+   ],
+   [
+    1387,
+    1387
+   ],
+   [
+    1425,
+    1427
+   ],
+   [
+    1700,
+    1830
+   ],
+   [
+    2077,
+    2077
+   ]
+  ],
+  "n_ranges": 10,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/inline/inline.cc",
+  "lines_seen": 176,
+  "ranges": [
+   [
+    11,
+    11
+   ],
+   [
+    13,
+    14
+   ],
+   [
+    16,
+    17
+   ],
+   [
+    32,
+    32
+   ],
+   [
+    64,
+    65
+   ],
+   [
+    75,
+    75
+   ],
+   [
+    78,
+    78
+   ],
+   [
+    80,
+    100
+   ],
+   [
+    212,
+    212
+   ],
+   [
+    226,
+    226
+   ],
+   [
+    363,
+    363
+   ],
+   [
+    505,
+    560
+   ],
+   [
+    605,
+    605
+   ],
+   [
+    618,
+    618
+   ],
+   [
+    646,
+    646
+   ],
+   [
+    650,
+    651
+   ],
+   [
+    653,
+    653
+   ],
+   [
+    676,
+    676
+   ],
+   [
+    692,
+    692
+   ],
+   [
+    696,
+    697
+   ],
+   [
+    712,
+    713
+   ],
+   [
+    717,
+    717
+   ],
+   [
+    726,
+    726
+   ],
+   [
+    765,
+    765
+   ],
+   [
+    790,
+    860
+   ]
+  ],
+  "n_ranges": 25,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/inline/items.cc",
+  "lines_seen": 7,
+  "ranges": [
+   [
+    86,
+    86
+   ],
+   [
+    88,
+    88
+   ],
+   [
+    168,
+    169
+   ],
+   [
+    198,
+    198
+   ],
+   [
+    200,
+    200
+   ],
+   [
+    534,
+    534
+   ]
+  ],
+  "n_ranges": 6,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/inline/items.h",
+  "lines_seen": 4,
+  "ranges": [
+   [
+    61,
+    61
+   ],
+   [
+    73,
+    73
+   ],
+   [
+    98,
+    98
+   ],
+   [
+    113,
+    113
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/layout.h",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    80,
+    80
+   ],
+   [
+    101,
+    101
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/out_of_flow.cc",
+  "lines_seen": 317,
+  "ranges": [
+   [
+    100,
+    300
+   ],
+   [
+    360,
+    475
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": 280,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/replaced.cc",
+  "lines_seen": 25,
+  "ranges": [
+   [
+    24,
+    24
+   ],
+   [
+    27,
+    27
+   ],
+   [
+    64,
+    64
+   ],
+   [
+    85,
+    105
+   ],
+   [
+    130,
+    130
+   ]
+  ],
+  "n_ranges": 5,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/sizes.cc",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    205,
+    205
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/layout/table.cc",
+  "lines_seen": 7,
+  "ranges": [
+   [
+    125,
+    125
+   ],
+   [
+    482,
+    482
+   ],
+   [
+    830,
+    830
+   ],
+   [
+    837,
+    837
+   ],
+   [
+    965,
+    965
+   ],
+   [
+    990,
+    990
+   ],
+   [
+    1036,
+    1036
+   ]
+  ],
+  "n_ranges": 7,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/media/conditional.cc",
+  "lines_seen": 81,
+  "ranges": [
+   [
+    155,
+    155
+   ],
+   [
+    160,
+    239
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": 239,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/media/conditional.h",
+  "lines_seen": 140,
+  "ranges": [
+   [
+    1,
+    140
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/media/media_query.cc",
+  "lines_seen": 347,
+  "ranges": [
+   [
+    108,
+    125
+   ],
+   [
+    300,
+    628
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": 628,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/media/media_query.h",
+  "lines_seen": 61,
+  "ranges": [
+   [
+    15,
+    75
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/parser/rule.h",
+  "lines_seen": 33,
+  "ranges": [
+   [
+    4,
+    4
+   ],
+   [
+    59,
+    60
+   ],
+   [
+    63,
+    63
+   ],
+   [
+    68,
+    68
+   ],
+   [
+    80,
+    80
+   ],
+   [
+    108,
+    134
+   ]
+  ],
+  "n_ranges": 6,
+  "eof": 134,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/parser/supports.cc",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    322,
+    322
+   ],
+   [
+    346,
+    346
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/parser/supports.h",
+  "lines_seen": 4,
+  "ranges": [
+   [
+    1,
+    1
+   ],
+   [
+    18,
+    18
+   ],
+   [
+    20,
+    20
+   ],
+   [
+    22,
+    22
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/properties/properties.gen.cc",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    343,
+    343
+   ],
+   [
+    1132,
+    1132
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/properties/properties.gen.h",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    193,
+    193
+   ],
+   [
+    665,
+    665
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/selectors/match.cc",
+  "lines_seen": 167,
+  "ranges": [
+   [
+    10,
+    10
+   ],
+   [
+    12,
+    12
+   ],
+   [
+    100,
+    140
+   ],
+   [
+    159,
+    159
+   ],
+   [
+    170,
+    260
+   ],
+   [
+    318,
+    345
+   ],
+   [
+    358,
+    359
+   ],
+   [
+    466,
+    467
+   ]
+  ],
+  "n_ranges": 8,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/selectors/parse.cc",
+  "lines_seen": 70,
+  "ranges": [
+   [
+    85,
+    120
+   ],
+   [
+    123,
+    123
+   ],
+   [
+    126,
+    126
+   ],
+   [
+    136,
+    136
+   ],
+   [
+    160,
+    160
+   ],
+   [
+    176,
+    176
+   ],
+   [
+    221,
+    221
+   ],
+   [
+    237,
+    237
+   ],
+   [
+    259,
+    259
+   ],
+   [
+    363,
+    363
+   ],
+   [
+    365,
+    365
+   ],
+   [
+    390,
+    412
+   ],
+   [
+    944,
+    944
+   ]
+  ],
+  "n_ranges": 13,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/selectors/pseudo.gen.cc",
+  "lines_seen": 3,
+  "ranges": [
+   [
+    170,
+    170
+   ],
+   [
+    173,
+    173
+   ],
+   [
+    267,
+    267
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/selectors/pseudo.gen.h",
+  "lines_seen": 7,
+  "ranges": [
+   [
+    36,
+    36
+   ],
+   [
+    39,
+    39
+   ],
+   [
+    94,
+    97
+   ],
+   [
+    123,
+    123
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/selectors/selector.cc",
+  "lines_seen": 15,
+  "ranges": [
+   [
+    59,
+    73
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/selectors/selector.h",
+  "lines_seen": 16,
+  "ranges": [
+   [
+    38,
+    52
+   ],
+   [
+    69,
+    69
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/style/hints.cc",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    495,
+    495
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/style/style_engine.cc",
+  "lines_seen": 596,
+  "ranges": [
+   [
+    108,
+    108
+   ],
+   [
+    111,
+    111
+   ],
+   [
+    123,
+    124
+   ],
+   [
+    164,
+    164
+   ],
+   [
+    227,
+    227
+   ],
+   [
+    237,
+    237
+   ],
+   [
+    242,
+    242
+   ],
+   [
+    261,
+    262
+   ],
+   [
+    299,
+    299
+   ],
+   [
+    303,
+    303
+   ],
+   [
+    315,
+    363
+   ],
+   [
+    365,
+    365
+   ],
+   [
+    371,
+    371
+   ],
+   [
+    375,
+    375
+   ],
+   [
+    427,
+    427
+   ],
+   [
+    450,
+    800
+   ],
+   [
+    823,
+    823
+   ],
+   [
+    830,
+    831
+   ],
+   [
+    836,
+    836
+   ],
+   [
+    841,
+    841
+   ],
+   [
+    935,
+    1109
+   ]
+  ],
+  "n_ranges": 21,
+  "eof": 1109,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/style/style_engine.h",
+  "lines_seen": 86,
+  "ranges": [
+   [
+    120,
+    201
+   ],
+   [
+    205,
+    206
+   ],
+   [
+    212,
+    213
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": 201,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/ua/default.css",
+  "lines_seen": 15,
+  "ranges": [
+   [
+    90,
+    104
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/backgrounds.cc",
+  "lines_seen": 3,
+  "ranges": [
+   [
+    214,
+    214
+   ],
+   [
+    240,
+    240
+   ],
+   [
+    302,
+    302
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/color.cc",
+  "lines_seen": 148,
+  "ranges": [
+   [
+    9,
+    9
+   ],
+   [
+    485,
+    530
+   ],
+   [
+    574,
+    574
+   ],
+   [
+    590,
+    590
+   ],
+   [
+    597,
+    622
+   ],
+   [
+    742,
+    742
+   ],
+   [
+    744,
+    744
+   ],
+   [
+    800,
+    870
+   ]
+  ],
+  "n_ranges": 8,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/consume.cc",
+  "lines_seen": 11,
+  "ranges": [
+   [
+    8,
+    8
+   ],
+   [
+    159,
+    159
+   ],
+   [
+    169,
+    169
+   ],
+   [
+    210,
+    210
+   ],
+   [
+    214,
+    214
+   ],
+   [
+    229,
+    229
+   ],
+   [
+    337,
+    337
+   ],
+   [
+    346,
+    349
+   ]
+  ],
+  "n_ranges": 8,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/grid.cc",
+  "lines_seen": 32,
+  "ranges": [
+   [
+    279,
+    279
+   ],
+   [
+    448,
+    478
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/images.cc",
+  "lines_seen": 137,
+  "ranges": [
+   [
+    30,
+    30
+   ],
+   [
+    34,
+    35
+   ],
+   [
+    239,
+    240
+   ],
+   [
+    355,
+    355
+   ],
+   [
+    405,
+    470
+   ],
+   [
+    489,
+    548
+   ],
+   [
+    660,
+    660
+   ],
+   [
+    688,
+    688
+   ],
+   [
+    698,
+    698
+   ],
+   [
+    726,
+    726
+   ],
+   [
+    836,
+    836
+   ]
+  ],
+  "n_ranges": 11,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/images.h",
+  "lines_seen": 5,
+  "ranges": [
+   [
+    1,
+    1
+   ],
+   [
+    11,
+    12
+   ],
+   [
+    15,
+    16
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/keyword_fast_path.gen.cc",
+  "lines_seen": 16,
+  "ranges": [
+   [
+    99,
+    99
+   ],
+   [
+    106,
+    106
+   ],
+   [
+    391,
+    392
+   ],
+   [
+    546,
+    546
+   ],
+   [
+    556,
+    556
+   ],
+   [
+    564,
+    564
+   ],
+   [
+    588,
+    588
+   ],
+   [
+    641,
+    641
+   ],
+   [
+    643,
+    644
+   ],
+   [
+    646,
+    648
+   ],
+   [
+    727,
+    727
+   ],
+   [
+    729,
+    729
+   ]
+  ],
+  "n_ranges": 12,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/keyword_fast_path.h",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    13,
+    13
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/keywords.gen.cc",
+  "lines_seen": 6,
+  "ranges": [
+   [
+    813,
+    814
+   ],
+   [
+    1254,
+    1254
+   ],
+   [
+    1312,
+    1312
+   ],
+   [
+    1702,
+    1702
+   ],
+   [
+    1955,
+    1955
+   ]
+  ],
+  "n_ranges": 5,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/keywords.gen.h",
+  "lines_seen": 43,
+  "ranges": [
+   [
+    370,
+    400
+   ],
+   [
+    451,
+    451
+   ],
+   [
+    552,
+    552
+   ],
+   [
+    555,
+    555
+   ],
+   [
+    557,
+    557
+   ],
+   [
+    563,
+    564
+   ],
+   [
+    646,
+    647
+   ],
+   [
+    812,
+    812
+   ],
+   [
+    924,
+    924
+   ],
+   [
+    1183,
+    1183
+   ],
+   [
+    1191,
+    1191
+   ]
+  ],
+  "n_ranges": 11,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/longhand_helpers.gen.cc",
+  "lines_seen": 4,
+  "ranges": [
+   [
+    13,
+    13
+   ],
+   [
+    74,
+    74
+   ],
+   [
+    81,
+    82
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/longhands.cc",
+  "lines_seen": 184,
+  "ranges": [
+   [
+    47,
+    47
+   ],
+   [
+    150,
+    183
+   ],
+   [
+    915,
+    915
+   ],
+   [
+    984,
+    996
+   ],
+   [
+    1045,
+    1080
+   ],
+   [
+    1093,
+    1094
+   ],
+   [
+    1110,
+    1110
+   ],
+   [
+    1145,
+    1145
+   ],
+   [
+    1148,
+    1148
+   ],
+   [
+    1239,
+    1239
+   ],
+   [
+    1253,
+    1253
+   ],
+   [
+    1286,
+    1286
+   ],
+   [
+    1398,
+    1401
+   ],
+   [
+    1457,
+    1457
+   ],
+   [
+    1748,
+    1748
+   ],
+   [
+    1851,
+    1852
+   ],
+   [
+    1857,
+    1857
+   ],
+   [
+    1872,
+    1872
+   ],
+   [
+    1876,
+    1876
+   ],
+   [
+    1881,
+    1881
+   ],
+   [
+    2280,
+    2322
+   ],
+   [
+    2875,
+    2875
+   ],
+   [
+    2879,
+    2879
+   ],
+   [
+    2883,
+    2883
+   ],
+   [
+    2888,
+    2888
+   ],
+   [
+    2930,
+    2936
+   ],
+   [
+    2940,
+    2941
+   ],
+   [
+    2947,
+    2956
+   ],
+   [
+    3232,
+    3232
+   ],
+   [
+    3296,
+    3306
+   ],
+   [
+    3386,
+    3386
+   ]
+  ],
+  "n_ranges": 31,
+  "eof": 183,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/math.cc",
+  "lines_seen": 67,
+  "ranges": [
+   [
+    14,
+    14
+   ],
+   [
+    269,
+    269
+   ],
+   [
+    707,
+    707
+   ],
+   [
+    720,
+    720
+   ],
+   [
+    790,
+    830
+   ],
+   [
+    1090,
+    1110
+   ],
+   [
+    1126,
+    1126
+   ]
+  ],
+  "n_ranges": 7,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/property_parser.cc",
+  "lines_seen": 4,
+  "ranges": [
+   [
+    8,
+    8
+   ],
+   [
+    47,
+    47
+   ],
+   [
+    122,
+    122
+   ],
+   [
+    160,
+    160
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/resolve.cc",
+  "lines_seen": 39,
+  "ranges": [
+   [
+    24,
+    60
+   ],
+   [
+    101,
+    101
+   ],
+   [
+    123,
+    123
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/resolve.h",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    46,
+    47
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/serialize_shorthand.cc",
+  "lines_seen": 3,
+  "ranges": [
+   [
+    25,
+    25
+   ],
+   [
+    42,
+    42
+   ],
+   [
+    267,
+    267
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/shapes.cc",
+  "lines_seen": 469,
+  "ranges": [
+   [
+    10,
+    40
+   ],
+   [
+    200,
+    200
+   ],
+   [
+    241,
+    241
+   ],
+   [
+    248,
+    248
+   ],
+   [
+    261,
+    262
+   ],
+   [
+    274,
+    274
+   ],
+   [
+    281,
+    281
+   ],
+   [
+    300,
+    520
+   ],
+   [
+    635,
+    635
+   ],
+   [
+    644,
+    645
+   ],
+   [
+    647,
+    647
+   ],
+   [
+    700,
+    800
+   ],
+   [
+    803,
+    803
+   ],
+   [
+    812,
+    813
+   ],
+   [
+    830,
+    830
+   ],
+   [
+    861,
+    861
+   ],
+   [
+    900,
+    999
+   ]
+  ],
+  "n_ranges": 17,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/shorthands.cc",
+  "lines_seen": 11,
+  "ranges": [
+   [
+    23,
+    23
+   ],
+   [
+    90,
+    90
+   ],
+   [
+    137,
+    140
+   ],
+   [
+    766,
+    766
+   ],
+   [
+    775,
+    775
+   ],
+   [
+    780,
+    780
+   ],
+   [
+    1370,
+    1370
+   ],
+   [
+    1405,
+    1405
+   ]
+  ],
+  "n_ranges": 8,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/spec_only.cc",
+  "lines_seen": 3,
+  "ranges": [
+   [
+    202,
+    202
+   ],
+   [
+    205,
+    205
+   ],
+   [
+    242,
+    242
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/syntax.cc",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    246,
+    246
+   ],
+   [
+    281,
+    281
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/value.cc",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    38,
+    38
+   ],
+   [
+    211,
+    211
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/value.h",
+  "lines_seen": 73,
+  "ranges": [
+   [
+    39,
+    111
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 111,
+  "complete": false
+ },
+ {
+  "file": "engine/css/src/values/variables.cc",
+  "lines_seen": 91,
+  "ranges": [
+   [
+    150,
+    240
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/tests/box_tree.cc",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    83,
+    83
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/tests/cascade_bridge.cc",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    74,
+    74
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/tests/compute.cc",
+  "lines_seen": 131,
+  "ranges": [
+   [
+    55,
+    185
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/tests/doc_dom.cc",
+  "lines_seen": 4,
+  "ranges": [
+   [
+    85,
+    85
+   ],
+   [
+    147,
+    147
+   ],
+   [
+    178,
+    178
+   ],
+   [
+    180,
+    180
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/tests/layout.cc",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    667,
+    667
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/tests/style_engine.cc",
+  "lines_seen": 5,
+  "ranges": [
+   [
+    40,
+    40
+   ],
+   [
+    45,
+    46
+   ],
+   [
+    60,
+    60
+   ],
+   [
+    222,
+    222
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/tests/supports.cc",
+  "lines_seen": 3,
+  "ranges": [
+   [
+    287,
+    287
+   ],
+   [
+    289,
+    289
+   ],
+   [
+    291,
+    291
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/tests/tokenizer.cc",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    130,
+    130
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/tests/values.cc",
+  "lines_seen": 71,
+  "ranges": [
+   [
+    33,
+    33
+   ],
+   [
+    314,
+    330
+   ],
+   [
+    424,
+    431
+   ],
+   [
+    450,
+    470
+   ],
+   [
+    618,
+    621
+   ],
+   [
+    760,
+    775
+   ],
+   [
+    915,
+    918
+   ]
+  ],
+  "n_ranges": 7,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/tests/wpt_computed.cc",
+  "lines_seen": 21,
+  "ranges": [
+   [
+    100,
+    118
+   ],
+   [
+    148,
+    148
+   ],
+   [
+    161,
+    161
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/css/third_party/wpt/css/css-color/parsing/color-computed-color-mix-function.html",
+  "lines_seen": 11,
+  "ranges": [
+   [
+    587,
+    588
+   ],
+   [
+    642,
+    645
+   ],
+   [
+    647,
+    651
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/doc/include/aperture/doc/doc.h",
+  "lines_seen": 14,
+  "ranges": [
+   [
+    73,
+    73
+   ],
+   [
+    103,
+    103
+   ],
+   [
+    123,
+    123
+   ],
+   [
+    142,
+    142
+   ],
+   [
+    181,
+    181
+   ],
+   [
+    186,
+    194
+   ]
+  ],
+  "n_ranges": 6,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/doc/src/doc.c",
+  "lines_seen": 97,
+  "ranges": [
+   [
+    34,
+    58
+   ],
+   [
+    211,
+    211
+   ],
+   [
+    289,
+    289
+   ],
+   [
+    603,
+    603
+   ],
+   [
+    720,
+    752
+   ],
+   [
+    765,
+    800
+   ]
+  ],
+  "n_ranges": 6,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/doc/src/parse.c",
+  "lines_seen": 209,
+  "ranges": [
+   [
+    260,
+    360
+   ],
+   [
+    410,
+    450
+   ],
+   [
+    470,
+    535
+   ],
+   [
+    542,
+    542
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/doc/tests/doc.c",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    99,
+    99
+   ],
+   [
+    185,
+    185
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/font/include/aperture/font/font.h",
+  "lines_seen": 9,
+  "ranges": [
+   [
+    52,
+    52
+   ],
+   [
+    142,
+    142
+   ],
+   [
+    172,
+    178
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/font/src/fonts.c",
+  "lines_seen": 241,
+  "ranges": [
+   [
+    1,
+    1
+   ],
+   [
+    20,
+    70
+   ],
+   [
+    208,
+    208
+   ],
+   [
+    271,
+    271
+   ],
+   [
+    304,
+    305
+   ],
+   [
+    310,
+    310
+   ],
+   [
+    314,
+    314
+   ],
+   [
+    318,
+    320
+   ],
+   [
+    322,
+    322
+   ],
+   [
+    326,
+    326
+   ],
+   [
+    373,
+    373
+   ],
+   [
+    380,
+    380
+   ],
+   [
+    421,
+    421
+   ],
+   [
+    440,
+    443
+   ],
+   [
+    445,
+    445
+   ],
+   [
+    455,
+    624
+   ]
+  ],
+  "n_ranges": 16,
+  "eof": 624,
+  "complete": false
+ },
+ {
+  "file": "engine/layout/include/aperture/layout/layout.h",
+  "lines_seen": 13,
+  "ranges": [
+   [
+    32,
+    32
+   ],
+   [
+    55,
+    56
+   ],
+   [
+    58,
+    58
+   ],
+   [
+    141,
+    141
+   ],
+   [
+    150,
+    150
+   ],
+   [
+    152,
+    152
+   ],
+   [
+    155,
+    155
+   ],
+   [
+    157,
+    157
+   ],
+   [
+    159,
+    160
+   ],
+   [
+    162,
+    162
+   ],
+   [
+    171,
+    171
+   ]
+  ],
+  "n_ranges": 11,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/layout/src/damage.c",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    225,
+    225
+   ],
+   [
+    340,
+    340
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/layout/src/gradient.c",
+  "lines_seen": 87,
+  "ranges": [
+   [
+    58,
+    140
+   ],
+   [
+    170,
+    172
+   ],
+   [
+    193,
+    193
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/layout/src/internal.h",
+  "lines_seen": 8,
+  "ranges": [
+   [
+    142,
+    143
+   ],
+   [
+    166,
+    168
+   ],
+   [
+    194,
+    194
+   ],
+   [
+    247,
+    247
+   ],
+   [
+    282,
+    282
+   ]
+  ],
+  "n_ranges": 5,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/layout/src/layout.c",
+  "lines_seen": 315,
+  "ranges": [
+   [
+    3153,
+    3165
+   ],
+   [
+    3169,
+    3169
+   ],
+   [
+    3200,
+    3240
+   ],
+   [
+    3260,
+    3435
+   ],
+   [
+    3461,
+    3462
+   ],
+   [
+    3480,
+    3480
+   ],
+   [
+    3494,
+    3494
+   ],
+   [
+    3565,
+    3565
+   ],
+   [
+    3590,
+    3641
+   ],
+   [
+    3784,
+    3784
+   ],
+   [
+    3812,
+    3837
+   ]
+  ],
+  "n_ranges": 11,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/layout/src/paint.c",
+  "lines_seen": 520,
+  "ranges": [
+   [
+    100,
+    100
+   ],
+   [
+    122,
+    122
+   ],
+   [
+    124,
+    124
+   ],
+   [
+    229,
+    229
+   ],
+   [
+    234,
+    234
+   ],
+   [
+    236,
+    236
+   ],
+   [
+    258,
+    258
+   ],
+   [
+    266,
+    266
+   ],
+   [
+    269,
+    269
+   ],
+   [
+    272,
+    272
+   ],
+   [
+    325,
+    580
+   ],
+   [
+    647,
+    730
+   ],
+   [
+    735,
+    735
+   ],
+   [
+    760,
+    928
+   ]
+  ],
+  "n_ranges": 14,
+  "eof": 928,
+  "complete": false
+ },
+ {
+  "file": "engine/layout/src/style.c",
+  "lines_seen": 6,
+  "ranges": [
+   [
+    190,
+    190
+   ],
+   [
+    902,
+    902
+   ],
+   [
+    1524,
+    1524
+   ],
+   [
+    1532,
+    1532
+   ],
+   [
+    1862,
+    1863
+   ]
+  ],
+  "n_ranges": 5,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/layout/src/svg.c",
+  "lines_seen": 243,
+  "ranges": [
+   [
+    60,
+    130
+   ],
+   [
+    190,
+    190
+   ],
+   [
+    365,
+    490
+   ],
+   [
+    500,
+    540
+   ],
+   [
+    559,
+    561
+   ],
+   [
+    684,
+    684
+   ]
+  ],
+  "n_ranges": 6,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/lens/include/aperture/lens/lens.h",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    67,
+    67
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/lens/src/lens.c",
+  "lines_seen": 31,
+  "ranges": [
+   [
+    90,
+    120
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/lens/src/svg.c",
+  "lines_seen": 5,
+  "ranges": [
+   [
+    73,
+    73
+   ],
+   [
+    171,
+    171
+   ],
+   [
+    184,
+    184
+   ],
+   [
+    205,
+    205
+   ],
+   [
+    215,
+    215
+   ]
+  ],
+  "n_ranges": 5,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/net/include/aperture/net/http.h",
+  "lines_seen": 76,
+  "ranges": [
+   [
+    4,
+    5
+   ],
+   [
+    10,
+    10
+   ],
+   [
+    13,
+    13
+   ],
+   [
+    34,
+    34
+   ],
+   [
+    37,
+    37
+   ],
+   [
+    39,
+    39
+   ],
+   [
+    46,
+    46
+   ],
+   [
+    48,
+    48
+   ],
+   [
+    51,
+    51
+   ],
+   [
+    53,
+    53
+   ],
+   [
+    55,
+    57
+   ],
+   [
+    62,
+    62
+   ],
+   [
+    64,
+    66
+   ],
+   [
+    71,
+    73
+   ],
+   [
+    75,
+    76
+   ],
+   [
+    78,
+    78
+   ],
+   [
+    80,
+    80
+   ],
+   [
+    82,
+    82
+   ],
+   [
+    84,
+    87
+   ],
+   [
+    89,
+    89
+   ],
+   [
+    91,
+    94
+   ],
+   [
+    98,
+    106
+   ],
+   [
+    108,
+    108
+   ],
+   [
+    111,
+    111
+   ],
+   [
+    113,
+    113
+   ],
+   [
+    116,
+    117
+   ],
+   [
+    121,
+    121
+   ],
+   [
+    123,
+    124
+   ],
+   [
+    130,
+    130
+   ],
+   [
+    136,
+    137
+   ],
+   [
+    140,
+    140
+   ],
+   [
+    143,
+    143
+   ],
+   [
+    146,
+    149
+   ],
+   [
+    152,
+    152
+   ],
+   [
+    154,
+    154
+   ],
+   [
+    156,
+    156
+   ],
+   [
+    158,
+    161
+   ],
+   [
+    163,
+    163
+   ],
+   [
+    165,
+    165
+   ],
+   [
+    167,
+    169
+   ]
+  ],
+  "n_ranges": 43,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/net/include/aperture/net/request.h",
+  "lines_seen": 69,
+  "ranges": [
+   [
+    1,
+    69
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/net/include/aperture/net/url.h",
+  "lines_seen": 10,
+  "ranges": [
+   [
+    50,
+    59
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 59,
+  "complete": false
+ },
+ {
+  "file": "engine/net/src/conn.c",
+  "lines_seen": 264,
+  "ranges": [
+   [
+    125,
+    125
+   ],
+   [
+    127,
+    127
+   ],
+   [
+    180,
+    420
+   ],
+   [
+    455,
+    475
+   ]
+  ],
+  "n_ranges": 4,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/net/src/http.c",
+  "lines_seen": 40,
+  "ranges": [
+   [
+    11,
+    23
+   ],
+   [
+    45,
+    45
+   ],
+   [
+    425,
+    450
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/net/src/tls_none.c",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    9,
+    9
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/net/src/tls_openssl.c",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    150,
+    150
+   ],
+   [
+    192,
+    192
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/net/src/tls_schannel.c",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    339,
+    339
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/net/src/ws.c",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    322,
+    322
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/prism/include/aperture/prism/prism.h",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    102,
+    102
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/prism/src/cascade.c",
+  "lines_seen": 69,
+  "ranges": [
+   [
+    43,
+    46
+   ],
+   [
+    105,
+    160
+   ],
+   [
+    631,
+    631
+   ],
+   [
+    859,
+    859
+   ],
+   [
+    999,
+    999
+   ],
+   [
+    1005,
+    1005
+   ],
+   [
+    1019,
+    1019
+   ],
+   [
+    1021,
+    1021
+   ],
+   [
+    1026,
+    1026
+   ],
+   [
+    1043,
+    1043
+   ],
+   [
+    1064,
+    1064
+   ]
+  ],
+  "n_ranges": 11,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/prism/src/media.c",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    482,
+    482
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/prism/src/parse.c",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    524,
+    524
+   ],
+   [
+    538,
+    538
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/prism/src/selector.c",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    158,
+    158
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "engine/threshold/include/aperture/threshold/threshold.h",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    23,
+    23
+   ],
+   [
+    26,
+    26
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "platform/include/aperture/platform.h",
+  "lines_seen": 1,
+  "ranges": [
+   [
+    145,
+    145
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "platform/src/platform.c",
+  "lines_seen": 2,
+  "ranges": [
+   [
+    157,
+    157
+   ],
+   [
+    167,
+    167
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "platform/src/x11.c",
+  "lines_seen": 103,
+  "ranges": [
+   [
+    41,
+    41
+   ],
+   [
+    64,
+    65
+   ],
+   [
+    72,
+    72
+   ],
+   [
+    96,
+    96
+   ],
+   [
+    132,
+    132
+   ],
+   [
+    135,
+    135
+   ],
+   [
+    139,
+    140
+   ],
+   [
+    170,
+    170
+   ],
+   [
+    183,
+    184
+   ],
+   [
+    189,
+    189
+   ],
+   [
+    197,
+    197
+   ],
+   [
+    199,
+    200
+   ],
+   [
+    203,
+    203
+   ],
+   [
+    205,
+    212
+   ],
+   [
+    214,
+    252
+   ],
+   [
+    258,
+    258
+   ],
+   [
+    276,
+    276
+   ],
+   [
+    330,
+    330
+   ],
+   [
+    399,
+    399
+   ],
+   [
+    409,
+    409
+   ],
+   [
+    420,
+    420
+   ],
+   [
+    430,
+    430
+   ],
+   [
+    444,
+    444
+   ],
+   [
+    453,
+    453
+   ],
+   [
+    482,
+    482
+   ],
+   [
+    502,
+    502
+   ],
+   [
+    514,
+    514
+   ],
+   [
+    520,
+    520
+   ],
+   [
+    559,
+    559
+   ],
+   [
+    561,
+    561
+   ],
+   [
+    564,
+    564
+   ],
+   [
+    584,
+    584
+   ],
+   [
+    590,
+    590
+   ],
+   [
+    602,
+    602
+   ],
+   [
+    606,
+    606
+   ],
+   [
+    633,
+    633
+   ],
+   [
+    635,
+    635
+   ],
+   [
+    637,
+    637
+   ],
+   [
+    664,
+    664
+   ],
+   [
+    673,
+    673
+   ]
+  ],
+  "n_ranges": 51,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "reference/ladybird-cpp-selectors/Libraries/LibWeb/Layout/TreeBuilder.cpp",
+  "lines_seen": 683,
+  "ranges": [
+   [
+    60,
+    339
+   ],
+   [
+    1523,
+    1925
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": 339,
+  "complete": false
+ },
+ {
+  "file": "scripts/css_spec_extras.py",
+  "lines_seen": 74,
+  "ranges": [
+   [
+    1,
+    74
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 74,
+  "complete": true
+ },
+ {
+  "file": "scripts/fetch_reference.sh",
+  "lines_seen": 44,
+  "ranges": [
+   [
+    25,
+    68
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "scripts/gen_css_values.py",
+  "lines_seen": 84,
+  "ranges": [
+   [
+    110,
+    175
+   ],
+   [
+    209,
+    226
+   ]
+  ],
+  "n_ranges": 2,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "scripts/gen_wpt_values.py",
+  "lines_seen": 236,
+  "ranges": [
+   [
+    9,
+    9
+   ],
+   [
+    23,
+    23
+   ],
+   [
+    42,
+    42
+   ],
+   [
+    92,
+    92
+   ],
+   [
+    100,
+    329
+   ],
+   [
+    347,
+    347
+   ],
+   [
+    354,
+    354
+   ]
+  ],
+  "n_ranges": 7,
+  "eof": 329,
+  "complete": false
+ },
+ {
+  "file": "shell.nix",
+  "lines_seen": 13,
+  "ranges": [
+   [
+    1,
+    13
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 13,
+  "complete": true
+ },
+ {
+  "file": "tests/ap_http_server.h",
+  "lines_seen": 41,
+  "ranges": [
+   [
+    60,
+    100
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "third_party/nanosvg/src/nanosvg.h",
+  "lines_seen": 170,
+  "ranges": [
+   [
+    490,
+    490
+   ],
+   [
+    493,
+    493
+   ],
+   [
+    1080,
+    1110
+   ],
+   [
+    1965,
+    1980
+   ],
+   [
+    2895,
+    3015
+   ]
+  ],
+  "n_ranges": 5,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "third_party/nanosvg/src/nanosvgrast.h",
+  "lines_seen": 53,
+  "ranges": [
+   [
+    1455,
+    1507
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "third_party/wpt/css/CSS2/floats-clear/clear-after-top-margin.html",
+  "lines_seen": 14,
+  "ranges": [
+   [
+    1,
+    14
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "third_party/wpt/css/css-conditional/container-queries/support/cq-testcommon.js",
+  "lines_seen": 47,
+  "ranges": [
+   [
+    30,
+    76
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 76,
+  "complete": false
+ },
+ {
+  "file": "third_party/wpt/css/css-inline/text-box-trim/parsing/values.js",
+  "lines_seen": 35,
+  "ranges": [
+   [
+    1,
+    35
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 35,
+  "complete": true
+ },
+ {
+  "file": "third_party/wpt/css/css-masking/mask-image/mask-image-svg-viewport-changed.html",
+  "lines_seen": 18,
+  "ranges": [
+   [
+    1,
+    18
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "third_party/wpt/css/css-shadow/shadow-fallback-dynamic-004.html",
+  "lines_seen": 20,
+  "ranges": [
+   [
+    1,
+    20
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 20,
+  "complete": true
+ },
+ {
+  "file": "third_party/wpt/css/filter-effects/backdrop-filter-edge-behavior.html",
+  "lines_seen": 10,
+  "ranges": [
+   [
+    24,
+    25
+   ],
+   [
+    27,
+    27
+   ],
+   [
+    29,
+    29
+   ],
+   [
+    32,
+    32
+   ],
+   [
+    35,
+    37
+   ],
+   [
+    43,
+    44
+   ]
+  ],
+  "n_ranges": 6,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "~/Dokumenty/dcbot/public/web/shared/niveus/dist/niveus.css",
+  "lines_seen": 81,
+  "ranges": [
+   [
+    3309,
+    3330
+   ],
+   [
+    3560,
+    3584
+   ],
+   [
+    5267,
+    5300
+   ]
+  ],
+  "n_ranges": 3,
+  "eof": null,
+  "complete": false
+ },
+ {
+  "file": "~/Dokumenty/dcbot/tests/discord-panel.test.js",
+  "lines_seen": 32,
+  "ranges": [
+   [
+    40,
+    71
+   ]
+  ],
+  "n_ranges": 1,
+  "eof": 71,
+  "complete": false
+ }
+]

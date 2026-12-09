@@ -1,0 +1,47 @@
+function set_container_query_style(text) {
+  let style = document.createElement('style');
+  style.innerText = text;
+  document.querySelector("#cq-main").append(style);
+  return style;
+}
+
+function test_cq_rule_invalid(query) {
+  const ruleText = `@container ${query} {}`;
+  test(t => {
+    t.add_cleanup(cleanup_container_query_main);
+    let style = set_container_query_style(ruleText);
+    assert_equals(style.sheet.rules.length, 0);
+  }, `@container rule should be invalid: ${ruleText} {}`);
+}
+
+function test_cq_rule_valid(query) {
+  const ruleText = `@container ${query} {}`;
+  test(t => {
+    t.add_cleanup(cleanup_container_query_main);
+    let style = set_container_query_style(`@container ${query} {}`);
+    assert_equals(style.sheet.rules.length, 1);
+  }, `@container rule should be valid: ${ruleText} {}`);
+}
+
+function test_cq_condition_invalid(condition) {
+  test(t => {
+    t.add_cleanup(cleanup_container_query_main);
+    let style = set_container_query_style(`@container name ${condition} {}`);
+    assert_equals(style.sheet.rules.length, 0);
+  }, `Query condition should be invalid: ${condition}`);
+}
+
+// Tests that 1) the condition parses, and 2) is either "unknown" or not, as
+// specified.
+function test_cq_condition_valid(condition, unknown) {
+  test(t => {
+    t.add_cleanup(cleanup_container_query_main);
+    let style = set_container_query_style(`
+      @container name ${condition} {}
+      @container name (${condition}) or (not (${condition})) { main { --match:true; } }
+    `);
+    assert_equals(style.sheet.rules.length, 2);
+    const expected = unknown ? '' : 'true';
+    assert_equals(getComputedStyle(document.querySelector("#cq-main")).getPropertyValue('--match'), expected);
+  }, `Query condition should be valid${unknown ? ' but unknown' : ''}: ${condition}`);
+}

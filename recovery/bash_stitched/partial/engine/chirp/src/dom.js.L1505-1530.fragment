@@ -1,0 +1,26 @@
+  get search() { try { return new URL(this.href).search; } catch (e) { return ''; } }
+  get hash() { try { return new URL(this.href).hash; } catch (e) { return ''; } }
+  click() {
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true, view: G });
+    if (dispatch(this, ev) && n.tag(this) === 'a' && n.attr(this, 'href') !== null) {
+      const to = resolved(this, 'href');
+      if (to) n.navigate(to, false);
+    }
+  }
+}
+reflect(HTMLElement.prototype, ['title', 'lang', 'dir', 'accessKey', 'name', 'type', 'alt', 'rel', 'target',
+  'placeholder', 'media', 'charset', 'crossOrigin', 'integrity', 'referrerPolicy', 'loading', 'decoding',
+  'autocomplete', 'enctype', 'method', 'download', 'hreflang', 'htmlFor', 'width', 'height', 'min', 'max', 'step',
+  'pattern', 'accept', 'label', 'srcset', 'sizes', 'nonce', 'role'], 'string');
+reflect(HTMLElement.prototype, ['hidden', 'disabled', 'readOnly', 'required', 'multiple', 'autofocus', 'async',
+  'defer', 'noModule', 'open', 'controls', 'autoplay', 'loop', 'muted', 'reversed', 'inert', 'draggable'], 'bool');
+reflect(HTMLElement.prototype, ['href', 'src', 'action', 'formAction', 'poster', 'cite'], 'url');
+Object.defineProperty(HTMLElement.prototype, 'htmlFor', {
+  get() { return n.attr(this, 'for') || ''; }, set(v) { n.setAttr(this, 'for', String(v)); }, configurable: true,
+});
+handler_props(HTMLElement.prototype);
+
+// Properties only some elements have. Every element shares one prototype here,
+// so on the others an assignment makes a plain property of their own (as it
+// would in browsers, where they don't have it); on the right ones it does
+// what browsers do, or nothing for read-only ones.

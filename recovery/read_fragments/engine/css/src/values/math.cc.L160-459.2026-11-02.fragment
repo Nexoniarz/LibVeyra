@@ -1,0 +1,300 @@
+
+/* Tree nodes are Values: Numeric leaves; MathOp with number '+' (a Sum),
+   '*' (a Product), 'n' (Negate), 'i' (Invert); Math for functions (id),
+   with Keyword items for clamp()'s none and round()'s strategy. */
+Value op_node(char op, std::vector<Value> items)
+{
+    Value v = Value::list(ValueKind::MathOp, std::move(items));
+    v.number = op;
+    return v;
+}
+char op_of(const Value &v) { return v.kind == ValueKind::MathOp ? static_cast<char>(v.number) : 0; }
+
+Value fn_node(ValueId id, std::vector<Value> items)
+{
+    Value v = Value::list(ValueKind::Math, std::move(items));
+    v.id = id;
+    return v;
+}
+
+Type type_of(const Value &v);
+
+Type type_sum(const std::vector<Value> &items, size_t from = 0)
+{
+    Type t;
+    bool first = true;
+    for (size_t i = from; i < items.size(); i++) {
+        if (items[i].kind == ValueKind::Keyword) /* clamp(none, ...) */
+            continue;
+        t = first ? type_of(items[i]) : add(t, type_of(items[i]));
+        first = false;
+    }
+    return first ? invalid_type() : t;
+}
+
+bool is_number_type(const Type &t) { return t.valid && t.empty(); }
+
+Type type_of(const Value &v)
+{
+    if (v.kind == ValueKind::Numeric)
+        return unit_type(v.unit);
+    if (v.kind == ValueKind::CustomIdent) /* a relative color's channel keyword */
+        return Type();
+    switch (op_of(v)) {
+    case '+': return type_sum(v.items);
+    case 'n': return type_of(v.items[0]);
+    case 'i': return invert(type_of(v.items[0]));
+    case '*': {
+        Type t = type_of(v.items[0]);
+        for (size_t i = 1; i < v.items.size(); i++)
+            t = multiply(t, type_of(v.items[i]));
+        return t;
+    }
+    default: break;
+    }
+    if (v.kind != ValueKind::Math)
+        return invalid_type();
+    Type angle;
+    angle.e[kAngle] = 1;
+    switch (v.id) {
+    case ValueId::Calc:
+    case ValueId::WebkitCalc:
+    case ValueId::Abs: return type_of(v.items[0]);
+    case ValueId::Min:
+    case ValueId::Max:
+    case ValueId::Clamp:
+    case ValueId::Hypot:
+    case ValueId::Mod:
+    case ValueId::Rem: return type_sum(v.items);
+    case ValueId::Round: {
+        size_t from = v.items[0].kind == ValueKind::Keyword ? 1 : 0;
+        return type_sum(v.items, from);
+    }
+    case ValueId::Sin:
+    case ValueId::Cos:
+    case ValueId::Tan: {
+        Type t = type_of(v.items[0]);
+        return is_number_type(t) || t == angle ? Type() : invalid_type();
+    }
+    case ValueId::Asin:
+    case ValueId::Acos:
+    case ValueId::Atan: return is_number_type(type_of(v.items[0])) ? angle : invalid_type();
+    case ValueId::Atan2: return type_sum(v.items).valid ? angle : invalid_type();
+    case ValueId::Pow:
+    case ValueId::Sqrt:
+    case ValueId::Exp:
+    case ValueId::Log:
+        for (const Value &a : v.items)
+            if (!is_number_type(type_of(a)))
+                return invalid_type();
+        return Type();
+    case ValueId::Sign: return type_of(v.items[0]).valid ? Type() : invalid_type();
+    default: return invalid_type();
+    }
+}
+
+/* --- simplification (css-values-4 10.10) --- */
+
+/* the canonical unit of a unit, and how many of it one of the unit is */
+bool canonical(Unit u, Unit &to, double &factor)
+{
+    constexpr double kPi = 3.14159265358979323846;
+    switch (u) {
+    case Unit::Px: to = Unit::Px; factor = 1; return true;
+    case Unit::Cm: to = Unit::Px; factor = 96 / 2.54; return true;
+    case Unit::Mm: to = Unit::Px; factor = 96 / 25.4; return true;
+    case Unit::Q: to = Unit::Px; factor = 96 / 101.6; return true;
+    case Unit::In: to = Unit::Px; factor = 96; return true;
+    case Unit::Pt: to = Unit::Px; factor = 96.0 / 72; return true;
+    case Unit::Pc: to = Unit::Px; factor = 16; return true;
+    case Unit::Deg: to = Unit::Deg; factor = 1; return true;
+    case Unit::Rad: to = Unit::Deg; factor = 180 / kPi; return true;
+    case Unit::Grad: to = Unit::Deg; factor = 0.9; return true;
+    case Unit::Turn: to = Unit::Deg; factor = 360; return true;
+    case Unit::S: to = Unit::S; factor = 1; return true;
+    case Unit::Ms: to = Unit::S; factor = 0.001; return true;
+    case Unit::Hz: to = Unit::Hz; factor = 1; return true;
+    case Unit::Khz: to = Unit::Hz; factor = 1000; return true;
+    case Unit::Dppx:
+    case Unit::X: to = Unit::Dppx; factor = 1; return true;
+    case Unit::Dpi: to = Unit::Dppx; factor = 1.0 / 96; return true;
+    case Unit::Dpcm: to = Unit::Dppx; factor = 2.54 / 96; return true;
+    default: return false;
+    }
+}
+
+/* As Blink's CanEagerlySimplify, for abs() and sign(): a number or an
+   absolute dimension. A relative length or a percentage may resolve to 0, or
+   to anything, so its sign waits until it's resolved. */
+static bool eagerly_simplified(const Value &x)
+{
+    Unit to;
+    double f;
+    return x.kind == ValueKind::Numeric &&
+           (x.unit == Unit::Number || x.unit == Unit::Integer || canonical(x.unit, to, f));
+}
+
+bool is_plain_number(const Value &v) { return v.kind == ValueKind::Numeric && unit_category(v.unit) == Category::Number; }
+
+Value number(double n) { return Value::numeric(n, Unit::Number); }
+
+/* numeric values in one unit: their numbers, or false */
+bool same_unit(const std::vector<Value> &items, size_t from, Unit &unit)
+{
+    bool first = true;
+    for (size_t i = from; i < items.size(); i++) {
+        const Value &x = items[i];
+        if (x.kind == ValueKind::Keyword)
+            continue;
+        if (x.kind != ValueKind::Numeric)
+            return false;
+        Unit u = x.unit == Unit::Integer ? Unit::Number : x.unit;
+        if (first)
+            unit = u;
+        else if (u != unit)
+            return false;
+        first = false;
+    }
+    return !first;
+}
+
+double to_radians(const Value &v)
+{
+    constexpr double kPi = 3.14159265358979323846;
+    return v.unit == Unit::Deg ? v.number * kPi / 180 : v.number; /* canonical: deg, or a plain number (radians) */
+}
+
+Value degrees(double rad)
+{
+    constexpr double kPi = 3.14159265358979323846;
+    return Value::numeric(rad * 180 / kPi, Unit::Deg);
+}
+
+/* the order of a Sum's (and Product's) children: numbers, percentages, dimensions by unit, the rest */
+int sort_rank(const Value &v)
+{
+    if (v.kind != ValueKind::Numeric)
+        return 3;
+    Category c = unit_category(v.unit);
+    return c == Category::Number ? 0 : c == Category::Percent ? 1 : 2;
+}
+
+void sort_children(std::vector<Value> &items)
+{
+    std::stable_sort(items.begin(), items.end(), [](const Value &a, const Value &b) {
+        int ra = sort_rank(a), rb = sort_rank(b);
+        if (ra != rb)
+            return ra < rb;
+        return ra == 2 && unit_name(a.unit) < unit_name(b.unit);
+    });
+}
+
+Value simplify(Value v);
+
+Value simplify_sum(Value v)
+{
+    std::vector<Value> flat;
+    for (Value &c : v.items) {
+        if (op_of(c) == '+')
+            for (Value &cc : c.items)
+                flat.push_back(std::move(cc));
+        else
+            flat.push_back(std::move(c));
+    }
+    /* numeric children with identical units become one */
+    std::vector<Value> out;
+    for (Value &c : flat) {
+        if (c.kind == ValueKind::Numeric) {
+            Unit u = c.unit == Unit::Integer ? Unit::Number : c.unit;
+            auto same = std::find_if(out.begin(), out.end(), [&](const Value &o) {
+                return o.kind == ValueKind::Numeric && (o.unit == Unit::Integer ? Unit::Number : o.unit) == u;
+            });
+            if (same != out.end()) {
+                same->number += c.number;
+                if (same->unit == Unit::Integer && c.unit != Unit::Integer)
+                    same->unit = Unit::Number;
+                continue;
+            }
+        }
+        out.push_back(std::move(c));
+    }
+    if (out.size() == 1)
+        return std::move(out[0]);
+    sort_children(out);
+    return op_node('+', std::move(out));
+}
+
+Value simplify_product(Value v)
+{
+    std::vector<Value> flat;
+    for (Value &c : v.items) {
+        if (op_of(c) == '*')
+            for (Value &cc : c.items)
+                flat.push_back(std::move(cc));
+        else
+            flat.push_back(std::move(c));
+    }
+    /* the plain numbers (and inverted ones) multiplied together */
+    double factor = 1;
+    bool any_number = false;
+    std::vector<Value> rest;
+    for (Value &c : flat) {
+        if (is_plain_number(c)) {
+            factor *= c.number;
+            any_number = true;
+        } else if (op_of(c) == 'i' && is_plain_number(c.items[0])) {
+            factor /= c.items[0].number;
+            any_number = true;
+        } else {
+            rest.push_back(std::move(c));
+        }
+    }
+    if (rest.empty())
+        return number(factor);
+    if (any_number && rest.size() == 1) {
+        Value &only = rest[0];
+        if (only.kind == ValueKind::Numeric) { /* 2 * 3px = 6px */
+            only.number *= factor;
+            return std::move(only);
+        }
+        if (op_of(only) == '+') {
+            bool all_numeric = std::all_of(only.items.begin(), only.items.end(),
+                                           [](const Value &x) { return x.kind == ValueKind::Numeric; });
+            if (all_numeric) { /* 2 * (1px + 1%) = 2px + 2% */
+                for (Value &x : only.items)
+                    x.number *= factor;
+                return std::move(only);
+            }
+        }
+    }
+    std::vector<Value> out;
+    if (any_number && factor != 1)
+        out.push_back(number(factor));
+    for (Value &c : rest)
+        out.push_back(std::move(c));
+    if (out.size() == 1)
+        return std::move(out[0]);
+    sort_children(out); /* Chrome sorts a product's terms as a sum's: 5deg * sign(...) */
+    return op_node('*', std::move(out));
+}
+
+Value simplify_function(Value v)
+{
+    Unit u = Unit::Number;
+    switch (v.id) {
+    case ValueId::Calc:
+    case ValueId::WebkitCalc: return std::move(v.items[0]);
+    case ValueId::Min:
+    case ValueId::Max:
+        if (same_unit(v.items, 0, u)) {
+            double r = v.items[0].number;
+            for (const Value &x : v.items)
+                r = v.id == ValueId::Min ? std::min(r, x.number) : std::max(r, x.number);
+            return Value::numeric(r, u);
+        }
+        return v;
+    case ValueId::Clamp:
+        if (same_unit(v.items, 0, u)) {
+            const Value &lo = v.items[0], &val = v.items[1], &hi = v.items[2];
+            double r = val.number;
+            if (hi.kind == ValueKind::Numeric)

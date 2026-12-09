@@ -1,0 +1,41 @@
+                start = i + 1;
+            }
+        return parts;
+    };
+    if (range.empty())
+        return tag.empty();
+    std::vector<std::string_view> r = split(range), t = split(tag);
+    auto same = [](std::string_view a, std::string_view b) { return a == "*" || equal_ci(a, b); };
+    if (!same(r[0], t[0]))
+        return false;
+    size_t ri = 1, ti = 1;
+    while (ri < r.size()) {
+        if (r[ri] == "*") {
+            ri++;
+            continue;
+        }
+        if (ti >= t.size())
+            return false;
+        if (same(r[ri], t[ti])) {
+            ri++, ti++;
+            continue;
+        }
+        if (t[ti].size() == 1)
+            return false; /* a singleton ends the search */
+        ti++;
+    }
+    return true;
+}
+
+class Matcher {
+  public:
+    explicit Matcher(const MatchContext &ctx) : ctx_(ctx), dom_(ctx.dom) {}
+
+    /* anchor: for a relative selector (:has()), the element it's relative to */
+    bool matches(const Selector &sel, ElementHandle e, std::optional<PseudoElement> pseudo,
+                 ElementHandle anchor = nullptr)
+    {
+        if (sel.compounds.empty())
+            return false;
+        if (target_pseudo(sel) != pseudo)
+            return false;

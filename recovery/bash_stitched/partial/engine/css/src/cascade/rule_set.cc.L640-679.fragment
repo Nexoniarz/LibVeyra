@@ -1,0 +1,40 @@
+bool AncestorFilter::may_match(const RuleData &rule) const
+{
+    for (uint8_t i = 0; i < rule.n_ancestor_keys; i++)
+        if (!has(rule.ancestor_keys[i]))
+            return false;
+    return true;
+}
+
+void RuleSet::file(size_t index)
+{
+    set_ancestor_keys(rules_[index]);
+    uses_visited_ = uses_visited_ || has_visited(rules_[index].selector);
+    note_features(SelectorList { rules_[index].selector }, false, uses_siblings_, uses_has_, has_attributes_,
+                  uses_states_);
+    if (rules_[index].pseudo)
+        pseudos_.set(size_t(*rules_[index].pseudo));
+    const Selector &sel = rules_[index].selector;
+    size_t i = sel.compounds.size() - 1;
+    while (i > 0 && sel.compounds[i].combinator == Combinator::PseudoElement)
+        i--;
+    const CompoundSelector &subject = sel.compounds[i];
+    for (const SimpleSelector &s : subject.simple)
+        if (s.type == T::Id) {
+            by_id_[lower(s.text)].push_back(index);
+            return;
+        }
+    for (const SimpleSelector &s : subject.simple)
+        if (s.type == T::Class && s.match == SimpleSelector::Match::Has) {
+            by_class_[lower(s.text)].push_back(index);
+            return;
+        }
+    for (const SimpleSelector &s : subject.simple)
+        if (s.type == T::TagName && s.qname.name != "*") {
+            by_tag_[s.qname.lowercase_name].push_back(index);
+            return;
+        }
+    universal_.push_back(index);
+}
+
+void RuleSet::finish()

@@ -1,0 +1,34 @@
+Maybe font_style(Stream &s, const Context &ctx)
+{
+    if (ident_matches(s.peek_id(), ValueId::Normal, ValueId::Italic))
+        return consume_ident(s);
+    if (s.peek_id() != ValueId::Oblique)
+        return std::nullopt;
+    size_t save = s.save();
+    Maybe oblique = consume_ident(s);
+    Maybe angle = consume_angle(s, ctx);
+    if (!angle)
+        return oblique;
+    double deg;
+    if (literal_number(*angle, deg)) {
+        double d = angle->unit == Unit::Rad ? deg * 57.29577951308232
+                   : angle->unit == Unit::Grad ? deg * 0.9
+                   : angle->unit == Unit::Turn ? deg * 360
+                                               : deg;
+        if (d < -90 || d > 90) {
+            s.restore(save);
+            return std::nullopt;
+        }
+        if (d == 0) /* FontStyleObliqueZeroDegreeAsNormal ships */
+            return Value::keyword(ValueId::Normal);
+    }
+    return Value::list(ValueKind::List, { std::move(*oblique), std::move(*angle) });
+}
+
+Maybe font_stretch(Stream &s, const Context &ctx)
+{
+    ValueId id = s.peek_id();
+    if (id == ValueId::Normal || (id >= ValueId::UltraCondensed && id <= ValueId::UltraExpanded))
+        return consume_ident(s);
+    return consume_percent(s, ctx, ValueRange::NonNegative);
+}

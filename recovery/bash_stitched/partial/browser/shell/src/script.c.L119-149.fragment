@@ -1,0 +1,31 @@
+static char *host_computed(void *ctx, const ap_node *el, const char *prop)
+{
+    float vh;
+    vx_tab *t = fresh_layout(ctx, &vh);
+    if (!t || !t->page)
+        return NULL;
+    char *v = ap_page_computed(t->page, el, prop);
+    bool w = strcmp(prop, "width") == 0, h = strcmp(prop, "height") == 0;
+    if (v && (w || h)) {
+        char *display = ap_page_computed(t->page, el, "display");
+        bool inline_box = display && strcmp(display, "inline") == 0;
+        free(display);
+        float g[12];
+        if (!inline_box && ap_page_metrics(t->page, el, g)) {
+            char *sizing = ap_page_computed(t->page, el, "box-sizing");
+            bool border_box = sizing && strcmp(sizing, "border-box") == 0;
+            free(sizing);
+            float size = w ? g[2] : g[3];
+            if (!border_box)
+                size -= w ? g[5] + g[7] + px_of(t->page, el, "padding-left") + px_of(t->page, el, "padding-right")
+                          : g[4] + g[6] + px_of(t->page, el, "padding-top") + px_of(t->page, el, "padding-bottom");
+            char buf[48];
+            snprintf(buf, sizeof buf, "%gpx", (double)fmaxf(0, roundf(size * 100) / 100));
+            free(v);
+            v = ap_xstrdup(buf);
+        }
+    }
+    return v;
+}
+
+static bool host_geometry(void *ctx, const ap_node *el, float out[12])

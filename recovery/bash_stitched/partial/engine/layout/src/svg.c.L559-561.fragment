@@ -1,0 +1,3 @@
+        snprintf(size, sizeof size, " width=\"%g\" height=\"%g\"", (double)w, (double)h);
+    writer wr = { x, &b, 0, NULL, { 0, 0, w, h } };
+    write_el(&wr, el, parent, true, size);

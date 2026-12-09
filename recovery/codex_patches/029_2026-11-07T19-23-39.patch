@@ -1,0 +1,40 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/tests/layout.cc
+@@
+     CHECK(expect("flex replaced base respects max-height",
+@@
+                  "    BlockFlow <div> 100,0 100x50\n"));
++    /* Safe overflow alignment preserves the writing-mode start edge,
++       including reverse flex directions. Each grid axis is independent. */
++    {
++        struct AlignmentCase {
++            const char *name;
++            bool grid;
++            const char *container, *item, *expected;
++        };
++        for (const AlignmentCase &test : {
++                 AlignmentCase { "flex safe center", false, "align-items: safe center", "", "0,0 100x100" },
++                 { "flex unsafe center", false, "align-items: unsafe center", "", "0,-20 100x100" },
++                 { "row reverse safe", false, "flex-direction: row-reverse; justify-content: safe flex-start", "", "0,0 100x100" },
++                 { "column reverse safe", false, "flex-direction: column-reverse; justify-content: safe flex-start", "", "0,0 100x100" },
++                 { "wrap reverse safe", false, "flex-wrap: wrap-reverse; align-content: safe flex-start", "", "0,0 100x100" },
++                 { "row reverse unsafe", false, "flex-direction: row-reverse; justify-content: unsafe flex-start", "", "-20,0 100x100" },
++                 { "wrap reverse unsafe", false, "flex-wrap: wrap-reverse; align-content: unsafe flex-start", "", "0,-40 100x100" },
++                 { "column RTL safe", false, "flex-direction: column; direction: rtl; align-items: safe center", "", "-20,0 100x100" },
++                 { "flex safe with room", false, "align-items: safe center", "width: 20px; height: 20px", "0,20 20x20" },
++                 { "grid safe center", true, "place-items: safe center", "", "0,0 100x100" },
++                 { "grid safe inline only", true, "justify-items: safe center; align-items: unsafe center", "", "0,-20 100x100" },
++                 { "grid safe block only", true, "justify-items: unsafe center; align-items: safe center", "", "-10,0 100x100" },
++                 { "grid RTL safe", true, "direction: rtl; place-items: safe center", "", "-20,0 100x100" },
++                 { "grid safe with room", true, "place-items: safe center", "width: 20px; height: 20px", "30,20 20x20" },
++                 { "grid auto margin wins", true, "place-items: safe center", "width: 20px; height: 20px; margin-left: auto", "60,20 20x20" },
++             }) {
++            CHECK(expect(test.name,
++                         std::string("<body><div style='width: 80px; height: 60px; display: ") +
++                             (test.grid ? "grid; grid: 60px / 80px; " : "flex; ") + test.container + "'>"
++                         "<div style='width: 100px; height: 100px; flex-shrink: 0; " + test.item + "'></div></div>",
++                         std::string("BlockFlow <body> 0,0 800x60\n  ") + (test.grid ? "Grid" : "FlexibleBox") +
++                             " <div> 0,0 80x60\n    BlockFlow <div> " + test.expected + "\n"));
++        }
++    }
+*** End Patch

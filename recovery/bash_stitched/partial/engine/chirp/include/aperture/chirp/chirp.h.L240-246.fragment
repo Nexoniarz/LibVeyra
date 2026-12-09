@@ -1,0 +1,7 @@
+ * MouseEvent. Returns true when the page cancelled it (preventDefault). */
+bool ap_chirp_dispatch(ap_chirp_realm *realm, const ap_node *target, const char *type);
+/* The document moved to another fragment of itself (url: the whole new
+ * address): location follows, and window gets a hashchange event. */
+void ap_chirp_set_fragment(ap_chirp_realm *realm, const char *url);
+/* A key the user pressed, at target (the focused field, or the body): type
+ * "keydown", "keypress" or "keyup"; key and code as KeyboardEvent has them

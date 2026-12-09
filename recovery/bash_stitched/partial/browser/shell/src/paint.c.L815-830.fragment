@@ -1,0 +1,16 @@
+            ui_fill(u, R(ox + cx, oy + cy, 1.5f, size * 1.3f), 0, color);
+        }
+    }
+    ui_unclip(u);
+    shell_fonts_scope(sh, NULL);
+}
+
+/* whether the tab's document waits for its stylesheets before it's first
+   drawn (HTML's render-blocking, here: any of its sheets still loading, for
+   3 s at most); once drawn styled, sheets added later don't hold it back */
+static bool render_blocked(vx_shell *sh, vx_tab *t)
+{
+    if (!t->doc || t->styled_doc == t->doc)
+        return false;
+    bool loading = false;
+    for (size_t i = 0; i < sh->n_fetches && !loading; i++)

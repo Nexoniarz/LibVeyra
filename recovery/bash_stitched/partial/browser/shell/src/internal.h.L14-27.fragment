@@ -1,0 +1,14 @@
+    ap_color surface, surface_2, panel, panel_2, edge, text, muted;
+    ap_color accent, accent_2, on_accent, good, warn, bad;
+    ap_color ink;  /* shadow colour */
+    float depth;   /* 0..1 */
+    float gloss;   /* 0..1 */
+    float radius;  /* px */
+    /* derived surfaces */
+    ap_color strip_top, strip_bottom, tab_top, tab_bottom, tab_on_top, tab_on_bottom;
+    ap_color bar_top, bar_bottom, btn_top, btn_bottom, btn_border, field_top, field_bottom;
+    ap_color page_top, page_bottom;
+    char font_ui[160], font_mono[160];
+} vx_colors;
+
+void vx_colors_from_theme(vx_colors *k, const vx_theme *t);

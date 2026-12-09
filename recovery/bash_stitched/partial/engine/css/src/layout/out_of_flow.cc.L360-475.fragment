@@ -1,0 +1,116 @@
+        h.end = inset_of(PropertyId::Right, cbw);
+        h.margin_start = margin(PropertyId::MarginLeft);
+        h.margin_end = margin(PropertyId::MarginRight);
+        if (replaced)
+            h.size = replaced->fragment->size.width;
+        else if (std::optional<LayoutUnit> w = border_size(PropertyId::Width, cbw, bp.InlineSum()))
+            h.size = limit(*w, PropertyId::MinWidth, PropertyId::MaxWidth, cbw, bp.InlineSum());
+        /* an aspect ratio: the width from a definite height (css-sizing-4 2.2),
+           no narrower than the content with min-width: auto (2.4) */
+        std::optional<float> ratio = replaced ? std::nullopt : box_aspect_ratio(s);
+        if (!h.size && ratio)
+            if (std::optional<LayoutUnit> hh = border_size(PropertyId::Height, cbh, bp.BlockSum())) {
+                LayoutUnit v = ratio_transfer(s, *ratio, *hh, bp.BlockSum(), bp.InlineSum(), false);
+                if (s.get(PropertyId::MinWidth).is(ValueId::Auto) && s.get(PropertyId::OverflowX).is(ValueId::Visible))
+                    v = std::max(v, content_min_max_sizes(box, ctx).min_size);
+                h.size = limit(v, PropertyId::MinWidth, PropertyId::MaxWidth, cbw, bp.InlineSum());
+            }
+        MinMaxSizes mm;
+        bool have_mm = false;
+        auto shrink_w = [&](LayoutUnit room) {
+            if (!have_mm) {
+                mm = compute_min_max_sizes(box, ctx);
+                have_mm = true;
+            }
+            LayoutUnit v = std::min(std::max(mm.min_size, room), mm.max_size);
+            return limit(v, PropertyId::MinWidth, PropertyId::MaxWidth, cbw, bp.InlineSum());
+        };
+        /* stretched between both insets: the room, not shrink-to-fit */
+        auto intrinsic = [&](PropertyId id) {
+            const Value &v = s.get(id);
+        h.margin_start = margin(PropertyId::MarginLeft);
+        h.margin_end = margin(PropertyId::MarginRight);
+        if (replaced)
+            h.size = replaced->fragment->size.width;
+        else if (std::optional<LayoutUnit> w = border_size(PropertyId::Width, cbw, bp.InlineSum()))
+            h.size = limit(*w, PropertyId::MinWidth, PropertyId::MaxWidth, cbw, bp.InlineSum());
+        /* an aspect ratio: the width from a definite height (css-sizing-4 2.2),
+           no narrower than the content with min-width: auto (2.4) */
+        std::optional<float> ratio = replaced ? std::nullopt : box_aspect_ratio(s);
+        if (!h.size && ratio)
+            if (std::optional<LayoutUnit> hh = border_size(PropertyId::Height, cbh, bp.BlockSum())) {
+                LayoutUnit v = ratio_transfer(s, *ratio, *hh, bp.BlockSum(), bp.InlineSum(), false);
+                if (s.get(PropertyId::MinWidth).is(ValueId::Auto) && s.get(PropertyId::OverflowX).is(ValueId::Visible))
+                    v = std::max(v, content_min_max_sizes(box, ctx).min_size);
+                h.size = limit(v, PropertyId::MinWidth, PropertyId::MaxWidth, cbw, bp.InlineSum());
+            }
+        MinMaxSizes mm;
+        bool have_mm = false;
+        auto shrink_w = [&](LayoutUnit room) {
+            if (!have_mm) {
+                mm = compute_min_max_sizes(box, ctx);
+                have_mm = true;
+            }
+            LayoutUnit v = std::min(std::max(mm.min_size, room), mm.max_size);
+            return limit(v, PropertyId::MinWidth, PropertyId::MaxWidth, cbw, bp.InlineSum());
+        };
+        /* stretched between both insets: the room, not shrink-to-fit */
+        auto intrinsic = [&](PropertyId id) {
+            const Value &v = s.get(id);
+            return v.is(ValueId::MinContent) || v.is(ValueId::MaxContent) || v.is(ValueId::FitContent) ||
+                   v.is(ValueId::WebkitMinContent) || v.is(ValueId::WebkitMaxContent) || v.is(ValueId::WebkitFitContent);
+        };
+        /* width: min-content, max-content or fit-content isn't stretched */
+        bool intrinsic_w = intrinsic(PropertyId::Width), intrinsic_h = intrinsic(PropertyId::Height);
+        std::function<LayoutUnit(LayoutUnit)> width_of = [&](LayoutUnit room) {
+            const Value &wv = s.get(PropertyId::Width);
+            if (intrinsic_w && (wv.is(ValueId::MinContent) || wv.is(ValueId::WebkitMinContent)))
+                return shrink_w(LayoutUnit());
+            if (intrinsic_w && (wv.is(ValueId::MaxContent) || wv.is(ValueId::WebkitMaxContent)))
+                return shrink_w(LayoutUnit::Max());
+            if (h.start && h.end && !intrinsic_w)
+                return limit(room, PropertyId::MinWidth, PropertyId::MaxWidth, cbw, bp.InlineSum());
+            return shrink_w(room);
+        };
+        LayoutUnit sx = static_position.left - cb_padding_origin.left - ax;
+        uint8_t ex = edge_x;
+        if (area && !h.start && !h.end) { /* towards the anchor, in its area */
+            if (area_align_x == 0)
+                h.start = LayoutUnit();
+            else if (area_align_x == 2)
+                h.end = LayoutUnit();
+            else
+                sx = cbw / 2, ex = 1;
+        }
+        auto [x, w] = solve(h, cbw, sx, !rtl, width_of, ex);
+
+        /* the content laid out at that width, then the height */
+        ConstraintSpace space;
+        space.available_size = { w, cbh };
+        space.percentage_resolution_size = { cbw, cbh };
+        space.is_fixed_inline_size = true;
+        space.is_new_formatting_context = true;
+        Axis v;
+        v.start = inset_of(PropertyId::Top, cbh);
+        v.end = inset_of(PropertyId::Bottom, cbh);
+        v.margin_start = margin(PropertyId::MarginTop);
+        v.margin_end = margin(PropertyId::MarginBottom);
+        if (replaced)
+            v.size = replaced->fragment->size.height;
+        else if (std::optional<LayoutUnit> hh = border_size(PropertyId::Height, cbh, bp.BlockSum()))
+            v.size = limit(*hh, PropertyId::MinHeight, PropertyId::MaxHeight, cbh, bp.BlockSum());
+        else if (ratio && !(v.start && v.end)) /* the height from the width (block layout keeps the content's minimum) */
+            v.size = std::nullopt;
+        std::optional<LayoutResult> content;
+        std::function<LayoutUnit(LayoutUnit)> height_of = [&](LayoutUnit room) {
+            if (v.start && v.end && !intrinsic_h) /* stretched */
+                return limit(room, PropertyId::MinHeight, PropertyId::MaxHeight, cbh, bp.BlockSum());
+            content = layout_box(box, space, ctx);
+            return content->fragment->size.height;
+        };
+        LayoutUnit sy = static_position.top - cb_padding_origin.top - ay;
+        uint8_t ey = edge_y;
+        if (area && !v.start && !v.end) {
+            if (area_align_y == 0)
+                v.start = LayoutUnit();
+            else if (area_align_y == 2)

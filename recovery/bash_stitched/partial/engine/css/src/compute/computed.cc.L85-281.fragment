@@ -1,0 +1,197 @@
+                return 4;
+            return info.priority < 0 ? 6 : 5;
+        };
+        for (int i = 1; i < kPropertyCount; i++)
+            if (!property_info(PropertyId(i)).shorthand)
+                out.push_back(PropertyId(i));
+        std::stable_sort(out.begin(), out.end(), [&](PropertyId a, PropertyId b) { return rank(a) < rank(b); });
+        return out;
+    }();
+    return order;
+}
+
+} // namespace
+
+class Computer {
+  public:
+    Computer(const SubstitutedStyle *specified, std::shared_ptr<const ComputedStyle> parent, const ComputedStyle *root,
+             const ComputeContext &ctx, ComputedStyle &out)
+        : specified_(specified), parent_(std::move(parent)), root_(root), ctx_(ctx), out_(out)
+    {
+    }
+
+    void run()
+    {
+        out_.parent_ = parent_;
+        if (specified_) {
+            out_.custom_ = specified_->custom;
+            out_.direction_ = specified_->direction;
+        }
+        out_.dark_ = ctx_.dark;
+        ValueComputer vc = value_computer();
+        for (PropertyId id : compute_order()) {
+            const Value *v = specified_ ? specified_->get(id) : nullptr;
+            bool inherit = false;
+            if (!v) {
+                inherit = property_info(id).inherited;
+            } else if (v->kind == ValueKind::Wide) {
+                switch (v->id) {
+                case ValueId::Inherit: inherit = true; break;
+                case ValueId::Initial: break;
+                default: inherit = property_info(id).inherited; break; /* unset, and reverts that went back to nothing */
+                }
+                v = nullptr;
+            }
+            if (inherit && parent_) {
+                out_.values_[size_t(id)] = &parent_->get(id);
+            } else {
+                Value specified = v ? *v : computed_initial(id);
+                out_.own_.push_back(vc.compute(id, specified, out_));
+                out_.values_[size_t(id)] = &out_.own_.back();
+            }
+            after(id, vc);
+        }
+        overflow();
+    }
+
+    /* css-overflow-3: visible computes to auto when the other axis is
+       neither visible nor clip (clip itself stays, as WPT has it) */
+    void overflow()
+    {
+        const Value &x = out_.get(PropertyId::OverflowX), &y = out_.get(PropertyId::OverflowY);
+        if (x.kind != ValueKind::Keyword || y.kind != ValueKind::Keyword)
+            return;
+        auto plain = [](const Value &v) { return v.is(ValueId::Visible) || v.is(ValueId::Clip); };
+        if (plain(x) == plain(y))
+            return;
+        auto fix = [&](PropertyId id, const Value &v) {
+            if (!v.is(ValueId::Visible))
+                return;
+            out_.own_.push_back(Value::keyword(ValueId::Auto));
+            out_.values_[size_t(id)] = &out_.own_.back();
+        };
+        Value vx = x, vy = y;
+        fix(PropertyId::OverflowX, vx);
+        fix(PropertyId::OverflowY, vy);
+    }
+
+  private:
+    ValueComputer value_computer()
+    {
+        ValueComputer vc;
+        vc.ctx = &ctx_;
+        vc.parent = parent_.get();
+        vc.root = root_;
+        double parent_size = parent_ ? parent_->font_size() : 16;
+        double root_size = root_ ? root_->font_size() : parent_size;
+        LengthResolver &r = vc.resolver;
+        r.set_viewport(ctx_.viewport_width, ctx_.viewport_height);
+        r.zoom = ctx_.device_pixel_ratio;
+        set_font(r, parent_size, parent_ ? parent_->line_height() : parent_size * 1.2);
+        r.rem = root_size;
+        r.rex = root_size / 2, r.rch = root_size / 2, r.rcap = root_size * 0.7, r.ric = root_size;
+        r.rlh = root_ ? root_->line_height() : root_size * 1.2;
+        query_container(r);
+        return vc;
+    }
+
+    /* cq units: the nearest ancestor query container's size along each axis
+       (css-contain-3 6.1). Without layout, that's its width or height when
+       they're fixed lengths; else the small viewport's, as when there's none. */
+    void query_container(LengthResolver &r) const
+    {
+        auto has = [](const Value &v, ValueId id) {
+            if (v.is(id))
+                return true;
+            for (const Value &i : v.items)
+                if (i.is(id))
+                    return true;
+            return false;
+        };
+        auto px = [](const Value &v) -> std::optional<double> {
+            if (v.kind == ValueKind::Numeric && v.unit == Unit::Px)
+                return v.number;
+            return std::nullopt;
+        };
+        bool have_w = false, have_h = false;
+        for (const ComputedStyle *a = parent_.get(); a && !(have_w && have_h); a = a->parent_.get()) {
+            const Value &type = a->get(PropertyId::ContainerType);
+            bool size = has(type, ValueId::Size), inline_size = has(type, ValueId::InlineSize);
+            if (!size && !inline_size)
+                continue;
+            bool vertical = a->get(PropertyId::WritingMode).kind == ValueKind::Keyword &&
+                            !a->get(PropertyId::WritingMode).is(ValueId::HorizontalTb);
+            /* inline-size containers answer for the inline axis only */
+            bool w_axis = size || !vertical, h_axis = size || vertical;
+            if (w_axis && !have_w) {
+                have_w = true;
+                r.container_width = px(a->get(PropertyId::Width));
+            }
+            if (h_axis && !have_h) {
+                have_h = true;
+                r.container_height = px(a->get(PropertyId::Height));
+            }
+        }
+    }
+
+    /* the font-relative units of a font of this size (css-values-4's
+       fallbacks: there are no font metrics here yet) */
+    static void set_font(LengthResolver &r, double size, double line_height)
+    {
+        r.em = size;
+        r.ex = size / 2;
+        r.ch = size / 2;
+        r.cap = size * 0.7;
+        r.ic = size;
+        r.lh = line_height;
+    }
+
+    /* what the next ones are measured against */
+    void after(PropertyId id, ValueComputer &vc)
+    {
+        if (id == PropertyId::FontSize) {
+            const Value &v = out_.get(PropertyId::FontSize);
+            out_.font_size_ = v.kind == ValueKind::Numeric && v.unit == Unit::Px ? v.number : 16;
+            set_font(vc.resolver, out_.font_size_, out_.font_size_ * 1.2);
+            vc.font_size_done = true;
+            if (!root_) { /* the root's rem is its own font size */
+                double s = out_.font_size_;
+                vc.resolver.rem = s, vc.resolver.rex = s / 2, vc.resolver.rch = s / 2, vc.resolver.rcap = s * 0.7;
+                vc.resolver.ric = s;
+            }
+        } else if (id == PropertyId::LineHeight) {
+            const Value &v = out_.get(PropertyId::LineHeight);
+            double lh = out_.font_size_ * 1.2;
+            if (v.kind == ValueKind::Numeric && v.unit == Unit::Px)
+                lh = v.number;
+            else if (v.kind == ValueKind::Numeric && (v.unit == Unit::Number || v.unit == Unit::Integer))
+                lh = v.number * out_.font_size_;
+            out_.line_height_ = lh;
+            vc.resolver.lh = lh;
+            if (!root_)
+                vc.resolver.rlh = lh;
+        }
+    }
+
+    const SubstitutedStyle *specified_;
+    std::shared_ptr<const ComputedStyle> parent_;
+    const ComputedStyle *root_;
+    const ComputeContext &ctx_;
+    ComputedStyle &out_;
+};
+
+std::shared_ptr<const ComputedStyle> compute_style(const ResolvedStyle &style,
+                                                   std::shared_ptr<const ComputedStyle> parent,
+                                                   const ComputedStyle *root, const ComputeContext &ctx)
+{
+    auto out = std::make_shared<ComputedStyle>();
+    Computer(&style.specified, std::move(parent), root, ctx, *out).run();
+    return out;
+}
+
+std::shared_ptr<const ComputedStyle> initial_style(const ComputeContext &ctx)
+{
+    auto out = std::make_shared<ComputedStyle>();
+    Computer(nullptr, nullptr, nullptr, ctx, *out).run();
+    return out;
+}

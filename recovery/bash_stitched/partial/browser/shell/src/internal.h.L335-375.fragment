@@ -1,0 +1,41 @@
+    bool frame_load_sent; /* its <iframe> had its load event for this document */
+    uint64_t key_frame;   /* the frame the last press went into (keys go to it), 0 this document */
+    float frame_w, frame_h, frame_x, frame_y;
+    /* the doc (and its version) its <iframe>s were last matched to frames at */
+    const ap_doc *frames_doc;
+    unsigned frames_version;
+} vx_tab;
+
+typedef enum { VX_FETCH_DOCUMENT, VX_FETCH_SHEET, VX_FETCH_SCRIPT, VX_FETCH_IMAGE, VX_FETCH_XHR, VX_FETCH_MODULE, VX_FETCH_FONT, VX_FETCH_FAVICON, VX_FETCH_DOWNLOAD } vx_fetch_kind;
+
+/* A request from page script (xhr.c), past what shell_request does for a GET. */
+typedef struct {
+    const char *method;             /* NULL: GET */
+    const ap_http_header *headers;  /* the page's (checked against the forbidden list) */
+    size_t n_headers;
+    const void *body;
+    size_t body_len;
+    bool no_cookies;                /* neither sent nor stored */
+    const char *origin;             /* the Origin header, or NULL */
+} vx_req_opts;
+
+/* A network load in flight for a tab. */
+typedef struct {
+    uint64_t tab;
+    unsigned gen;
+    ap_http_task *task;
+    char *url;
+    uint64_t log_id;
+    vx_fetch_kind kind;
+    size_t slot; /* sheets, scripts, images: which of the tab's */
+    char *top;   /* subresources: the page's URL (cookie context) */
+    bool no_cookies; /* a script's request without credentials: Set-Cookie isn't kept */
+    unsigned hops;   /* downloads: redirects followed so far */
+    char *host;      /* subresources: its host and port, for the per-host limit */
+    int port;
+    ap_http_job *queued; /* not started yet: its host has as many connections as it may */
+    ap_http_response *ready; /* answered without the network (a data: URL): handed over at the next poll */
+} vx_fetch;
+/* fetch.c: a fetch's task (or its queued job) and strings let go */
+void shell_fetch_release(vx_fetch *f);
+

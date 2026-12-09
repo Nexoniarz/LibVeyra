@@ -1,0 +1,115 @@
+            w->n_ranges == f->n_ranges &&
+            (!f->n_ranges || memcmp(w->ranges, f->ranges, f->n_ranges * 2 * sizeof(uint32_t)) == 0))
+            return true;
+    }
+    return false;
+}
+
+static void pump(vx_shell *sh, vx_tab *t);
+
+void shell_fonts_from_css(vx_shell *sh, vx_tab *t, const char *css, size_t len, const char *base)
+{
+    ap_css_font_faces *ff = aperture_css_font_faces(css, len);
+    size_t n = aperture_css_font_faces_count(ff);
+    for (size_t i = 0; i < n && t->n_webfonts < MAX_FACES; i++) {
+        const ap_css_font_face *f = aperture_css_font_faces_at(ff, i);
+        char **urls = ap_xcalloc(f->n_urls ? f->n_urls : 1, sizeof(char *));
+        size_t n_urls = 0;
+        for (size_t k = 0; k < f->n_urls; k++) {
+            char *u = shell_resolve(base, f->urls[k]);
+            if (u)
+                urls[n_urls++] = u;
+        }
+        if (!n_urls || known(t, f, urls[0])) {
+            for (size_t k = 0; k < n_urls; k++)
+                free(urls[k]);
+            free(urls);
+            continue;
+        }
+        t->webfonts = ap_xrealloc(t->webfonts, (t->n_webfonts + 1) * sizeof(vx_webfont));
+        vx_webfont *w = &t->webfonts[t->n_webfonts++];
+        memset(w, 0, sizeof(*w));
+        w->family = ap_xstrdup(f->family);
+        w->weight_min = f->weight_min;
+        w->weight_max = f->weight_max;
+        w->italic = f->italic;
+        w->stretch_min = f->stretch_min;
+        w->stretch_max = f->stretch_max;
+        w->features = f->features;
+        if (f->n_ranges) {
+            w->ranges = ap_xmalloc(f->n_ranges * 2 * sizeof(uint32_t));
+            memcpy(w->ranges, f->ranges, f->n_ranges * 2 * sizeof(uint32_t));
+            w->n_ranges = f->n_ranges;
+        }
+        w->urls = urls;
+        w->n_urls = n_urls;
+    }
+    aperture_css_font_faces_free(ff);
+    pump(sh, t);
+}
+
+/* The font file for face i arrived: every face waiting on that URL gets it. */
+static void got(vx_shell *sh, vx_tab *t, size_t i, const uint8_t *data, size_t len, const char *err)
+{
+    char *url = ap_xstrdup(t->webfonts[i].urls[t->webfonts[i].cur]);
+    for (size_t j = 0; j < t->n_webfonts; j++) {
+        vx_webfont *w = &t->webfonts[j];
+        if (w->state == FONT_DONE || w->state == FONT_FAILED || strcmp(w->urls[w->cur], url) != 0)
+            continue;
+        ap_font_face_desc d = { w->weight_min, w->weight_max, w->italic, w->ranges, w->n_ranges,
+                                w->stretch_min, w->stretch_max, w->features };
+        if (data && ap_fonts_add_web(sh->fonts, t->doc, w->family, data, len, &d)) {
+            w->state = FONT_DONE;
+            t->fonts_owner = sh->fonts;
+            t->fonts_gen++;
+            continue;
+        }
+        if (j == i)
+            log_skip(sh, url, data ? "it isn't a font Vortex can read" : err ? err : "it couldn't be loaded");
+        w->hops = 0;
+        if (++w->cur < w->n_urls)
+            w->state = FONT_QUEUED; /* its next source */
+        else
+            w->state = FONT_FAILED;
+    }
+    free(url);
+}
+
+/* data: and (from file: pages) file: fonts are here already */
+static bool load_local(vx_shell *sh, vx_tab *t, size_t i)
+{
+    const char *url = t->webfonts[i].urls[t->webfonts[i].cur];
+    if (ap_ascii_nieq(url, "data:", 5)) {
+        char *mime;
+        unsigned char *data;
+        size_t len;
+        if (!ap_data_url_parse(url, &mime, &data, &len)) {
+            got(sh, t, i, NULL, 0, "a broken data: URL");
+            return true;
+        }
+        got(sh, t, i, data, len, NULL);
+        free(mime);
+        free(data);
+        return true;
+    }
+    if (ap_str_starts_with(url, "file:")) {
+        if (!ap_str_starts_with(t->url, "file:")) {
+            got(sh, t, i, NULL, 0, "a web page can't read your files");
+            return true;
+        }
+        size_t len;
+        char *data = shell_read_file_url(url, &len);
+        got(sh, t, i, (const uint8_t *)data, data ? len : 0, data ? NULL : "no such file");
+        free(data);
+        return true;
+    }
+    return false;
+}
+
+static bool url_loading(const vx_tab *t, const char *url)
+{
+    for (size_t j = 0; j < t->n_webfonts; j++)
+        if (t->webfonts[j].state == FONT_LOADING && strcmp(t->webfonts[j].urls[t->webfonts[j].cur], url) == 0)
+            return true;
+    return false;
+}

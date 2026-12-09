@@ -1,0 +1,16 @@
+        aperture_css_anim_clock_set_now(t->anim, now);
+        cfg.anim_clock = t->anim;
+    }
+    shell_fonts_scope(sh, t); /* the page's @font-face families, for its text only */
+    double started = ap_time_ms();
+    if (frame_only && !getenv("VORTEX_NO_STYLE_REUSE") && !getenv("VORTEX_NO_ANIM_REUSE"))
+        cfg.reuse = style_from;
+    t->page = ap_page_layout(t->doc, &cfg);
+    ap_page_free(t->stale);
+    t->stale = NULL;
+    if (t->retire && old) {
+        t->retired = ap_xrealloc(t->retired, (t->n_retired + 1) * sizeof(*t->retired));
+        t->retired[t->n_retired++] = old;
+    } else {
+        ap_page_free(old);
+    }

@@ -1,0 +1,31 @@
+            if (e)
+                caret_from_mouse(sh, e, sh->focus == FOCUS_ADDRESS ? ID_FIELD : ID_CONSOLE_FIELD, x, true);
+    case AP_EV_KEY_DOWN:
+        return key_down(sh, ev, now);
+    case AP_EV_TEXT: {
+        vx_edit *e = focused_field(sh);
+        if (e == &sh->page_edit && sh->eat_text) {
+            sh->eat_text = false;
+            return false;
+        }
+        if (!e)
+            return false;
+        edit_insert(e, ev->text);
+        if (e == &sh->address)
+            sh->address_user_typed = true;
+        if (e == &sh->page_edit)
+            shell_field_changed(sh);
+        sh->caret_epoch = now;
+        return true;
+    }
+    case AP_EV_MOUSE_MOVE: {
+        sh->mouse_x = x;
+        sh->mouse_y = y;
+        if (sh->resizing == 1) { /* the side panel: as wide as the pointer says */
+            ap_rect c = sh->content_r;
+            float w = sh->side_left ? x - c.x : c.x + c.w - x;
+            float most = fminf(fmaxf(300, c.w * 0.65f), sh->side_left ? 720 : 720); /* (ui.panel_width's range) */
+            w = fminf(fmaxf(w, sh->side_left ? 240 : 300), most);
+            if (sh->side_left)
+        if (e == &sh->page_edit && sh->eat_text) {
+            else

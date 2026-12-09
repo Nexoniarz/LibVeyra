@@ -1,0 +1,66 @@
+    if (amount->is_numeric()) /* clamped to [0, 1] (a percentage is a number by now) */
+        *amount = Value::numeric(std::fmin(std::fmax(amount->number, 0.0), 1.0), Unit::Number);
+    Value v = Value::list(ValueKind::Function, { std::move(*from), std::move(*to), std::move(*amount) });
+    v.id = ValueId::WebkitCrossFade;
+    return v;
+}
+
+bool generated_image(ValueId id)
+{
+    return ident_matches(id, ValueId::LinearGradient, ValueId::RadialGradient, ValueId::ConicGradient,
+                         ValueId::RepeatingLinearGradient, ValueId::RepeatingRadialGradient,
+                         ValueId::RepeatingConicGradient, ValueId::WebkitLinearGradient,
+                         ValueId::WebkitRadialGradient, ValueId::WebkitRepeatingLinearGradient,
+                         ValueId::WebkitRepeatingRadialGradient, ValueId::WebkitGradient,
+                         ValueId::WebkitCrossFade, ValueId::Image);
+}
+
+/* Blink's ConsumeGeneratedImage */
+Maybe generated(Stream &s, const Context &ctx)
+{
+    ValueId fn = s.peek_function();
+    size_t save = s.save();
+    Stream args = s.block();
+    args.consume_ws();
+    Maybe result;
+    switch (fn) {
+    case ValueId::RadialGradient:
+    case ValueId::RepeatingRadialGradient: result = radial_gradient(args, ctx, fn); break;
+    case ValueId::WebkitLinearGradient:
+    case ValueId::WebkitRepeatingLinearGradient: result = linear_gradient(args, ctx, fn, true); break;
+    case ValueId::LinearGradient:
+    case ValueId::RepeatingLinearGradient: result = linear_gradient(args, ctx, fn, false); break;
+    case ValueId::WebkitGradient: result = deprecated_gradient(args, ctx); break;
+    case ValueId::WebkitRadialGradient:
+    case ValueId::WebkitRepeatingRadialGradient: result = prefixed_radial_gradient(args, ctx, fn); break;
+    case ValueId::ConicGradient:
+    case ValueId::RepeatingConicGradient: result = conic_gradient(args, ctx, fn); break;
+    case ValueId::WebkitCrossFade: result = webkit_cross_fade(args, ctx); break;
+    case ValueId::Image: /* Blink's ConsumeImageFunction: image(<color>) */
+        if (Maybe color = consume_color(args, ctx)) {
+            result = Value::list(ValueKind::Function, { std::move(*color) });
+            result->id = ValueId::Image;
+        }
+        break;
+    default: break;
+    }
+    if (!result || !args.at_end()) {
+        s.restore(save);
+        return std::nullopt;
+    }
+    s.consume_ws();
+    return result;
+}
+
+/* Blink's ConsumeImageSetOption: an image, a resolution (1x when not
+   written) and a type(), as a List */
+Maybe image_set_type(Stream &s)
+{
+    if (s.peek_function() != ValueId::Type)
+        return std::nullopt;
+    size_t save = s.save();
+    Stream args = s.block();
+    args.consume_ws();
+    Maybe type = consume_string(args);
+    if (!type || !args.at_end()) {
+        s.restore(save);

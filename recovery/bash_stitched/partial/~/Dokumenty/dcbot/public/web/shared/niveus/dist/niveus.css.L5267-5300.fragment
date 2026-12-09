@@ -1,0 +1,34 @@
+  .nv-stat-group {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+    /* The hairlines between readings are the well itself showing through a
+       one-pixel gap, so they stay continuous however the row wraps. */
+    gap: var(--nv-border-width);
+    margin: 0;
+    background-color: var(--nv-color-border-subtle);
+    border: var(--nv-border-width) solid var(--nv-color-border-subtle);
+    border-radius: var(--nv-radius-lg);
+    box-shadow: var(--nv-elevation-inset-md), var(--nv-ledge);
+    overflow: hidden;
+  }
+
+  .nv-stat {
+    display: flex;
+    flex-direction: column;
+    gap: var(--nv-space-1);
+    min-inline-size: 0;
+    padding: var(--nv-space-4) var(--nv-space-5);
+  }
+
+  .nv-stat-group > .nv-stat {
+    background-color: var(--nv-color-surface-inset);
+  }
+
+  .nv-stat__label {
+    font: var(--nv-font-caption);
+    color: var(--nv-color-text-tertiary);
+  }
+
+  .nv-stat__value {
+    margin: 0;
+    font: var(--nv-font-heading);

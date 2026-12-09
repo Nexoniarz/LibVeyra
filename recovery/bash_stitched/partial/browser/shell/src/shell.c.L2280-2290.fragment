@@ -1,0 +1,11 @@
+bool shell_caret_visible(const vx_shell *sh, double now)
+{
+    return fmod(now - sh->caret_epoch, 1060.0) < 530.0;
+}
+
+int vx_shell_next_timer(const vx_shell *sh, double now)
+{
+    double next = -1;
+    if (sh->focus != FOCUS_NONE) {
+        double phase = fmod(now - sh->caret_epoch, 530.0);
+        next = 530.0 - phase;

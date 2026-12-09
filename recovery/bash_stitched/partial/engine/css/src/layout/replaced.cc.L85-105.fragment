@@ -1,0 +1,21 @@
+NaturalSize natural_size_of(const Box &box, const LayoutContext &ctx)
+{
+    NaturalSize n;
+    const ap_node *el = box.node;
+    if (!el || (box.flags & Box::kGenerated)) { /* content: url(): its picture's, once there is one */
+        if (el)
+            image_natural_size(el, ctx, n);
+        return n;
+    }
+    if (ap_node_is(el, "img") || ap_node_is(el, "input")) {
+        if (!image_natural_size(el, ctx, n) && ap_node_is(el, "img")) {
+            /* no picture (yet, or it failed): as wide as its alt text, as
+               browsers show it, else nothing, not the default object size
+               (a page doesn't jump about while its images load) */
+            const char *alt = ap_node_attr(el, "alt");
+            if (alt && *alt && ctx.fonts) {
+                std::string storage;
+                ap_text_style ts = text_style_of(box.Style(), storage);
+                n.width = std::ceil(ap_text_width(ctx.fonts, &ts, alt, std::strlen(alt)));
+                n.height = float(box.Style().line_height());
+            } else {

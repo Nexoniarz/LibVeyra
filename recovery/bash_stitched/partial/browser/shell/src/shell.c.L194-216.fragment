@@ -1,0 +1,23 @@
+float shell_fragment_y(const ap_page *pg, const char *frag)
+{
+    if (!pg || !frag)
+        return -1;
+    if (!*frag || ap_ascii_ieq(frag, "top"))
+        return 0;
+    float y = ap_page_anchor(pg, frag);
+    if (y >= 0)
+        return y;
+    /* percent-decoded: #Lata_2010 written as the address bar shows it, or encoded */
+    size_t n = strlen(frag);
+    char *d = ap_xmalloc(n + 1), *w = d;
+    for (size_t i = 0; i < n; i++) {
+        int hi, lo;
+        if (frag[i] == '%' && i + 2 < n && (hi = hex_value(frag[i + 1])) >= 0 && (lo = hex_value(frag[i + 2])) >= 0) {
+            *w++ = (char)(hi * 16 + lo);
+            i += 2;
+        } else {
+            *w++ = frag[i];
+        }
+    }
+    *w = 0;
+    y = ap_page_anchor(pg, d);

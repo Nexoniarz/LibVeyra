@@ -1,0 +1,33 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/docs/deferred.md
+@@
+-  `flex-abspos-inset-cross-size-001.html`). A replaced item's content
+-  flex basis can still be clamped by its main-axis min/max during
+-  measurement (`flex-aspect-ratio-img-row-007.html`,
+-  `flex-aspect-ratio-img-column-012.html`). A column
++  `flex-abspos-inset-cross-size-001.html`). Replaced content flex bases
++  now ignore main-axis preferred/min/max sizes while preserving cross
++  constraints; a non-replaced column item's content basis still reads
++  its specified height and height limits (`flexbox-flex-basis-content-002*`). A column
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/docs/conformance.md
+@@
+ Blended stacking contexts are composited with the 16 blend modes and
+ plus-lighter (compositing-1 10). css/compositing (top level, mix-blend-mode/,
+ isolation/): 9 → 26 of 56 reftests, no losses.
++
++## 2026-11-07: unclamped replaced flex bases
++
++Replaced items' content flex bases now ignore their preferred and min/max
++main sizes, retaining cross-axis constraints. These main-axis limits are
++applied later to the hypothetical size, so they no longer distort how
++space is shared with siblings. In columns, an automatic cross size is
++measured using the final flexed main size, preserving the natural ratio.
++
++The nested HTML sweep of css-flexbox goes from 621 to 623/894 (69.7%),
++with no losses or blank passes. The gains are
++`flex-aspect-ratio-img-row-007.html` and `flex-aspect-ratio-img-column-012.html`.
++Seven fragment regressions, six failing before the fix, match Chromium:
++row min/max constraints, column minimums, preferred main sizes with
++`flex-basis: content`, and cross-axis limits. Normal ctest passes 79/79;
++ASan/UBSan `build-own` passes 75/75 at `-j2`.
+*** End Patch

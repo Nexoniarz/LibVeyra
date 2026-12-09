@@ -1,0 +1,51 @@
+#endif
+
+typedef struct {
+    char *path;
+    int index;
+    char *family; /* lowercase, " variable" dropped: "inter", "noto sans" */
+    int weight, wmin, wmax;
+    bool italic;
+    ap_font *font; /* loaded on first use */
+    bool broken;
+} face;
+
+typedef struct {
+    ap_font *font;
+    uint16_t glyph;
+    uint32_t size64;
+    int16_t weight;
+    uint8_t bold, sub;
+    bool used;
+    float advance;
+    uint8_t *mask;
+    int mx, my, mw, mh;
+    bool rendered;
+} glyph_entry;
+
+#define CACHE_SIZE 8192 /* power of two */
+#define FALLBACK_SIZE 1024
+
+typedef struct {
+    uint32_t cp;
+    int face; /* -1 = no face has it */
+    bool used;
+} fallback_entry;
+
+typedef struct chain_entry chain_entry;
+static void free_chains(ap_fonts *fs);
+
+struct ap_fonts {
+    chain_entry *chains; /* resolved family lists (CHAIN_CACHE, by hash) */
+    char **dirs;
+    size_t n_dirs;
+    char **extra_files;
+    size_t n_extra;
+    face *faces;
+    size_t n_faces, cap_faces;
+    bool scanned;
+    char **seen; /* resolved paths, against duplicate links */
+    size_t n_seen, cap_seen;
+    glyph_entry *cache;
+    size_t cache_used;
+    fallback_entry fallback[FALLBACK_SIZE];

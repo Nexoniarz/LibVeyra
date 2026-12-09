@@ -1,0 +1,20 @@
+*** Begin Patch
+*** Update File: /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/tests/layout.cc
+@@
+             CHECK(expect("image natural metadata",
+@@
+                                      "    Replaced <img> 0,0 ") + test.size + "\n", ctx));
+         }
++        LayoutContext legacy;
++        legacy.image_natural_size = [](void *, const ap_node *, float *, float *, float *) { return false; };
++        legacy.image_size = [](void *, const ap_node *, float *w, float *h) {
++            *w = 40, *h = 20;
++            return true;
++        };
++        CHECK(expect("image legacy size fallback",
++                     "<body><div style='display: grid; width: 350px; height: 250px; grid: 250px / 350px'><img></div>",
++                     "BlockFlow <body> 0,0 800x250\n"
++                     "  Grid <div> 0,0 350x250\n"
++                     "    Replaced <img> 0,0 40x20\n", legacy));
+     }
+*** End Patch

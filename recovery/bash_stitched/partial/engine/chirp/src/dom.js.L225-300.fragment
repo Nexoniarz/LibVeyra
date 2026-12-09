@@ -1,0 +1,76 @@
+}
+class MessageEvent extends Event {
+  constructor(type, init) {
+    super(type, init); init = init || {};
+    this.data = init.data; this.origin = init.origin || ''; this.source = init.source || null;
+    this.lastEventId = init.lastEventId || ''; this.ports = Object.freeze(init.ports ? [...init.ports] : []);
+  }
+}
+class CloseEvent extends Event {
+  constructor(type, init) { super(type, init); init = init || {}; this.wasClean = !!init.wasClean; this.code = init.code | 0; this.reason = init.reason || ''; }
+}
+class ErrorEvent extends Event {
+  constructor(type, init) { super(type, init); init = init || {}; this.message = init.message || ''; this.error = init.error; }
+}
+
+function capture_of(opts) { return typeof opts === 'boolean' ? opts : !!(opts && opts.capture); }
+
+class EventTarget {
+  addEventListener(type, fn, opts) {
+    if (this === undefined || this === null) return G.addEventListener(type, fn, opts); // a bare call: window's
+    if (!fn || (typeof fn !== 'function' && typeof fn.handleEvent !== 'function')) return;
+    const capture = capture_of(opts), once = !!(opts && opts.once);
+    let m = LISTENERS.get(this);
+    if (!m) LISTENERS.set(this, m = new Map());
+    let list = m.get(type);
+    if (!list) m.set(type, list = []);
+    if (list.some(l => l.fn === fn && l.capture === capture)) return;
+    const l = { fn, capture, once, gone: false };
+    list.push(l);
+    const signal = opts && opts.signal;
+    if (signal && typeof signal.addEventListener === 'function') {
+      if (signal.aborted) { l.gone = true; list.pop(); return; }
+      signal.addEventListener('abort', () => this.removeEventListener(type, fn, opts));
+    }
+  }
+  removeEventListener(type, fn, opts) {
+    if (this === undefined || this === null) return G.removeEventListener(type, fn, opts);
+    const m = LISTENERS.get(this), list = m && m.get(type);
+    if (!list) return;
+    const capture = capture_of(opts);
+    const i = list.findIndex(l => l.fn === fn && l.capture === capture);
+    if (i >= 0) { list[i].gone = true; list.splice(i, 1); }
+  }
+  dispatchEvent(ev) {
+    if (this === undefined || this === null) return G.dispatchEvent(ev);
+    if (!(ev instanceof Event)) throw new TypeError('dispatchEvent needs an Event');
+    return dispatch(this, ev);
+  }
+}
+
+// on<type> attributes: compiled once per text
+const compiled = new Map();
+function attr_handler(t, type) {
+  if (!(t instanceof Element)) return null;
+  const code = n.attr(t, 'on' + type);
+  if (code === null) return null;
+  let f = compiled.get(code);
+  if (!f) {
+    try { f = new Function('event', code); } catch (e) { n.report(e); return null; }
+    if (compiled.size < 2000) compiled.set(code, f);
+  }
+  return f;
+}
+
+function call_listeners(t, ev, phase) {
+  ev.currentTarget = t;
+  ev.eventPhase = phase;
+  if (phase !== Event.CAPTURING_PHASE) {
+    const h = HANDLERS.get(t), f = (h && h[ev.type]) || (!h || !(ev.type in h) ? attr_handler(t, ev.type) : null);
+    if (typeof f === 'function') {
+      try {
+        const r = f.call(t, ev);
+        if (r === false) ev.preventDefault();
+      } catch (e) { n.report(e); }
+      if (ev._now) return;
+    }

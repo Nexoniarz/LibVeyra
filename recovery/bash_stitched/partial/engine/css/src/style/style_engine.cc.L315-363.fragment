@@ -1,0 +1,49 @@
+                state_candidates_.emplace_back(bits, std::move(cand));
+        }
+    std::function<bool(const SelectorList &)> nested_has = [&](const SelectorList &list) {
+        for (const Selector &sel : list)
+            for (const CompoundSelector &c : sel.compounds)
+                for (const SimpleSelector &x : c.simple)
+                    if ((x.type == SimpleSelector::Type::PseudoClass && x.pseudo_class == PseudoClass::Has) ||
+                        nested_has(x.arguments))
+                        return true;
+        return false;
+    };
+    for (const RuleData &r : rules_.rules())
+        for (const CompoundSelector &c : r.selector.compounds) {
+            CompoundSelector rest = c;
+            rest.combinator = Combinator::None;
+            std::vector<SimpleSelector> hases;
+            rest.simple.clear();
+            for (const SimpleSelector &x : c.simple) {
+                if (x.type == SimpleSelector::Type::PseudoClass && x.pseudo_class == PseudoClass::Has)
+                    hases.push_back(x);
+                else if (nested_has(x.arguments))
+                    has_untracked_ = true; /* (:is(:has(...)) and the like) */
+                else if (x.type != SimpleSelector::Type::PseudoElement)
+                    rest.simple.push_back(x);
+            }
+            if (hases.empty())
+                continue;
+            bool narrow = std::any_of(rest.simple.begin(), rest.simple.end(), [](const SimpleSelector &x) {
+                return x.type == SimpleSelector::Type::TagName || x.type == SimpleSelector::Type::Id ||
+                       x.type == SimpleSelector::Type::Class || x.type == SimpleSelector::Type::Attribute;
+            });
+            if (!narrow)
+                has_untracked_ = true; /* (on any element: too many to ask each time) */
+            for (const SimpleSelector &x : hases) {
+                HasProbe probe;
+                probe.candidate.compounds.push_back(rest);
+                CompoundSelector only;
+                only.simple.push_back(x);
+                probe.has.compounds.push_back(std::move(only));
+                std::string key = probe.candidate.serialize() + "\x01" + probe.has.serialize();
+                if (seen.insert(key).second)
+                    has_probes_.push_back(std::move(probe));
+            }
+        }
+    if (has_probes_.size() > 64)
+        has_untracked_ = true;
+}
+
+std::unordered_map<const ap_node *, uint64_t> StyleEngine::has_now(const ap_doc *doc) const

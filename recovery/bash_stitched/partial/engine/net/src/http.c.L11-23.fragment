@@ -1,0 +1,13 @@
+void ap_http_response_free(ap_http_response *r)
+{
+    free(r->reason);
+    for (size_t i = 0; i < r->n_headers; i++) {
+        free(r->headers[i].name);
+        free(r->headers[i].value);
+    }
+    free(r->headers);
+    free(r->body);
+    free(r->tls_version);
+    free(r->tls_cipher);
+    free(r->cert_subject);
+    free(r->cert_issuer);

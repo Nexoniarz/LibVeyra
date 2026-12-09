@@ -1,0 +1,52 @@
+float ap_page_height(const ap_page *p)
+{
+    return p->height;
+}
+
+static bool shown(const float *k, float x, float y)
+{
+    return x >= k[2] && y >= k[3] && x < k[4] && y < k[5];
+}
+static float *item_shifts(const ap_page *p)
+{
+    if (!p->scroll_layers)
+        return NULL;
+    float *out = ap_xcalloc(p->n_items ? SHIFT_N * p->n_items : SHIFT_N, sizeof(float));
+    float stack[128][SHIFT_N];
+    int n = 0;
+    /* the shift, then the scroll containers' visible box (x0 y0 x1 y1) it's in */
+    float cur[SHIFT_N] = { 0, 0, -1e30f, -1e30f, 1e30f, 1e30f };
+    for (size_t i = 0; i < p->n_items; i++) {
+        const ap_item *it = &p->items[i];
+        memcpy(&out[SHIFT_N * i], cur, sizeof cur);
+void ap_page_free(ap_page *p)
+{
+    if (!p)
+        return;
+    aperture_css_layout_free(p->css);
+    for (size_t i = 0; i < p->n_items; i++) {
+        free(p->items[i].text);
+        free(p->items[i].glyphs);
+        free(p->items[i].alt);
+        free(p->items[i].grads);
+        free(p->items[i].filters);
+    }
+    free(p->items);
+    free(p->links);
+    free(p->scrollers);
+    free(p->anchors);
+    for (size_t i = 0; i < p->n_pool; i++)
+        free(p->pool[i]);
+    free(p->pool);
+    free(p);
+}
+
+float ap_page_height(const ap_page *p)
+{
+    return p->height;
+}
+
+bool ap_page_user_scrolls(const ap_page *p)
+{
+    return p && !p->no_user_scroll;
+}

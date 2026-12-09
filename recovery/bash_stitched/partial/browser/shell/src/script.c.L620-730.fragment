@@ -1,0 +1,111 @@
+    return ap_xstrdup(buf);
+}
+
+static void start_added(vx_shell *sh, vx_tab *t);
+
+/* After page code ran: drop a stale layout; note what it asked for; start
+ * the scripts it added. */
+static void after(vx_shell *sh, vx_tab *t, unsigned version)
+{
+    if (t->doc && t->doc->version != version) {
+        if (t->page) { /* its links point at attributes the script may have replaced */
+            ap_page_free(t->stale);
+            t->stale = t->page; /* (only its styles are used again) */
+            t->page = NULL;
+            free(sh->hover_link);
+            sh->hover_link = NULL;
+        }
+        shell_sheets_scan(sh, t); /* stylesheet <link>s it added */
+        char *title = ap_doc_title(t->doc); /* document.title = ... names the tab */
+        if (*title && (!t->title || strcmp(title, t->title) != 0)) {
+            free(t->title);
+        char *url = t->mod_local[k], *code = t->mod_local_code[k];
+        unsigned v = t->doc->version;
+        t->js_adding = true; /* no recursion: the loop takes what this hands over next */
+        ap_chirp_module_arrived(t->js, url, code, t->mod_local_len[k], NULL);
+        t->js_adding = false;
+        free(url);
+        free(code);
+        if (t->doc->version != v)
+            after(sh, t, v);
+    }
+}
+
+/* What one tab's scripts asked for: windows (the popup policy decides; one
+ * click opens at most one), then where to go. */
+static void tab_actions(vx_shell *sh, uint64_t id)
+{
+    vx_tab *t = tab_of(sh, id);
+    unsigned gen = t->gen;
+    vx_open_req *opens = t->js_open;
+    size_t n_opens = t->n_js_open;
+    t->js_open = NULL;
+    t->n_js_open = 0;
+    char *origin = n_opens ? origin_of(t->url) : NULL;
+    double now = ap_time_ms(); /* the clock input events stamp activation with */
+    for (size_t i = 0; i < n_opens; i++) {
+        if (vx_profile_popup_decide(sh->p, origin, &sh->activation, now) == AP_POPUP_OPEN) {
+            shell_open_from_page(sh, id, opens[i].url, true);
+        } else {
+            ap_popup_manager_add(vx_profile_popups(sh->p), id, opens[i].url, origin, opens[i].target,
+                                 opens[i].features, now);
+            vx_shell_toast(sh, "Blocked a popup", opens[i].url);
+        }
+        free(opens[i].url);
+        free(opens[i].target);
+        free(opens[i].features);
+    }
+    free(opens);
+    free(origin);
+    t = tab_of(sh, id); /* a new tab moves the array */
+    if (t && t->gen == gen && t->js_nav) {
+        char *to = t->js_nav;
+        t->js_nav = NULL;
+        shell_open_from_page(sh, id, to, false);
+        free(to);
+    }
+}
+
+void shell_js_after(vx_shell *sh, vx_tab *t, unsigned version)
+{
+    after(sh, t, version);
+}
+
+bool shell_page_actions(vx_shell *sh)
+{
+    bool any = false;
+    /* each one may open tabs or load pages: look again from the start every time */
+    for (int rounds = 0; sh->page_actions && rounds < 64; rounds++) {
+        sh->page_actions = false;
+        for (size_t i = 0; i < sh->n_tabs; i++)
+            if (sh->tabs[i].js_nav || sh->tabs[i].n_js_open) {
+{
+    while (t->js && t->next_script < t->n_parser_scripts) {
+        vx_script *s = &t->scripts[t->next_script];
+        if (s->module) {
+            if (!s->module_started) {
+                s->module_started = true;
+                unsigned version = t->doc->version;
+                const ap_node *el = s->el;
+                bool now = ap_chirp_run_module(t->js, s->url, s->code, s->len, el);
+                after(sh, t, version); /* s may have moved */
+                s = &t->scripts[t->next_script];
+                if (now)
+                    s->module_done = true;
+            }
+            if (!s->module_done)
+                return; /* its imports are coming */
+            t->next_script++;
+            continue;
+        }
+        if (s->url && !s->ready && !s->failed)
+            return; /* waiting for it */
+        t->next_script++;
+        if (!s->code)
+            continue;
+        unsigned version = t->doc->version;
+        char *code = s->code;
+        size_t len = s->len;
+        s->code = NULL;
+        char name[300];
+        snprintf(name, sizeof(name), "%s", s->url ? s->url : "inline script");

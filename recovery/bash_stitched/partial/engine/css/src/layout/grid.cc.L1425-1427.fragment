@@ -1,0 +1,3 @@
+void GridLayout::size_tracks(std::vector<Track> &tracks, bool columns, SizingMode mode,
+                             std::optional<LayoutUnit> available, LayoutUnit gap)
+{

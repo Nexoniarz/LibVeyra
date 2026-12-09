@@ -1,0 +1,71 @@
+        ap_buf_puts(b, "none\"");
+        return;
+    }
+    put_color(b, c);
+    ap_buf_putc(b, '"');
+    if ((c >> 24) != 255 && alpha_of)
+        ap_buf_printf(b, " %s-opacity=\"%.3f\"", name, (double)(c >> 24) / 255);
+}
+
+/* SVG's mixed-case names, which the HTML parser lowered (HTML's own adjustment table) */
+static const char *const CASED[] = {
+    "attributeName", "attributeType", "baseFrequency", "baseProfile", "calcMode", "clipPathUnits", "diffuseConstant",
+    "edgeMode", "filterUnits", "glyphRef", "gradientTransform", "gradientUnits", "kernelMatrix", "kernelUnitLength",
+    "keyPoints", "keySplines", "keyTimes", "lengthAdjust", "limitingConeAngle", "markerHeight", "markerUnits",
+    "markerWidth", "maskContentUnits", "maskUnits", "numOctaves", "pathLength", "patternContentUnits",
+    "patternTransform", "patternUnits", "pointsAtX", "pointsAtY", "pointsAtZ", "preserveAlpha",
+    "preserveAspectRatio", "primitiveUnits", "refX", "refY", "repeatCount", "repeatDur", "requiredExtensions",
+    "requiredFeatures", "specularConstant", "specularExponent", "spreadMethod", "startOffset", "stdDeviation",
+    "stitchTiles", "surfaceScale", "systemLanguage", "tableValues", "targetX", "targetY", "textLength", "viewBox",
+    "viewTarget", "xChannelSelector", "yChannelSelector", "zoomAndPan",
+    /* elements */
+    "altGlyph", "altGlyphDef", "altGlyphItem", "animateColor", "animateMotion", "animateTransform", "clipPath",
+    "feBlend", "feColorMatrix", "feComponentTransfer", "feComposite", "feConvolveMatrix", "feDiffuseLighting",
+    "feDisplacementMap", "feDistantLight", "feDropShadow", "feFlood", "feFuncA", "feFuncB", "feFuncG", "feFuncR",
+    "feGaussianBlur", "feImage", "feMerge", "feMergeNode", "feMorphology", "feOffset", "fePointLight",
+    "feSpecularLighting", "feSpotLight", "feTile", "feTurbulence", "foreignObject", "glyphRef", "linearGradient",
+    "radialGradient", "textPath", NULL,
+};
+
+static const char *cased(const char *name)
+{
+    for (int i = 0; CASED[i]; i++)
+        if (ap_ascii_ieq(name, CASED[i]))
+            return CASED[i];
+    return name;
+}
+
+/* the parser may have kept SVG's case ("viewBox") or lowered it */
+static const char *view_box_attr(const ap_node *el)
+{
+    const char *v = ap_node_attr(el, "viewbox");
+    return v ? v : ap_node_attr(el, "viewBox");
+}
+
+static const ap_node *find_id(const ap_node *n, const char *id)
+{
+    for (; n; n = n->next) {
+        if (n->type == AP_NODE_ELEMENT) {
+            const char *v = ap_node_attr(n, "id");
+            if (v && strcmp(v, id) == 0)
+                return n;
+            const ap_node *in = find_id(n->first, id);
+            if (in)
+                return in;
+        }
+    }
+    return NULL;
+}
+
+static const ap_node *use_target(const ap_node *use)
+{
+    const char *href = ap_node_attr(use, "href");
+    if (!href)
+        href = ap_node_attr(use, "xlink:href");
+    if (!href || href[0] != '#' || !use->doc || !use->doc->root)
+        return NULL;
+    return find_id(use->doc->root->first, href + 1);
+}
+
+typedef struct {
+    ap_ctx *x;

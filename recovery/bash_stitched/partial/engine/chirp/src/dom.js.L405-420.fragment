@@ -1,0 +1,16 @@
+// (createElement('_') is fine: mozilla.org, vimeo, kickstarter, patreon...)
+function valid_element_name(t) {
+  return /^[A-Za-z][^\s\/>\0]*$/.test(t) || /^[:_\u0080-\uFFFF][A-Za-z0-9\-.:_\u0080-\uFFFF]*$/.test(t);
+}
+class NodeList extends Array {
+  item(i) { return this[i] === undefined ? null : this[i]; }
+  // (HTMLCollection's: the first element whose id, or name, is this)
+  namedItem(name) {
+    name = String(name);
+    if (!name) return null;
+    return this.find(e => e && e.nodeType === 1 && n.attr(e, 'id') === name) ||
+      this.find(e => e && e.nodeType === 1 && n.attr(e, 'name') === name) || null;
+  }
+  static get [Symbol.species]() { return Array; }
+}
+function list(a) { const l = new NodeList(); for (const x of a) l.push(x); return l; }

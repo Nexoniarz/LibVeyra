@@ -1,0 +1,25 @@
+  .nv-nav--vertical {
+    position: sticky;
+    inset-block-start: 0;
+
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--nv-space-1);
+    inline-size: 15rem;
+    block-size: 100svh;
+    flex-wrap: nowrap;
+    padding: var(--nv-space-4) var(--nv-space-3);
+    /* A sidebar is a pane of the canvas rather than chrome over content, so it
+       stays mostly opaque — but it lets the light of the canvas through, which
+       is what stops it reading as a grey slab beside the page. */
+    background-color: color-mix(in oklab, var(--nv-color-background-subtle) 72%, transparent);
+    background-image: var(--nv-sheen-surface);
+    backdrop-filter: var(--nv-backdrop-frosted);
+    -webkit-backdrop-filter: var(--nv-backdrop-frosted);
+    border-block-end: 0;
+    border-inline-end: var(--nv-border-width) solid var(--nv-color-border-subtle);
+    box-shadow: none;
+    overflow-y: auto;
+  }
+
+  .nv-nav--vertical .nv-nav__list {

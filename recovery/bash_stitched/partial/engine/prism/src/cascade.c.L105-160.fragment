@@ -1,0 +1,56 @@
+    }
+    return sheet && !alternate;
+}
+
+static bool in_template(const ap_node *n)
+{
+    for (const ap_node *a = n->parent; a; a = a->parent)
+        if (ap_node_is(a, "template"))
+            return true;
+    return false;
+}
+
+prism_styler *prism_styler_for_doc(const ap_doc *doc, prism_linked_fn linked, void *ctx)
+{
+    prism_styler *st = prism_styler_new();
+    if (!doc)
+        return st;
+    for (const ap_node *n = doc->root; n; n = ap_node_next_in(n, doc->root)) {
+        if (n->type != AP_NODE_ELEMENT || in_template(n))
+            continue;
+        if (ap_node_is(n, "style")) {
+            const char *type = ap_node_attr(n, "type");
+            if (type && *type && !ieq(type, "text/css"))
+                continue;
+            char *text = ap_node_text_content(n);
+            prism_sheet *s = prism_sheet_parse(text, strlen(text));
+            free(text);
+            st->owned = ap_xrealloc(st->owned, (st->n_owned + 1) * sizeof(*st->owned));
+            st->owned[st->n_owned++] = s;
+            prism_styler_add(st, s, PRISM_AUTHOR, ap_node_attr(n, "media"));
+        } else if (linked && prism_is_stylesheet_link(n)) {
+            const prism_sheet *s = linked(ctx, n);
+            if (s)
+                prism_styler_add(st, s, PRISM_AUTHOR, ap_node_attr(n, "media"));
+        }
+    }
+    return st;
+}
+
+/* --- layer order ----------------------------------------------------------------- */
+
+typedef struct lnode lnode;
+struct lnode {
+    char *seg;
+    lnode **kids;
+    size_t n;
+    unsigned rank;
+};
+
+static lnode *lnode_child(arena *a, lnode *p, const char *seg, size_t len)
+{
+    for (size_t i = 0; i < p->n; i++)
+        if (strlen(p->kids[i]->seg) == len && strncmp(p->kids[i]->seg, seg, len) == 0)
+            return p->kids[i];
+    lnode *n = arena_alloc(a, sizeof(*n));
+    n->seg = arena_strndup(a, seg, len);

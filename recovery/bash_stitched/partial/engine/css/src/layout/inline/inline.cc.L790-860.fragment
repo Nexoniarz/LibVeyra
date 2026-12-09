@@ -1,0 +1,71 @@
+        LayoutUnit line_left = inline_start + (room.line_left - bfc.content_left);
+        for (size_t k = item; k < i1; k++)
+            if (list[k].type == InlineItem::OutOfFlow) {
+                float x = x0 + (list[k].start > pos ? items.width(pos, list[k].start) : 0);
+                oof.push_back({ list[k].box, { line_left + LayoutUnit(x), LayoutUnit(block) } });
+            }
+        auto line = std::make_shared<PhysicalLineBoxFragment>();
+        std::vector<OofCandidate> line_oof;
+        if (builder.build(pos, end, item, i1, x0, last, forced, open_boxes, *line, room.Width(), line_oof)) {
+            for (const OofCandidate &o : line_oof)
+                oof.push_back({ o.box, PhysicalOffset { line_left, LayoutUnit(block) } + o.static_position });
+            if (!first_baseline)
+                first_baseline = LayoutUnit(block) + line->baseline;
+            last_baseline = LayoutUnit(block) + line->baseline;
+            out.push_back({ line, { line_left, LayoutUnit(block) } });
+            block += line->size.height.ToFloat();
+            first = false;
+        }
+        for (size_t k : below)
+            put_float(k, block);
+        if (end <= pos && i1 == item)
+            break; /* nothing taken: done */
+        pos = end;
+        item = next_item;
+    }
+    return LayoutUnit(block);
+}
+
+MinMaxSizes inline_min_max_sizes(const Box &container, const LayoutContext &ctx)
+{
+    MinMaxSizes out;
+    const ComputedStyle &cs = container.Style();
+    float indent = text_indent_of(cs, LayoutUnit()).ToFloat();
+    for (ItemsMode mode : { ItemsMode::MinContent, ItemsMode::MaxContent }) {
+        InlineItems items(container, LayoutUnit(), ctx, mode);
+        if (items.empty())
+            continue;
+        std::vector<Opportunity> opps = opportunities(items, cs, mode == ItemsMode::MinContent);
+        float best = 0;
+        uint32_t start = 0;
+        bool first = true;
+        for (const Opportunity &o : opps) {
+            if (mode == ItemsMode::MaxContent && !o.forced && o.at != items.text().size())
+                continue;
+            uint32_t a = start;
+            while (a < o.at && items.collapsible_space(a))
+                a++;
+            uint32_t e = trim_end(items, a, o.at, true);
+            float w = items.width(a, e) + (first ? indent : 0);
+            best = std::max(best, w);
+            start = o.at;
+            if (o.forced || mode == ItemsMode::MaxContent)
+                first = false;
+            if (mode == ItemsMode::MinContent)
+                first = false;
+        }
+        LayoutUnit v = LayoutUnit::FromFloatCeil(best);
+        if (mode == ItemsMode::MinContent)
+            out.min_size = v;
+        else
+            out.max_size = v;
+    }
+    /* floats among the content: each as wide as it needs for min-content,
+       all side by side with the text for max-content */
+    auto walk = [&](auto &&self, const Box &parent) -> void {
+        for (const Box *b = parent.FirstChild(); b; b = b->NextSibling()) {
+            if (b->IsFloating()) {
+                MinMaxSizes f = compute_min_max_sizes(*b, ctx);
+                LayoutUnit m = compute_margins(b->Style(), LayoutUnit()).InlineSum();
+                out.min_size = std::max(out.min_size, f.min_size + m);
+                out.max_size += f.max_size + m;

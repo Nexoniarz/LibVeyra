@@ -1,0 +1,46 @@
+  decode(buf) { return buf ? n.utf8(buf) : ''; }
+}
+
+function env() { return n.env(); }
+const ua = n.ua();
+const platform = /Windows/.test(ua) ? 'Win32' : /Mac/.test(ua) ? 'MacIntel' : /Android/.test(ua) ? 'Linux armv8l' :
+  /Linux|X11/.test(ua) ? 'Linux x86_64' : '';
+const languages = Object.freeze(n.languages().split(',').map(s => s.trim()).filter(Boolean));
+const navigator = Object.freeze({
+  userAgent: ua,
+  appVersion: ua.replace(/^Mozilla\//, ''),
+  appName: 'Netscape', appCodeName: 'Mozilla', product: 'Gecko',
+  vendor: /Chrome\//.test(ua) ? 'Google Inc.' : '',
+  platform,
+  language: languages[0] || 'en-US',
+  languages,
+  cookieEnabled: true,
+  onLine: true,
+  doNotTrack: null,
+  // fixed values: the real ones would tell sites about the machine
+  hardwareConcurrency: 4,
+  maxTouchPoints: 0,
+  webdriver: false,
+  pdfViewerEnabled: false,
+  plugins: Object.freeze([]),
+  mimeTypes: Object.freeze([]),
+  javaEnabled() { return false; },
+  sendBeacon() { return false; },
+  vibrate() { return false; },
+  // pages don't read the clipboard; writes need the user (not wired yet)
+  clipboard: Object.freeze({
+    read: () => Promise.reject(new DOMException('Reading the clipboard is not allowed', 'NotAllowedError')),
+    readText: () => Promise.reject(new DOMException('Reading the clipboard is not allowed', 'NotAllowedError')),
+    write: () => Promise.reject(new DOMException('Writing the clipboard is not supported yet', 'NotAllowedError')),
+    writeText: () => Promise.reject(new DOMException('Writing the clipboard is not supported yet', 'NotAllowedError')),
+    addEventListener() {}, removeEventListener() {},
+  }),
+});
+
+const window_props = {
+  window: G, self: G, top: G, parent: G, frames: G, opener: null, closed: false, frameElement: null, length: 0,
+  name: '', status: '', origin: '',
+  Event, CustomEvent, UIEvent, MouseEvent, KeyboardEvent, FocusEvent, InputEvent, PointerEvent, MessageEvent,
+  ErrorEvent, EventTarget, Node, Element, HTMLElement, HTMLUnknownElement, SVGElement, CharacterData, Text,
+  Comment, CDATASection, ProcessingInstruction, DocumentType, DocumentFragment, Document, HTMLDocument, NodeList, HTMLCollection: NodeList,
+  DOMTokenList, CSSStyleDeclaration, Attr, DOMException, URL, URLSearchParams, Location, Storage, MediaQueryList,
