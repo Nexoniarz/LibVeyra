@@ -371,6 +371,8 @@ void serialize(const Value &v, std::string &out)
     case ValueKind::RelativeColor:
     case ValueKind::ColorMix:
     case ValueKind::Gradient:
+        if (!v.text.empty()) { out += v.text; break; } /* the source, as written */
+        [[fallthrough]];
     case ValueKind::Shape:
         /* serialized by their own stages (color.cc, images.cc, shapes.cc); until those exist: as a function */
         out += v.id != ValueId::Invalid ? std::string(value_name(v.id)) : v.text;

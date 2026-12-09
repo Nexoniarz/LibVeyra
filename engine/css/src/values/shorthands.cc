@@ -687,6 +687,35 @@ bool grid_lines(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand
 
 
 /* container: <container-name> [ / <container-type> ]? */
+/* font-synthesis: none | [ weight || style || small-caps || position ] (oblique-only counts as style) */
+bool font_synthesis_shorthand(PropertyId sh, Stream &s, const Context &, std::vector<Longhand> &out)
+{
+    bool weight = false, style = false, caps = false, any = false;
+    std::vector<std::string> seen;
+    for (;;) {
+        const Token &t = s.peek();
+        if (t.type != TokenType::Ident) break;
+        std::string w;
+        for (char ch : t.value) w.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+        if (w == "none" && !any) { s.consume_including_ws(); any = true; break; }
+        if (w != "weight" && w != "style" && w != "small-caps" && w != "position" && w != "oblique-only") break;
+        if (std::find(seen.begin(), seen.end(), w) != seen.end()) return false;
+        seen.push_back(w);
+        if (w == "weight") weight = true;
+        else if (w == "style" || w == "oblique-only") style = true;
+        else if (w == "small-caps") caps = true;
+        any = true;
+        s.consume_including_ws();
+    }
+    if (!any)
+        return false;
+    auto kw = [](bool on) { return Value::keyword(on ? V::Auto : V::None); };
+    add_longhand(out, P::FontSynthesisWeight, sh, kw(weight));
+    add_longhand(out, P::FontSynthesisStyle, sh, kw(style));
+    add_longhand(out, P::FontSynthesisSmallCaps, sh, kw(caps));
+    return true;
+}
+
 bool container_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
 {
     LocalContext local;
@@ -1011,6 +1040,7 @@ bool parse_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Lon
     case P::GridTemplate: return grid_template_shorthand(sh, s, c, out);
     case P::Grid: return grid_shorthand(sh, s, c, out);
     case P::Container: return container_shorthand(sh, s, c, out);
+    case P::FontSynthesis: return font_synthesis_shorthand(sh, s, c, out);
     case P::FontVariant: return font_variant_shorthand(sh, s, c, out);
     case P::Columns: return any_order(sh, s, c, { { P::ColumnWidth, { P::ColumnWidth } }, { P::ColumnCount, { P::ColumnCount } } }, out);
     case P::ContainIntrinsicSize: return two_values(sh, s, c, out);
@@ -1049,7 +1079,7 @@ bool shorthand_supported(PropertyId id)
         P::Transition, P::Animation, P::TextDecoration, P::ListStyle, P::BorderClip, P::BorderTopRadius,
         P::BorderRightRadius, P::BorderBottomRadius, P::BorderLeftRadius, P::MinSize, P::MaxSize, P::TextSpacing,
         P::WhiteSpace, P::TextWrap, P::GridTemplate, P::Grid, P::Container, P::FontVariant, P::Columns,
-        P::ContainIntrinsicSize, P::WebkitTextStroke, P::All, P::GridRow, P::GridColumn, P::GridArea, P::BackgroundPosition, P::MaskPosition, P::Mask, P::BorderImage,
+        P::ContainIntrinsicSize, P::FontSynthesis, P::WebkitTextStroke, P::All, P::GridRow, P::GridColumn, P::GridArea, P::BackgroundPosition, P::MaskPosition, P::Mask, P::BorderImage,
     };
     return std::find(std::begin(kList), std::end(kList), id) != std::end(kList);
 }

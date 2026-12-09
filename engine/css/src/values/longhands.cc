@@ -3,6 +3,7 @@
  * from the specs, in the order the properties are used by a GUI first. A property with no
  * grammar yet takes nothing (longhand_supported says which); docs/css-engine.md has the list. */
 #include "longhands.h"
+#include "gradient.h"
 
 #include "color.h"
 #include "spec_only.h"
@@ -484,7 +485,7 @@ Maybe easing(Stream &s, const Context &c)
 }
 
 /* an <image>: url() for now, and gradients kept as their source until images.cc exists */
-Maybe image(Stream &s, const Context &)
+Maybe image(Stream &s, const Context &c)
 {
     if (Maybe u = consume_url(s))
         return u;
@@ -497,6 +498,14 @@ Maybe image(Stream &s, const Context &)
         v.kind = ValueKind::Gradient;
         v.id = t.id;
         size_t at = s.save();
+        {
+            std::string fname(t.value);
+            for (char &ch : fname) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            Stream probe = s;
+            Stream inner = probe.block();
+            if (!valid_gradient(fname, inner, c))
+                return std::nullopt;
+        }
         s.block();
         v.text = s.text_since(at); /* the source, until images.cc parses it */
         s.consume_ws();
