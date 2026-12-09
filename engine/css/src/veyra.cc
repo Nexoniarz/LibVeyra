@@ -97,8 +97,14 @@ std::unique_ptr<css::LayoutBox> Engine::layout(const css::LayoutHost &host, Elem
 std::string Engine::computed(ElementHandle element, std::string_view property) const
 {
     const ComputedStyle *s = engine_->style(element);
+    if (!s)
+        return {};
+    if (property.size() > 2 && property[0] == '-' && property[1] == '-') { /* a custom property */
+        auto it = s->custom().find(std::string(property));
+        return it == s->custom().end() ? std::string() : it->second;
+    }
     css::PropertyId id = css::property_by_name(property);
-    if (!s || id == css::PropertyId::Invalid)
+    if (id == css::PropertyId::Invalid)
         return {};
     return css::serialize(s->get(id));
 }

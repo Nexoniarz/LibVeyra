@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(LibVeyra CXX)
+project(LibVeyra C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -49,6 +49,7 @@ add_library(veyra_css
   engine/css/src/paint/gradient.cc
   engine/css/src/paint/transform.cc
   engine/css/src/veyra.cc
+  engine/css/src/veyra_c.cc
   engine/css/src/values/shorthands.cc
   engine/css/src/values/spec_only.cc
   engine/css/src/compute/colors.cc)
@@ -67,3 +68,9 @@ foreach(b keywords_bench tokenizer_bench)
   add_executable(${b} engine/css/bench/${b}.cc)
   target_link_libraries(${b} veyra_css)
 endforeach()
+
+add_executable(c_api_test engine/css/tests/c_api_test.c)
+target_link_libraries(c_api_test veyra_css)
+set_target_properties(c_api_test PROPERTIES LINKER_LANGUAGE CXX C_STANDARD 99)
+target_compile_options(c_api_test PRIVATE -Wall -Wextra -Werror -pedantic)
+add_test(NAME c_api_test COMMAND c_api_test)
