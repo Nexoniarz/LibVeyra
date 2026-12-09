@@ -125,6 +125,21 @@ uint8_t decoration_mask(const ComputedStyle &s)
     return bit(v);
 }
 
+/* 1 = left float, 2 = right float, 0 = not floated (absolute boxes are never floats) */
+int float_side(const ComputedStyle &s)
+{
+    const Value &f = s.get(P::Float);
+    if (f.kind != ValueKind::Keyword || out_of_flow(s)) return 0;
+    bool rtl = is_kw(s.get(P::Direction), V::Rtl);
+    switch (f.id) {
+    case V::Left: return 1;
+    case V::Right: return 2;
+    case V::InlineStart: return rtl ? 2 : 1;
+    case V::InlineEnd: return rtl ? 1 : 2;
+    default: return 0;
+    }
+}
+
 bool is_fixed(const ComputedStyle &s) { return is_kw(s.get(P::Position), V::Fixed); }
 
 /* does the element contain absolutely positioned descendants? */
@@ -255,7 +270,7 @@ bool first_baseline(const LayoutBox &b, double &out, const ComputedStyle *&st, E
 /* ---- inline items ---- */
 
 struct Item {
-    enum Kind { Word, Space, Open, Close, Atom, Break } kind = Word;
+    enum Kind { Word, Space, Open, Close, Atom, Break, Float } kind = Word;
     std::string text;
     double width = 0;
     bool collapsible = true;   /* Space */
@@ -425,6 +440,10 @@ struct Layouter {
         Disp d = display_of(*cs);
         if (d != Disp::None && out_of_flow(*cs)) { if (!c.intrinsic) add_abs(n, *cs, static_x, static_y); return; }
         if (d == Disp::None) return;
+        if (float_side(*cs)) {
+            if (!c.intrinsic) { Item f; f.kind = Item::Float; f.style = cs; f.node = n; c.items.push_back(f); }
+            return;
+        }
         if (d == Disp::Contents) {
             for (ElementHandle k = host.first_node(n); k; k = host.next_node(k))
                 collect_node(c, k, parent, parent_style);
@@ -531,6 +550,7 @@ struct Layouter {
             case Item::Open: case Item::Close: line += i.width; word += i.width; break;
             case Item::Atom: line += i.width; end_word(); longest = std::max(longest, i.min_w); break;
             case Item::Break: end_word(); r.max = std::max(r.max, line); line = 0; break;
+            case Item::Float: break;
             }
         }
         end_word();
@@ -707,6 +727,72 @@ struct Layouter {
     }
 
     /* ---- blocks ---- */
+
+    /* ---- floats ---- */
+    struct FloatBox { Rect mb; bool left; };
+    std::vector<FloatBox> floats; /* of the current block formatting context, in absolute coordinates */
+
+    void fit(double y, double h, double lo, double hi, double &L, double &R) const
+    {
+        L = lo; R = hi;
+        double y2 = y + std::max(h, 0.01);
+        for (const FloatBox &f : floats)
+            if (f.mb.y < y2 && f.mb.bottom() > y) {
+                if (f.left) L = std::max(L, f.mb.right());
+                else R = std::min(R, f.mb.x);
+            }
+    }
+
+    /* the lowest bottom edge among floats ending below y, or y if none */
+    double next_float_bottom(double y) const
+    {
+        double nb = kInf;
+        for (const FloatBox &f : floats)
+            if (f.mb.bottom() > y) nb = std::min(nb, f.mb.bottom());
+        return nb == kInf ? y : nb;
+    }
+
+    double clear_bottom(const ComputedStyle &s) const
+    {
+        const Value &c = s.get(P::Clear);
+        if (c.kind != ValueKind::Keyword || floats.empty()) return 0;
+        bool rtl = is_kw(s.get(P::Direction), V::Rtl);
+        bool l = c.id == V::Left || c.id == V::Both || (c.id == V::InlineStart && !rtl) || (c.id == V::InlineEnd && rtl);
+        bool r = c.id == V::Right || c.id == V::Both || (c.id == V::InlineStart && rtl) || (c.id == V::InlineEnd && !rtl);
+        double bottom = 0;
+        for (const FloatBox &f : floats)
+            if ((f.left && l) || (!f.left && r)) bottom = std::max(bottom, f.mb.bottom());
+        return bottom;
+    }
+
+    void place_float(LayoutBox &owner, ElementHandle n, const ComputedStyle &cs, double cx, double cw, double y)
+    {
+        auto box = std::make_unique<LayoutBox>();
+        std::vector<Deco> saved;
+        saved.swap(deco_stack);
+        layout_atom(*box, n, cs, cw);
+        deco_stack.swap(saved);
+        Rect mb = box->margin_box();
+        bool left = float_side(cs) == 1;
+        y = std::max(y, clear_bottom(cs));
+        for (const FloatBox &f : floats) y = std::max(y, f.mb.y); /* never above an earlier float */
+        double L = cx, R = cx + cw;
+        for (int guard = 0; guard < 10000; guard++) {
+            fit(y, mb.h, cx, cx + cw, L, R);
+            bool narrowed = L > cx + 1e-9 || R < cx + cw - 1e-9;
+            if (R - L >= mb.w - 0.001 || !narrowed) break;
+            double nb = kInf, y2 = y + std::max(mb.h, 0.01);
+            for (const FloatBox &f : floats)
+                if (f.mb.y < y2 && f.mb.bottom() > y) nb = std::min(nb, f.mb.bottom());
+            if (nb == kInf || nb <= y) break;
+            y = nb;
+        }
+        double x = left ? L : R - mb.w;
+        translate(*box, x - mb.x, y - mb.y);
+        floats.push_back({ { x, y, mb.w, mb.h }, left });
+        owner.floats.push_back(box.get());
+        owner.atoms.push_back(std::move(box));
+    }
 
     void layout_atom(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double avail)
     {
@@ -897,6 +983,12 @@ struct Layouter {
         bool top_open = !bfc && b.border_width.top == 0 && b.padding.top == 0;
         bool bottom_open = !bfc && b.border_width.bottom == 0 && b.padding.bottom == 0 && std::isnan(explicit_h) && min_h == 0;
 
+        if (!anonymous && !floats.empty()) {
+            double cb = clear_bottom(s);
+            if (cb > flow.cursor + flow.acc.value()) { flow.resolve(); flow.cursor = cb; }
+        }
+        std::vector<FloatBox> outer_floats;
+        if (bfc) outer_floats.swap(floats);
         flow.acc.add(b.margin.top);
         if (top_open) {
             flow.pending.push_back(&b);
@@ -953,6 +1045,11 @@ struct Layouter {
         if (!std::isnan(explicit_h)) ch = explicit_h;
         else if (unresolved_empty) ch = 0;
         else ch = std::max(0.0, flow.cursor - content_top);
+        if (bfc) {
+            if (std::isnan(explicit_h))
+                for (const FloatBox &f : floats) ch = std::max(ch, f.mb.bottom() - content_top);
+            floats.swap(outer_floats);
+        }
         ch = std::max(min_h, std::min(ch, max_h));
         b.border.h = b.border_width.top + b.padding.top + ch + b.padding.bottom + b.border_width.bottom;
         if (!bottom_open) {
@@ -1015,7 +1112,7 @@ struct Layouter {
             const ComputedStyle *cs = host.is_text(n) ? nullptr : style_of(n);
             if (cs && display_of(*cs) != Disp::None && out_of_flow(*cs)) {
                 add_abs(n, *cs, cx, flow.cursor + flow.acc.value());
-            } else if (cs && display_of(*cs) == Disp::Block && !out_of_flow(*cs)) {
+            } else if (cs && display_of(*cs) == Disp::Block && !out_of_flow(*cs) && !float_side(*cs)) {
                 flush();
                 auto child = std::make_unique<LayoutBox>();
                 block(*child, n, *cs, cw, cbh, cx, flow, establishes_bfc(*cs), false, false);
@@ -1454,6 +1551,22 @@ struct Layouter {
         double x = 0;
         bool first_line = true, line_has_content = false;
         double line_start = first_line ? indent : 0;
+        double lx = 0, lw = cw; /* the current line's inset and width, narrowed by floats */
+        auto line_top = [&] { return flow.cursor + flow.acc.value(); };
+        auto refit = [&] {
+            lx = 0; lw = cw;
+            if (floats.empty()) return;
+            double L, R;
+            fit(line_top(), strut_above + strut_below, cx, cx + cw, L, R);
+            lx = L - cx; lw = std::max(0.0, R - L);
+        };
+        std::vector<std::pair<ElementHandle, const ComputedStyle *>> deferred; /* floats met on a line that has content */
+        auto place_deferred = [&] {
+            for (auto &d : deferred) place_float(b, d.first, *d.second, cx, cw, line_top());
+            deferred.clear();
+            refit();
+        };
+        refit();
 
         auto finish = [&](bool force_empty) {
             while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
@@ -1473,16 +1586,16 @@ struct Layouter {
             }
             flow.resolve();
             double used = x;
-            double off = align == 1 ? (cw - used) / 2 : align == 2 ? cw - used : 0;
-            if (off < 0 || (align != 0 && used > cw)) off = 0;
+            double off = align == 1 ? (lw - used) / 2 : align == 2 ? lw - used : 0;
+            if (off < 0 || (align != 0 && used > lw)) off = 0;
             if (rtl && align == 0) off = 0;
             LineBox lb;
-            lb.rect = { cx, flow.cursor, cw, above + below };
+            lb.rect = { cx + lx, flow.cursor, lw, above + below };
             lb.baseline = flow.cursor + above;
             TextRun *cur = nullptr;
             for (Placed &p : line) {
                 const Item &i = p.item;
-                double px_ = cx + off + p.x;
+                double px_ = cx + lx + off + p.x;
                 if (i.kind == Item::Word || i.kind == Item::Space) {
                     if (!cur || cur->style != i.style || cur->node != i.node || cur->deco != i.deco || cur->deco_style != i.deco_style) {
                         TextRun r;
@@ -1512,6 +1625,8 @@ struct Layouter {
             first_line = false;
             line_has_content = false;
             line_start = 0;
+            refit();
+            place_deferred();
         };
 
         x = line_start;
@@ -1530,9 +1645,23 @@ struct Layouter {
                 line.push_back({ it, x });
                 x += it.width;
                 break;
+            case Item::Float:
+                if (line_has_content) deferred.push_back({ it.node, it.style });
+                else { place_float(b, it.node, *it.style, cx, cw, line_top()); refit(); }
+                break;
             case Item::Word: case Item::Atom: {
                 bool wrap = it.kind == Item::Atom || it.can_wrap;
-                if (wrap && line_has_content && x + it.width > cw + 0.001) {
+                if (!line_has_content && !floats.empty() && lw < cw) {
+                    /* no room for it beside the floats: go down to where there is */
+                    for (int guard = 0; guard < 64 && x + it.width > lw + 0.001; guard++) {
+                        double top = line_top(), nb = next_float_bottom(top);
+                        if (nb <= top) break;
+                        flow.resolve();
+                        flow.cursor = nb;
+                        refit();
+                    }
+                }
+                if (wrap && line_has_content && x + it.width > lw + 0.001) {
                     std::vector<Placed> carry;
                     while (!line.empty() && line.back().item.kind == Item::Open) { carry.push_back(line.back()); line.pop_back(); }
                     while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
@@ -1550,6 +1679,7 @@ struct Layouter {
             }
         }
         if (!line.empty() || line_has_content) finish(false);
+        place_deferred();
         return !b.lines.empty();
     }
 };

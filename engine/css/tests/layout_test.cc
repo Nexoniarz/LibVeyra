@@ -428,6 +428,44 @@ int main()
         near("marker ends at the content edge", d.get("a")->marker.x + d.get("a")->marker.width, d.get("a")->content().x);
         near("marker on first baseline", d.get("a")->marker.baseline, d.get("a")->lines[0].baseline);
     }
+
+    /* floats */
+    {
+        Doc d(std::string(BODY0) + "<div id=c style=\"width:200px\"><div id=f style=\"float:left;width:50px;height:40px\"></div><div id=g style=\"float:right;width:30px;height:20px\"></div><p id=p style=\"margin:0\">aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj kkkk llll mmmm nnnn oooo pppp qqqq</p></div></body>");
+        near("left float x", d.get("f")->border.x, 0);
+        near("right float x", d.get("g")->border.x, 170);
+        near("both at top", d.get("g")->border.y, 0);
+        const LayoutBox *p = d.get("p");
+        near("first line starts after the left float", p->lines[0].rect.x, 50);
+        near("first line width", p->lines[0].rect.w, 120);
+        near("parent without bfc ignores float height", d.get("c")->border.h, p->border.h);
+        /* line beside both floats holds 120/8 = 15 chars: "aaaa bbbb cccc" is 14 */
+        if (p->lines[0].runs.empty() || p->lines[0].runs[0].text != "aaaa bbbb cccc") { fail++; std::printf("FAIL float line text: '%s'\n", p->lines[0].runs.empty() ? "" : p->lines[0].runs[0].text.c_str()); }
+        /* below the left float (40) the line is full width again: 20px floats end first, line 3 is at y >= 40 */
+        bool wide = false;
+        for (const LineBox &l : p->lines) if (l.rect.y >= 40 - 0.01 && std::fabs(l.rect.x) < 0.01 && std::fabs(l.rect.w - 200) < 0.01) wide = true;
+        if (!wide) { fail++; std::printf("FAIL lines below floats use the full width\n"); }
+    }
+    {
+        Doc d(std::string(BODY0) + "<div id=c style=\"width:200px;overflow:hidden\"><div style=\"float:left;width:50px;height:80px\"></div></div></body>");
+        near("a bfc contains its floats", d.get("c")->border.h, 80);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"width:200px\"><div style=\"float:left;width:50px;height:30px\"></div><div id=k style=\"clear:left;height:10px\"></div></div></body>");
+        near("clear moves below the float", d.get("k")->border.y, 30);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"width:100px\"><div id=a style=\"float:left;width:60px;height:20px\"></div><div id=b style=\"float:left;width:60px;height:20px\"></div><div id=c2 style=\"float:left;width:30px;height:20px\"></div></div></body>");
+        near("second float wraps below", d.get("b")->border.y, 20);
+        near("second float at the left edge", d.get("b")->border.x, 0);
+        near("third fits at the bottom row too", d.get("c2")->border.x, 60);
+        near("third on the second row", d.get("c2")->border.y, 20);
+    }
+    {
+        Doc d(std::string(BODY0) + "<p id=p style=\"width:200px;margin:0\">xx <img id=i iw=40 ih=30 style=\"float:right\"> yy zz</p></body>");
+        near("inline float right edge", d.get("i")->border.right(), 200);
+        near("inline float placed below the line it appeared on", d.get("i")->border.y, 19.2);
+    }
     {
         /* 2,000 paragraphs of 60 words in a 600px column */
         std::string html = "<body><div id=col style=\"width:600px\">";
