@@ -1,0 +1,82 @@
+/* See include/veyra/veyra.h */
+#include "../include/veyra/veyra.h"
+
+namespace veyra {
+
+Engine::Engine(const MatchDom &dom) : dom_(dom), engine_(std::make_unique<css::StyleEngine>(dom, config_)) {}
+
+void Engine::add_stylesheet(std::string css)
+{
+    css::ParseOptions o;
+    o.check = css::check_declaration;
+    author_.push_back(css::parse_stylesheet(std::move(css), o));
+    push();
+}
+
+void Engine::add_user_stylesheet(std::string css)
+{
+    css::ParseOptions o;
+    o.check = css::check_declaration;
+    user_.push_back(css::parse_stylesheet(std::move(css), o));
+    push();
+}
+
+void Engine::clear_stylesheets()
+{
+    author_.clear();
+    user_.clear();
+    push();
+}
+
+void Engine::push()
+{
+    std::vector<css::SheetInput> in;
+    for (auto &s : user_) in.push_back({ s.get(), css::CascadeOrigin::User });
+    for (auto &s : author_) in.push_back({ s.get(), css::CascadeOrigin::Author });
+    engine_->set_sheets(std::move(in));
+}
+
+void Engine::set_viewport(double width, double height)
+{
+    config_.media.width = config_.media.device_width = width;
+    config_.media.height = config_.media.device_height = height;
+    config_.compute.viewport_width = width;
+    config_.compute.viewport_height = height;
+    engine_->set_config(config_);
+}
+
+void Engine::set_dark_mode(bool dark)
+{
+    config_.media.dark = dark;
+    config_.compute.dark = dark;
+    engine_->set_config(config_);
+}
+
+void Engine::set_media(const css::MediaValues &media)
+{
+    config_.media = media;
+    config_.compute.viewport_width = media.width;
+    config_.compute.viewport_height = media.height;
+    engine_->set_config(config_);
+}
+
+void Engine::restyle(ElementHandle root) { engine_->update(root); }
+
+std::string Engine::computed(ElementHandle element, std::string_view property) const
+{
+    const ComputedStyle *s = engine_->style(element);
+    css::PropertyId id = css::property_by_name(property);
+    if (!s || id == css::PropertyId::Invalid)
+        return {};
+    return css::serialize(s->get(id));
+}
+
+const ComputedStyle *Engine::style(ElementHandle element) const { return engine_->style(element); }
+
+const ComputedStyle *Engine::pseudo_style(ElementHandle element, css::StyledPseudo pseudo) const
+{
+    const css::ElementStyle *e = engine_->get(element);
+    return e ? e->pseudo_style(pseudo) : nullptr;
+}
+
+} // namespace veyra

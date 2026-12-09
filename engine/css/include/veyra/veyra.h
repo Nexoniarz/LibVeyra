@@ -1,0 +1,68 @@
+/* LibVeyra: the whole CSS engine behind one small class.
+ *
+ *   1. Implement veyra::css::MatchDom: a handful of read-only questions about your tree
+ *      (parent, siblings, tag, id, classes, attributes).
+ *   2. Hand the engine stylesheet text, tell it the viewport, call restyle(root).
+ *   3. Ask for computed styles: as CSS text (computed(el, "margin-top")) or as typed values.
+ *
+ *   struct MyDom : veyra::css::MatchDom { ... };
+ *   MyDom dom;
+ *   veyra::Engine engine(dom);
+ *   engine.add_stylesheet("p { color: red; margin: 1em }");
+ *   engine.set_viewport(1280, 800);
+ *   engine.restyle(root);
+ *   std::string c = engine.computed(some_element, "color");   // "rgb(255, 0, 0)"
+ *
+ * Re-run restyle() after the tree, its classes/attributes, or the sheets change. */
+#pragma once
+
+#include "../../src/style/style_engine.h"
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace veyra {
+
+using css::ComputedStyle;
+using css::ElementHandle;
+using css::MatchDom;
+
+class Engine {
+public:
+    explicit Engine(const MatchDom &dom);
+
+    /* author CSS; returns false if the text could not be parsed at all (bad rules inside it
+       are dropped, as in a browser). The engine keeps its own copy. */
+    void add_stylesheet(std::string css);
+    /* CSS from the user's or the browser's own defaults (below author rules) */
+    void add_user_stylesheet(std::string css);
+    void clear_stylesheets();
+
+    void set_viewport(double width, double height);
+    void set_dark_mode(bool dark);
+    void set_media(const css::MediaValues &media); /* everything else @media can ask */
+
+    /* styles root and its descendants */
+    void restyle(ElementHandle root);
+
+    /* a computed property as CSS text ("" if the element has no style or the name is unknown) */
+    std::string computed(ElementHandle element, std::string_view property) const;
+    /* the element's computed style, or null */
+    const ComputedStyle *style(ElementHandle element) const;
+    /* the style of ::before, ::after, ::marker... when a rule styles it, else null */
+    const ComputedStyle *pseudo_style(ElementHandle element, css::StyledPseudo pseudo) const;
+
+    css::StyleEngine &engine() { return *engine_; }
+
+private:
+    void push();
+
+    const MatchDom &dom_;
+    css::StyleConfig config_;
+    std::vector<std::unique_ptr<css::StyleSheet>> author_, user_;
+    std::unique_ptr<css::StyleEngine> engine_;
+};
+
+} // namespace veyra

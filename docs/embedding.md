@@ -1,0 +1,53 @@
+# Using LibVeyra from a browser or toolkit
+
+The engine never owns a DOM. A host (Loguia, your own browser, a test) gives it a read-only view
+of its tree and gets computed styles back.
+
+## What a host writes
+
+1. **A `MatchDom`** (`engine/css/src/selectors/match.h`): about ten small virtual functions on
+   element handles (`const void *`): `parent`, `previous_sibling`, `next_sibling`, `first_child`,
+   `local_name`, `id`, `has_class`, `for_each_class`, `attribute`, `has_content`. Optional:
+   `states` (hover/focus/checked... as bits), `is_rtl`. Elements only, no text nodes.
+2. **Calls** (`engine/css/include/veyra/veyra.h`):
+
+```cpp
+MyDom dom;                       // your MatchDom
+veyra::Engine engine(dom);
+engine.add_stylesheet(css_text); // each <style>, <link> result, in document order
+engine.set_viewport(w, h);
+engine.set_dark_mode(prefers_dark);
+engine.restyle(root_element);    // again whenever the tree, classes/attributes or sheets change
+
+std::string c = engine.computed(el, "color");       // CSS text
+const veyra::ComputedStyle *s = engine.style(el);   // typed: s->get(PropertyId::Width)
+```
+
+`style="..."` attributes are read through `MatchDom::attribute(el, "style")`.
+Pseudo-element styles (`::before`, `::after`, `::marker`, `::selection`...) exist only where a
+rule matched them: `engine.pseudo_style(el, StyledPseudo::Before)`.
+
+## What you get
+
+Computed values per element: `var()` substituted, `inherit`/`initial`/`unset` resolved, `em`, `rem`,
+`vw`, `pt`, `calc()` folded to px, colors concrete (`light-dark()` and `prefers-color-scheme`
+follow `set_dark_mode`), logical properties (`margin-inline-start`) mapped to physical sides by the
+writing mode, `bold` as 700, borders with no style at 0 width. Percentages and `auto` stay for
+layout. `currentcolor` stays a keyword in border and text-decoration colors: resolve it against
+`color`.
+
+## What it does not do yet
+
+- Layout (boxes, text measurement) and painting. Styles are the input to those.
+- `@import` (the host loads the sheet and calls `add_stylesheet` in order), `@font-face`,
+  `@keyframes` playback, transitions, `@container`, `@scope`, `@starting-style`.
+- Incremental restyle: `restyle()` styles the whole subtree. (About 11 µs/element on a 20,000
+  element test with 800 rules, Release build; no invalidation yet.)
+- 145 of 637 properties have no value grammar (see `css-engine.md`).
+
+## Speed notes
+
+Styles share values with their parent and with a global initial-value table, so an element
+that declares little costs little. The rule set is indexed by id, class and tag of each rule's
+rightmost compound. The next speedups are an ancestor bloom filter for descendant selectors and
+reusing a parent's style for children that match no rule.
