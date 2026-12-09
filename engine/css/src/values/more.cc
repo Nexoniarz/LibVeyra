@@ -3,6 +3,7 @@
 #include "longhands.h"
 #include "consume.h"
 #include "shapes.h"
+#include "color.h"
 #include <algorithm>
 #include <cctype>
 
@@ -296,6 +297,132 @@ Maybe offset_rotate(Stream &s, const Context &c)
     return Value::list(ValueKind::List, { std::move(*kw), std::move(*ang) });
 }
 
+Maybe list_of(std::vector<Value> items)
+{
+    if (items.empty()) return std::nullopt;
+    return items.size() == 1 ? std::move(items[0]) : Value::list(ValueKind::List, std::move(items));
+}
+
+/* the CSS-wide keywords and `default` can't be custom identifiers */
+bool reserved(const std::string &w)
+{
+    return is_one_of(w, { "initial", "inherit", "unset", "default", "revert", "revert-layer", "revert-rule" });
+}
+
+/* a run of keywords from a set, each at most once, in any order; `groups` limits a group to one of its members */
+Maybe keyword_set(Stream &s, std::initializer_list<const char *> set, size_t min = 1)
+{
+    std::vector<Value> items;
+    std::vector<std::string> seen;
+    for (;;) {
+        std::string w = word(s);
+        if (!is_one_of(w, set) || std::find(seen.begin(), seen.end(), w) != seen.end()) break;
+        seen.push_back(w);
+        items.push_back(std::move(*consume_ident(s)));
+    }
+    if (items.size() < min) return std::nullopt;
+    return list_of(std::move(items));
+}
+
+Maybe range_offset(Stream &s, const Context &c, bool &named)
+{
+    named = false;
+    if (Maybe k = take(s, { "normal" })) return k;
+    Maybe name = take(s, { "cover", "contain", "entry", "exit", "entry-crossing", "exit-crossing" });
+    Maybe off = consume_length_or_percent(s, c, ValueRange::All, UnitlessQuirk::Forbid, AllowCalcSize::Forbid);
+    if (!name) return off;
+    named = true;
+    if (!off) return name;
+    return Value::list(ValueKind::List, { std::move(*name), std::move(*off) });
+}
+
+/* a dashed ident or a try-tactic run or a position-area, comma separated */
+Maybe position_try_fallbacks(Stream &s)
+{
+    if (Maybe k = take(s, { "none" })) return k;
+    std::vector<Value> alts;
+    do {
+        std::vector<Value> parts;
+        bool dashed = false, tactic = false, area = false;
+        for (;;) {
+            const Token &t = s.peek();
+            std::string w = word(s);
+            if (t.type == TokenType::Ident && t.value.size() > 2 && t.value[0] == '-' && t.value[1] == '-') {
+                if (dashed || tactic || area) return std::nullopt;
+                dashed = true;
+                parts.push_back(std::move(*consume_dashed_ident(s)));
+            } else if (is_one_of(w, { "flip-block", "flip-inline", "flip-start", "flip-x", "flip-y" })) {
+                if (area) return std::nullopt;
+                tactic = true;
+                for (const Value &v : parts) if (v.kind == ValueKind::Keyword && value_name(v.id) == w) return std::nullopt;
+                parts.push_back(std::move(*consume_ident(s)));
+            } else if (is_one_of(w, { "left", "right", "top", "bottom", "center", "span-left", "span-right", "span-top", "span-bottom",
+                                      "x-start", "x-end", "y-start", "y-end", "span-x-start", "span-x-end", "span-y-start", "span-y-end",
+                                      "block-start", "block-end", "inline-start", "inline-end", "span-block-start", "span-block-end",
+                                      "span-inline-start", "span-inline-end", "start", "end", "span-start", "span-end", "self-start",
+                                      "self-end", "span-self-start", "span-self-end", "x-self-start", "x-self-end", "y-self-start",
+                                      "y-self-end", "span-x-self-start", "span-x-self-end", "span-y-self-start", "span-y-self-end",
+                                      "block-self-start", "block-self-end", "inline-self-start", "inline-self-end", "span-all" })) {
+                if (dashed || tactic || parts.size() >= 2) return std::nullopt;
+                area = true;
+                parts.push_back(std::move(*consume_ident(s)));
+            } else break;
+            if (tactic && parts.size() > 3) return std::nullopt;
+        }
+        if (parts.empty()) return std::nullopt;
+        alts.push_back(*list_of(std::move(parts)));
+    } while (consume_comma(s));
+    return Value::list(ValueKind::CommaList, std::move(alts));
+}
+
+Maybe rotate_value(Stream &s, const Context &c)
+{
+    if (Maybe k = take(s, { "none" })) return k;
+    Maybe axis;
+    std::vector<Value> items;
+    Maybe ang = consume_angle(s, c, UnitlessQuirk::Allow);
+    if (!ang) {
+        if ((axis = take(s, { "x", "y", "z" }))) {
+            items.push_back(std::move(*axis));
+        } else {
+            for (int i = 0; i < 3; i++) {
+                Maybe n = consume_number(s, c, ValueRange::All);
+                if (!n) { if (i == 0) break; return std::nullopt; }
+                items.push_back(std::move(*n));
+            }
+        }
+        ang = consume_angle(s, c, UnitlessQuirk::Allow);
+        if (!ang) return std::nullopt;
+    } else {
+        if ((axis = take(s, { "x", "y", "z" }))) items.push_back(std::move(*axis));
+        else {
+            for (int i = 0; i < 3; i++) {
+                Maybe n = consume_number(s, c, ValueRange::All);
+                if (!n) { if (i == 0) break; return std::nullopt; }
+                items.push_back(std::move(*n));
+            }
+        }
+    }
+    items.push_back(std::move(*ang));
+    return list_of(std::move(items));
+}
+
+Maybe font_variation_settings(Stream &s, const Context &c)
+{
+    if (Maybe k = take(s, { "normal" })) return k;
+    std::vector<Value> items;
+    do {
+        const Token &t = s.peek();
+        if (t.type != TokenType::String || t.value.size() != 4) return std::nullopt;
+        for (char ch : t.value) if (ch < 0x20 || ch > 0x7e) return std::nullopt;
+        Maybe tag = consume_string(s);
+        Maybe n = consume_number(s, c, ValueRange::All);
+        if (!tag || !n) return std::nullopt;
+        items.push_back(Value::pair(std::move(*tag), std::move(*n), true));
+    } while (consume_comma(s));
+    return Value::list(ValueKind::CommaList, std::move(items));
+}
+
 } // namespace
 
 Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
@@ -337,6 +464,104 @@ Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
         return position_value(s, c, false);
     }
     case P::TextTransform: return text_transform(s);
+    case P::FloodColor: case P::LightingColor: return consume_color(s, c);
+    case P::AnimationRangeStart: case P::AnimationRangeEnd: {
+        bool named;
+        return range_offset(s, c, named);
+    }
+    case P::PositionTryFallbacks: return position_try_fallbacks(s);
+    case P::PositionVisibility: {
+        if (Maybe k = take(s, { "always" })) return k;
+        return keyword_set(s, { "anchors-valid", "anchor-valid", "anchors-visible", "anchor-visible", "no-overflow" });
+    }
+    case P::AnchorScope: {
+        if (Maybe k = take(s, { "none", "all" })) return k;
+        std::vector<Value> items;
+        do {
+            Maybe d = consume_dashed_ident(s);
+            if (!d) return std::nullopt;
+            items.push_back(std::move(*d));
+        } while (consume_comma(s));
+        return Value::list(ValueKind::CommaList, std::move(items));
+    }
+    case P::ViewTransitionClass: {
+        if (Maybe k = take(s, { "none" })) return k;
+        std::vector<Value> items;
+        while (!word(s).empty() && !reserved(word(s)) && word(s) != "none") items.push_back(std::move(*consume_ident(s)));
+        return list_of(std::move(items));
+    }
+    case P::ViewTransitionGroup: {
+        if (Maybe k = take(s, { "normal", "contain", "nearest" })) return k;
+        if (reserved(word(s)) || word(s).empty()) return std::nullopt;
+        return consume_ident(s);
+    }
+    case P::TextSizeAdjust: {
+        if (Maybe k = take(s, { "none", "auto" })) return k;
+        return consume_percent(s, c, ValueRange::NonNegative);
+    }
+    case P::TextEmphasisPosition: {
+        /* [ over | under ] && [ right | left ]? , or auto */
+        if (Maybe k = take(s, { "auto" })) return k;
+        Maybe v = take(s, { "over", "under" });
+        Maybe h = take(s, { "left", "right" });
+        if (!v) v = take(s, { "over", "under" });
+        if (!v && h) return std::nullopt;
+        if (!v) return std::nullopt;
+        if (!h) return v;
+        return Value::list(ValueKind::List, { std::move(*v), std::move(*h) });
+    }
+    case P::TextUnderlinePosition: {
+        if (Maybe k = take(s, { "auto" })) return k;
+        Maybe a = take(s, { "from-font", "under" });
+        Maybe b = take(s, { "left", "right" });
+        if (!a) a = take(s, { "from-font", "under" });
+        if (!a && !b) return std::nullopt;
+        std::vector<Value> items;
+        if (a) items.push_back(std::move(*a));
+        if (b) items.push_back(std::move(*b));
+        return list_of(std::move(items));
+    }
+    case P::HyphenateCharacter: {
+        if (Maybe k = take(s, { "auto" })) return k;
+        return consume_string(s);
+    }
+    case P::ScrollSnapAlign: {
+        std::vector<Value> items;
+        for (int i = 0; i < 2; i++) {
+            Maybe k = take(s, { "none", "start", "end", "center" });
+            if (!k) break;
+            items.push_back(std::move(*k));
+        }
+        return list_of(std::move(items));
+    }
+    case P::LetterSpacing: case P::WordSpacing: {
+        if (Maybe k = take(s, { "normal" })) return k;
+        return consume_length_or_percent(s, c, ValueRange::All, UnitlessQuirk::Forbid, AllowCalcSize::Forbid);
+    }
+    case P::BaselineShift: {
+        if (Maybe k = take(s, { "baseline", "sub", "super", "top", "center", "bottom" })) return k;
+        return consume_length_or_percent(s, c, ValueRange::All, UnitlessQuirk::Allow, AllowCalcSize::Forbid);
+    }
+    case P::FontPalette: {
+        if (Maybe k = take(s, { "normal", "light", "dark" })) return k;
+        if (Maybe d = consume_dashed_ident(s)) return d;
+        const Token &t = s.peek();
+        if (t.type == TokenType::Function && t.is_function("palette-mix")) {
+            size_t at = s.save();
+            s.block();
+            Value v; v.kind = ValueKind::Shape; v.text = s.text_since(at);
+            s.consume_ws();
+            return v;
+        }
+        return std::nullopt;
+    }
+    case P::Rotate: return rotate_value(s, c);
+    case P::FontVariationSettings: return font_variation_settings(s, c);
+    case P::MarginTrim: {
+        if (Maybe k = take(s, { "none" })) return k;
+        return keyword_set(s, { "block", "block-start", "block-end" });
+    }
+    case P::Orphans: case P::Widows: return consume_integer(s, c, 1);
     case P::FontSynthesis: return font_synthesis(s);
     case P::FontLanguageOverride: return font_language_override(s);
     default: handled = false; return std::nullopt;
