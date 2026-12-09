@@ -343,12 +343,24 @@ struct Layouter {
         return eval_math(v, base, out) ? out : fallback;
     }
 
+    struct CollapsedEdges { double w[4] = { 0, 0, 0, 0 }; const ComputedStyle *src[4] = { nullptr, nullptr, nullptr, nullptr }; unsigned char side[4] = { 0, 1, 2, 3 }; };
+    std::unordered_map<const ComputedStyle *, CollapsedEdges> collapsed_; /* cell style -> its resolved border sides */
+
     void edges(const ComputedStyle &s, double cbw, LayoutBox &b, bool horizontal_margins_auto_ok = true)
     {
         (void)horizontal_margins_auto_ok;
         b.padding = { px(s.get(P::PaddingTop), cbw), px(s.get(P::PaddingRight), cbw), px(s.get(P::PaddingBottom), cbw), px(s.get(P::PaddingLeft), cbw) };
         auto w = [&](P p) { return std::max(0.0, px(s.get(p), 0)); };
         b.border_width = { w(P::BorderTopWidth), w(P::BorderRightWidth), w(P::BorderBottomWidth), w(P::BorderLeftWidth) };
+        if (is_table_box(s) && is_kw(s.get(P::BorderCollapse), V::Collapse)) {
+            b.border_width = { 0, 0, 0, 0 }; /* the cells carry the collapsed borders */
+        } else if (!collapsed_.empty()) {
+            auto it = collapsed_.find(&s);
+            if (it != collapsed_.end()) {
+                b.border_width = { it->second.w[0], it->second.w[1], it->second.w[2], it->second.w[3] };
+                for (int i = 0; i < 4; i++) { b.border_src[i] = it->second.src[i]; b.border_src_side[i] = it->second.side[i]; }
+            }
+        }
         b.margin.top = px(s.get(P::MarginTop), cbw);
         b.margin.bottom = px(s.get(P::MarginBottom), cbw);
     }
@@ -1546,6 +1558,99 @@ struct Layouter {
         return n < 1 ? 1 : n;
     }
 
+    /* ---- collapsed borders (css 2.1 17.6.2): each shared edge takes the strongest of the borders that meet there,
+       split in half between the two cells; the outer edges take the whole of it (the table has no border of its own) ---- */
+    struct BorderCand {
+        double w = 0;
+        int rank = 0; /* line style strength; hidden wins everything */
+        const ComputedStyle *st = nullptr;
+        bool hidden = false, set = false;
+        int side = 0;
+    };
+
+    static int style_rank(const Value &v)
+    {
+        if (v.kind != ValueKind::Keyword) return 0;
+        switch (v.id) {
+        case V::Double: return 8;
+        case V::Solid: return 7;
+        case V::Dashed: return 6;
+        case V::Dotted: return 5;
+        case V::Ridge: return 4;
+        case V::Outset: return 3;
+        case V::Groove: return 2;
+        case V::Inset: return 1;
+        default: return 0;
+        }
+    }
+
+    BorderCand side_cand(const ComputedStyle &s, int side)
+    {
+        static const P widths[4] = { P::BorderTopWidth, P::BorderRightWidth, P::BorderBottomWidth, P::BorderLeftWidth };
+        static const P styles[4] = { P::BorderTopStyle, P::BorderRightStyle, P::BorderBottomStyle, P::BorderLeftStyle };
+        BorderCand c;
+        c.st = &s;
+        c.set = true;
+        c.side = side;
+        const Value &sty = s.get(styles[side]);
+        if (is_kw(sty, V::Hidden)) { c.hidden = true; return c; }
+        c.rank = style_rank(sty);
+        c.w = c.rank ? std::max(0.0, px(s.get(widths[side]), 0)) : 0;
+        return c;
+    }
+
+    /* the stronger of two candidates; `a` wins ties (it is above or to the left) */
+    static const BorderCand &stronger(const BorderCand &a, const BorderCand &b)
+    {
+        if (!b.set) return a;
+        if (!a.set) return b;
+        if (a.hidden) return a;
+        if (b.hidden) return b;
+        if (b.w > a.w) return b;
+        if (b.w < a.w) return a;
+        return b.rank > a.rank ? b : a;
+    }
+
+    void collapse_borders(Table &tb, const ComputedStyle &ts, int nrows)
+    {
+        int ncols = tb.ncols;
+        std::vector<std::vector<int>> grid(nrows, std::vector<int>(ncols, -1));
+        for (size_t i = 0; i < tb.cells.size(); i++) {
+            const TCell &c = tb.cells[i];
+            for (int r = 0; r < c.rs; r++)
+                for (int k = 0; k < c.cs; k++)
+                    if (c.row + r < nrows && c.col + k < ncols) grid[c.row + r][c.col + k] = int(i);
+        }
+        auto cell_at = [&](int r, int c) -> int { return r < 0 || c < 0 || r >= nrows || c >= ncols ? -1 : grid[r][c]; };
+        /* sides: 0 top, 1 right, 2 bottom, 3 left */
+        for (size_t i = 0; i < tb.cells.size(); i++) {
+            const TCell &c = tb.cells[i];
+            CollapsedEdges ce;
+            for (int side = 0; side < 4; side++) {
+                BorderCand mine = side_cand(*c.st, side), other;
+                bool outer = false;
+                int n;
+                switch (side) {
+                case 0: n = cell_at(c.row - 1, c.col); break;
+                case 1: n = cell_at(c.row, c.col + c.cs); break;
+                case 2: n = cell_at(c.row + c.rs, c.col); break;
+                default: n = cell_at(c.row, c.col - 1); break;
+                }
+                if (n >= 0) other = side_cand(*tb.cells[n].st, (side + 2) & 3);
+                else { outer = true; other = side_cand(ts, side); }
+                bool mine_first = side == 2 || side == 1 ? true : false; /* top/left neighbors come first */
+                const BorderCand &win = side == 0 || side == 3 ? stronger(other, mine) : stronger(mine, other);
+                (void)mine_first;
+                double w = win.hidden ? 0 : win.w;
+                ce.w[side] = outer ? w : w / 2;
+                ce.src[side] = win.hidden ? nullptr : win.st;
+                ce.side[side] = static_cast<unsigned char>(win.side);
+                if (win.hidden || w == 0) ce.src[side] = nullptr;
+            }
+            collapsed_[c.st] = ce;
+        }
+    }
+
     void build_table(ElementHandle el, const ComputedStyle &ts, Table &tb, double base_w)
     {
         struct Src { ElementHandle el; const ComputedStyle *st; std::vector<ElementHandle> cells; bool implicit; };
@@ -1627,6 +1732,22 @@ struct Layouter {
                 }
                 tb.rows[r].cells.push_back(int(tb.cells.size()));
                 tb.cells.push_back(std::move(c));
+            }
+        }
+        if (collapse && !tb.cells.empty()) {
+            collapse_borders(tb, ts, int(all.size()));
+            for (TCell &c : tb.cells) {
+                LayoutBox tmp;
+                edges(*c.st, 0, tmp);
+                double pb = tmp.padding.horizontal() + tmp.border_width.horizontal();
+                Intr in = intrinsic(c.el, *c.st);
+                c.minw = in.min + pb;
+                c.maxw = in.max + pb;
+                double w;
+                if (eval_math(c.st->get(P::Width), base_w, w) && !std::isnan(w)) {
+                    double W = is_kw(c.st->get(P::BoxSizing), V::BorderBox) ? w : w + pb;
+                    c.maxw = std::max(c.minw, W);
+                }
             }
         }
         tb.cmin.assign(tb.ncols, 0);

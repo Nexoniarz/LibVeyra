@@ -577,6 +577,36 @@ int main()
         if (a->border.y == b->border.y) { fail++; std::printf("FAIL baseline: items should differ in top\n"); }
     }
 
+
+    /* border-collapse: collapse */
+    {
+        Doc d(std::string(BODY0) + "<table id=t><tr><td id=a>x</td><td id=b>y</td></tr><tr><td id=c>z</td><td id=e>w</td></tr></table></body>", 800,
+              "table{border-collapse:collapse} td{padding:0;border:2px solid red}");
+        const LayoutBox *a = d.get("a"), *b = d.get("b"), *c = d.get("c");
+        near("outer left edge: the whole border", a->border_width.left, 2);
+        near("shared edge: half", a->border_width.right, 1);
+        near("shared edge: half (neighbour)", b->border_width.left, 1);
+        near("shared edge below: half", a->border_width.bottom, 1);
+        near("outer top", a->border_width.top, 2);
+        near("cells touch", b->border.x, a->border.right());
+        near("rows touch", c->border.y, a->border.bottom());
+        near("table has no border of its own", d.get("t")->border_width.left, 0);
+    }
+    {
+        /* the wider border wins on a shared edge; the winner's color paints it */
+        Doc d(std::string(BODY0) + "<table id=t><tr><td id=a style=\"border-right:6px solid blue\">x</td><td id=b style=\"border-left:2px solid red\">y</td></tr></table></body>", 800,
+              "table{border-collapse:collapse} td{padding:0}");
+        const LayoutBox *a = d.get("a"), *b = d.get("b");
+        near("wide wins: half of 6", a->border_width.right, 3);
+        near("wide wins on the neighbour too", b->border_width.left, 3);
+        if (b->border_src[3] == nullptr || b->border_src_side[3] != 1) { fail++; std::printf("FAIL the neighbour takes its look from the winner\n"); }
+    }
+    {
+        Doc d(std::string(BODY0) + "<table id=t><tr><td id=a style=\"border:4px hidden\">x</td><td id=b style=\"border:4px solid red\">y</td></tr></table></body>", 800,
+              "table{border-collapse:collapse} td{padding:0}");
+        near("hidden wins: no border on the shared edge", d.get("b")->border_width.left, 0);
+    }
+
     /* tables */
     {
         Doc d(std::string(BODY0) + "<table id=t style=\"border-spacing:0\"><tr><td id=a>aaaa</td><td id=b>bb</td></tr><tr><td id=c>cc</td><td id=d>dddddd</td></tr></table></body>", 800, "td{padding:0}");

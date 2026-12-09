@@ -562,9 +562,11 @@ struct Painter {
             bool any = false;
             for (int i = 0; i < 4; i++) {
                 p.widths[i] = w[i];
-                p.styles[i] = line_style_of(s.get(styles[i]));
+                const ComputedStyle &ss = b.border_src[i] ? *b.border_src[i] : s;
+                int si = b.border_src[i] ? b.border_src_side[i] : i;
+                p.styles[i] = line_style_of(ss.get(styles[si]));
                 p.colors[i] = current;
-                to_rgba(s.get(colors[i]), current, p.colors[i]);
+                to_rgba(ss.get(colors[si]), b.border_src[i] ? style_color(ss, P::Color) : current, p.colors[i]);
                 if (w[i] > 0 && p.styles[i] != LineStyle::None && p.styles[i] != LineStyle::Hidden && p.colors[i].a) any = true;
             }
             if (any) push(p);

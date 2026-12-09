@@ -108,6 +108,8 @@ struct LayoutBox {
     bool replaced = false;             /* the host draws the content box (an image...) */
     Rect border;                       /* the border box, absolute */
     Edges margin, border_width, padding;
+    unsigned char border_src_side[4] = { 0, 1, 2, 3 };  /* ... and which of that style's sides */
+    const ComputedStyle *border_src[4] = { nullptr, nullptr, nullptr, nullptr }; /* collapsed borders: the style whose color and line style a side takes (top, right, bottom, left) */
     std::vector<std::unique_ptr<LayoutBox>> children; /* block-level children */
     std::vector<std::unique_ptr<LayoutBox>> atoms;    /* inline-blocks in this box's inline content */
     std::vector<LineBox> lines;        /* the inline formatting context, when the box has inline content */
