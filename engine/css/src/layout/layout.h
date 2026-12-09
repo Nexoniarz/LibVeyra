@@ -99,6 +99,11 @@ struct LayoutBox {
     std::vector<LayoutBox *> floats;   /* floated boxes placed by this box's inline content (owned in atoms) */
     bool has_marker = false;           /* a list item with an outside marker */
     TextRun marker;                    /* its text, placed left of the first line */
+    struct Sticky {                    /* position: sticky: insets (NaN: auto) and what apply_sticky has shifted */
+        bool on = false;
+        double top = 0, right = 0, bottom = 0, left = 0;
+        double dx = 0, dy = 0;
+    } sticky;
     std::vector<Rect> column_rules;    /* multicol: the rules between columns, absolute */
     bool replaced = false;             /* the host draws the content box (an image...) */
     Rect border;                       /* the border box, absolute */
@@ -123,6 +128,11 @@ struct LayoutBox {
    (StyleEngine::update) for the same tree. Returns null if the root is display:none. */
 std::unique_ptr<LayoutBox> layout_document(const LayoutHost &host, const StyleEngine &styles, ElementHandle root,
                                            double viewport_width, double viewport_height = 0);
+
+/* Shifts the document's position: sticky boxes for a scrollport (in the same coordinates as the
+   layout: x, y is the scroll offset). Idempotent: call it again for each scroll position, then
+   rebuild the display list. Sticks to the viewport scroller only (no nested scroll containers yet). */
+void apply_sticky(LayoutBox &root, const Rect &scrollport);
 
 /* Records the content sizes of the document's query containers (container-type: size or
    inline-size) for @container size queries. True when they changed since the last call, so the

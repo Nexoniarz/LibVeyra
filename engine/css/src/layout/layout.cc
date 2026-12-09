@@ -1268,6 +1268,14 @@ struct Layouter {
                 flush_abs(b, my_abs, pad);
             }
         }
+        if (!anonymous && is_kw(s.get(P::Position), V::Sticky)) {
+            double v;
+            b.sticky.on = true;
+            b.sticky.top = offset(s.get(P::Top), cbh, v) ? v : kNaN;
+            b.sticky.bottom = offset(s.get(P::Bottom), cbh, v) ? v : kNaN;
+            b.sticky.left = offset(s.get(P::Left), cbw, v) ? v : kNaN;
+            b.sticky.right = offset(s.get(P::Right), cbw, v) ? v : kNaN;
+        }
         if (!anonymous && is_kw(s.get(P::Position), V::Relative)) {
             double l, r, t, bt, dx = 0, dy = 0;
             bool hl = offset(s.get(P::Left), cbw, l), hr = offset(s.get(P::Right), cbw, r);
@@ -2898,6 +2906,39 @@ struct Layouter {
 } // namespace
 
 bool resolve_length(const Value &v, double base, double &out) { return eval_math(v, base, out); }
+
+namespace {
+void stick(LayoutBox &b, const LayoutBox *parent, const Rect &port)
+{
+    if (b.sticky.on) {
+        if (b.sticky.dx != 0 || b.sticky.dy != 0) translate(b, -b.sticky.dx, -b.sticky.dy);
+        b.sticky.dx = b.sticky.dy = 0;
+        Rect r = b.border;
+        double dx = 0, dy = 0;
+        const LayoutBox::Sticky &st = b.sticky;
+        if (!std::isnan(st.top) && port.y + st.top > r.y) dy = port.y + st.top - r.y;
+        if (!std::isnan(st.bottom) && r.bottom() > port.bottom() - st.bottom && std::isnan(st.top)) dy = port.bottom() - st.bottom - r.bottom();
+        if (!std::isnan(st.left) && port.x + st.left > r.x) dx = port.x + st.left - r.x;
+        if (!std::isnan(st.right) && r.right() > port.right() - st.right && std::isnan(st.left)) dx = port.right() - st.right - r.right();
+        if (parent) {
+            Rect cb = parent->content();
+            dy = std::min(dy, cb.bottom() - r.bottom() - b.margin.bottom);
+            dy = std::max(dy, std::min(0.0, cb.y - r.y + b.margin.top));
+            dx = std::min(dx, cb.right() - r.right() - b.margin.right);
+            dx = std::max(dx, std::min(0.0, cb.x - r.x + b.margin.left));
+            if (dy < 0 && st.top >= 0 && !std::isnan(st.top)) dy = 0; /* never moves up past its place for a top inset */
+        }
+        if (dx != 0 || dy != 0) {
+            translate(b, dx, dy);
+            b.sticky.dx = dx; b.sticky.dy = dy;
+        }
+    }
+    for (auto &c : b.children) stick(*c, &b, port);
+    for (auto &a : b.atoms) stick(*a, &b, port);
+}
+} // namespace
+
+void apply_sticky(LayoutBox &root, const Rect &scrollport) { stick(root, nullptr, scrollport); }
 
 namespace {
 void gather_sizes(const LayoutBox &b, const StyleEngine &styles, StyleEngine::ContainerSizes &out)

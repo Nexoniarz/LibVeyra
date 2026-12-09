@@ -420,6 +420,24 @@ int main()
 
 
 
+
+    /* position: sticky */
+    {
+        Doc d(std::string(BODY0) + "<div id=c style=\"height:1000px\"><div id=a style=\"height:50px\"></div><div id=s style=\"position:sticky;top:10px;height:30px\"></div><div style=\"height:900px\"></div></div></body>");
+        LayoutBox *s = d.get("s");
+        near("static place", s->border.y, 50);
+        apply_sticky(*d.box, { 0, 0, 800, 600 });
+        near("not yet stuck", s->border.y, 50);
+        apply_sticky(*d.box, { 0, 100, 800, 600 });
+        near("stuck below the top edge", s->border.y, 110);
+        apply_sticky(*d.box, { 0, 30, 800, 600 });
+        near("again: idempotent, not past its place", s->border.y, 50);
+        apply_sticky(*d.box, { 0, 5000, 800, 600 });
+        near("clamped to its container", s->border.y, 970);
+        apply_sticky(*d.box, { 0, 0, 800, 600 });
+        near("back", s->border.y, 50);
+    }
+
     /* @container */
     {
         const char *css = ".box{container-type:inline-size} .in{height:10px;background:red} "
