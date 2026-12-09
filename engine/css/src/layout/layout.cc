@@ -168,6 +168,12 @@ bool is_table_box(const ComputedStyle &s)
     return is_kw(d, V::Table) || is_kw(d, V::InlineTable);
 }
 
+bool is_grid(const ComputedStyle &s)
+{
+    const Value &d = s.get(P::Display);
+    return is_kw(d, V::Grid) || is_kw(d, V::InlineGrid);
+}
+
 bool is_flex(const ComputedStyle &s)
 {
     const Value &d = s.get(P::Display);
@@ -585,6 +591,7 @@ struct Layouter {
             return { w, w };
         }
         if (is_table_box(st)) return table_intrinsic(el, st);
+        if (is_grid(st)) return grid_intrinsic(el, st);
         if (is_flex(st)) {
             const Value &dir = st.get(P::FlexDirection);
             bool row = !(is_kw(dir, V::Column) || is_kw(dir, V::ColumnReverse));
@@ -1021,6 +1028,7 @@ struct Layouter {
         if (el && !repl) {
             if (anonymous && nodes) had_content = inline_content(b, el, s, content_x, content_w, flow, nodes);
             else if (is_table_box(s)) had_content = table_children(b, el, s, content_x, content_w, flow);
+            else if (is_grid(s)) had_content = grid_children(b, el, s, content_x, content_w, child_cbh, flow);
             else if (is_flex(s)) had_content = flex_children(b, el, s, content_x, content_w, child_cbh, flow);
             else if (has_block_child(el)) had_content = block_children(b, el, s, content_x, content_w, child_cbh, flow);
             else had_content = inline_content(b, el, s, content_x, content_w, flow, nullptr);
@@ -1380,6 +1388,634 @@ struct Layouter {
         flow.cursor = y;
         if (cap_bottom) caption();
         return !tb.rows.empty();
+    }
+
+    /* ---- grid (css-grid-1: explicit and implicit tracks, line/span/area placement, auto-placement with
+       dense, track sizing without subgrid/masonry/baselines, content and self alignment) ---- */
+
+    struct GTrack {
+        enum K { Fixed, Pct, Fr, Auto, MinC, MaxC };
+        K minK = Auto, maxK = Auto;
+        double minV = 0, maxV = 0;
+        bool fit = false;
+        double fitV = 0;
+        double base = 0, limit = 0, contrib = 0;
+    };
+    struct GAxis {
+        std::vector<GTrack> tracks;
+        std::vector<std::vector<std::string>> names; /* names of line i, i = 0..tracks */
+        std::vector<GTrack> auto_tracks;
+        size_t explicit_n = 0;
+        double gap = 0;
+        std::vector<double> size, pos; /* final track sizes and start offsets (relative to the content box) */
+    };
+    struct GArea { int r0, c0, r1, c1; };
+    struct GItem {
+        ElementHandle el = nullptr;
+        const ComputedStyle *st = nullptr;
+        long order = 0;
+        bool def[2] = { false, false };
+        int start[2] = { 0, 0 }, span[2] = { 1, 1 };
+        double minc[2] = { 0, 0 }, maxc[2] = { 0, 0 };
+        std::unique_ptr<LayoutBox> box;
+    };
+    struct Grid {
+        GAxis ax[2]; /* 0: rows, 1: columns */
+        std::vector<GItem> items;
+        std::unordered_map<std::string, GArea> areas;
+        bool column_flow = false, dense = false;
+    };
+
+    static std::string ident_text(const Value &v)
+    {
+        if (v.kind == ValueKind::CustomIdent) return v.text;
+        if (v.kind == ValueKind::Keyword) return std::string(value_name(v.id));
+        return "";
+    }
+
+    bool one_sizing(const Value &x, GTrack::K &k, double &val, bool is_min)
+    {
+        if (x.kind == ValueKind::Keyword) {
+            if (x.id == V::Auto) { k = GTrack::Auto; return true; }
+            if (x.id == V::MinContent) { k = GTrack::MinC; return true; }
+            if (x.id == V::MaxContent) { k = GTrack::MaxC; return true; }
+            return false;
+        }
+        if (x.kind == ValueKind::Numeric) {
+            if (x.unit == Unit::Fr) { if (is_min) return false; k = GTrack::Fr; val = x.number; return true; }
+            if (x.unit == Unit::Percentage) { k = GTrack::Pct; val = x.number; return true; }
+            k = GTrack::Fixed;
+            return eval_math(x, 0, val);
+        }
+        if (x.kind == ValueKind::Math) {
+            double v;
+            if (eval_math(x, kNaN, v) && !std::isnan(v)) { k = GTrack::Fixed; val = v; return true; }
+            k = GTrack::Auto;
+            return true;
+        }
+        return false;
+    }
+
+    bool track_of(const Value &v, GTrack &t)
+    {
+        if (v.kind == ValueKind::Function && v.id == V::Minmax && v.items.size() == 2)
+            return one_sizing(v.items[0], t.minK, t.minV, true) && one_sizing(v.items[1], t.maxK, t.maxV, false);
+        if (v.kind == ValueKind::Function && v.id == V::FitContent && v.items.size() == 1) {
+            t.minK = GTrack::Auto; t.maxK = GTrack::MaxC; t.fit = true;
+            const Value &l = v.items[0];
+            if (l.kind == ValueKind::Numeric && l.unit == Unit::Percentage) t.fitV = -l.number; /* negative: a percentage */
+            else eval_math(l, kNaN, t.fitV);
+            return true;
+        }
+        GTrack::K k;
+        double val = 0;
+        if (!one_sizing(v, k, val, false)) return false;
+        if (k == GTrack::Fixed || k == GTrack::Pct) { t.minK = t.maxK = k; t.minV = t.maxV = val; }
+        else if (k == GTrack::Fr) { t.minK = GTrack::Auto; t.maxK = GTrack::Fr; t.maxV = val; }
+        else t.minK = t.maxK = k;
+        return true;
+    }
+
+    void add_track_items(const std::vector<Value> &items, GAxis &ax, double avail)
+    {
+        auto names_at = [&](size_t line) -> std::vector<std::string> & {
+            if (ax.names.size() <= line) ax.names.resize(line + 1);
+            return ax.names[line];
+        };
+        for (const Value &it : items) {
+            if (it.kind == ValueKind::LineNames) {
+                for (const Value &n : it.items) names_at(ax.tracks.size()).push_back(ident_text(n));
+            } else if (it.kind == ValueKind::Function && it.id == V::Repeat && it.items.size() == 2) {
+                const Value &cnt = it.items[0];
+                const std::vector<Value> &body = it.items[1].items;
+                long n = 1;
+                if (cnt.kind == ValueKind::Numeric) n = std::max(1L, static_cast<long>(cnt.number));
+                else if (cnt.kind == ValueKind::Keyword) {
+                    n = 1;
+                    if (!std::isnan(avail) && avail < kInf) {
+                        double each = 0;
+                        long cntt = 0;
+                        for (const Value &bv : body) {
+                            if (bv.kind == ValueKind::LineNames) continue;
+                            GTrack t;
+                            track_of(bv, t);
+                            double sz = t.minK == GTrack::Fixed ? t.minV : t.maxK == GTrack::Fixed ? t.maxV : 0;
+                            each += sz; cntt++;
+                        }
+                        double step = each + ax.gap * cntt;
+                        if (step > 0) n = std::max(1L, static_cast<long>(std::floor((avail + ax.gap) / step)));
+                    }
+                }
+                for (long i = 0; i < n && ax.tracks.size() < 2000; i++) add_track_items(body, ax, avail);
+            } else {
+                GTrack t;
+                if (track_of(it, t)) { ax.tracks.push_back(t); names_at(ax.tracks.size()); }
+            }
+        }
+    }
+
+    void parse_axis_template(const Value &v, GAxis &ax, double avail)
+    {
+        ax.names.assign(1, {});
+        if (v.kind == ValueKind::List) add_track_items(v.items, ax, avail);
+        else if (v.kind != ValueKind::Keyword) add_track_items({ v }, ax, avail);
+        ax.explicit_n = ax.tracks.size();
+        if (ax.names.size() < ax.tracks.size() + 1) ax.names.resize(ax.tracks.size() + 1);
+    }
+
+    void parse_auto_tracks(const Value &v, GAxis &ax)
+    {
+        auto one = [&](const Value &x) { GTrack t; if (track_of(x, t)) ax.auto_tracks.push_back(t); };
+        if (v.kind == ValueKind::List) for (const Value &x : v.items) one(x);
+        else one(v);
+    }
+
+    struct LineSpec { int kind = 0; long n = 1; std::string name; }; /* 0 auto, 1 line, 2 span, 3 name only */
+
+    LineSpec line_spec(const Value &v)
+    {
+        LineSpec r;
+        if (v.kind == ValueKind::Keyword && v.id == V::Auto) return r;
+        if (v.kind == ValueKind::Numeric) { r.kind = 1; r.n = static_cast<long>(v.number); return r; }
+        if (v.kind == ValueKind::List) {
+            bool span = false, have_n = false;
+            for (const Value &p : v.items) {
+                if (p.kind == ValueKind::Keyword && p.id == V::Span) span = true;
+                else if (p.kind == ValueKind::Numeric) { r.n = static_cast<long>(p.number); have_n = true; }
+                else r.name = ident_text(p);
+            }
+            (void)have_n;
+            r.kind = span ? 2 : 1;
+            return r;
+        }
+        std::string t = ident_text(v);
+        if (!t.empty()) { r.kind = 3; r.name = t; }
+        return r;
+    }
+
+    /* the 0-based line index of a named line (nth occurrence), or -1 */
+    int named_line(const Grid &g, int axis, const std::string &name, long nth, bool is_end)
+    {
+        const GAxis &ax = g.ax[axis];
+        long seen = 0;
+        for (size_t i = 0; i < ax.names.size(); i++)
+            for (const std::string &n : ax.names[i])
+                if (n == name && ++seen == nth) return int(i);
+        auto a = g.areas.find(name);
+        if (a != g.areas.end()) return axis == 0 ? (is_end ? a->second.r1 : a->second.r0) : (is_end ? a->second.c1 : a->second.c0);
+        std::string suffixed = name + (is_end ? "-end" : "-start");
+        seen = 0;
+        for (size_t i = 0; i < ax.names.size(); i++)
+            for (const std::string &n : ax.names[i])
+                if (n == suffixed && ++seen == nth) return int(i);
+        return -1;
+    }
+
+    void place_axis(const Grid &g, GItem &it, int axis, const Value &sv, const Value &ev)
+    {
+        LineSpec s = line_spec(sv), e = line_spec(ev);
+        long explicit_lines = long(g.ax[axis].explicit_n) + 1;
+        auto line_of = [&](const LineSpec &sp, bool is_end, int &out) {
+            if (sp.kind == 3) { out = named_line(g, axis, sp.name, 1, is_end); return out >= 0; }
+            if (sp.kind != 1) return false;
+            if (!sp.name.empty()) { out = named_line(g, axis, sp.name, std::max(1L, sp.n), is_end); return out >= 0; }
+            out = sp.n > 0 ? int(sp.n - 1) : int(explicit_lines + sp.n);
+            return true;
+        };
+        int a = 0, b = 0;
+        bool ha = line_of(s, false, a), hb = line_of(e, true, b);
+        long span = 1;
+        if (s.kind == 2) span = std::max(1L, s.n);
+        if (e.kind == 2 && s.kind != 2) span = std::max(1L, e.n);
+        it.def[axis] = false;
+        if (ha && hb) {
+            if (b < a) std::swap(a, b);
+            if (b == a) b = a + 1;
+            it.def[axis] = true; it.start[axis] = std::max(0, a); it.span[axis] = std::max(1, b - std::max(0, a));
+        } else if (ha) {
+            it.def[axis] = true; it.start[axis] = std::max(0, a); it.span[axis] = int(span);
+        } else if (hb) {
+            it.def[axis] = true; it.start[axis] = std::max(0, b - int(span)); it.span[axis] = int(span);
+        } else {
+            it.span[axis] = int(span);
+        }
+    }
+
+    static V align_keyword(const Value &v, bool &is_normal)
+    {
+        is_normal = false;
+        const Value *k = &v;
+        if (v.kind == ValueKind::List && !v.items.empty()) k = &v.items.back();
+        if (k->kind != ValueKind::Keyword) { is_normal = true; return V::Stretch; }
+        switch (k->id) {
+        case V::Start: case V::FlexStart: case V::SelfStart: case V::Left: case V::Baseline: return V::Start;
+        case V::End: case V::FlexEnd: case V::SelfEnd: case V::Right: return V::End;
+        case V::Center: return V::Center;
+        case V::Stretch: return V::Stretch;
+        default: is_normal = true; return V::Stretch;
+        }
+    }
+
+    bool build_grid(ElementHandle el, const ComputedStyle &s, double avail_w, double avail_h, Grid &g,
+                    std::vector<std::pair<ElementHandle, const ComputedStyle *>> *abs_out)
+    {
+        px_gap(s.get(P::RowGap), g.ax[0].gap);
+        px_gap(s.get(P::ColumnGap), g.ax[1].gap);
+        g.ax[0].gap = std::max(0.0, g.ax[0].gap);
+        g.ax[1].gap = std::max(0.0, g.ax[1].gap);
+        parse_axis_template(s.get(P::GridTemplateRows), g.ax[0], avail_h);
+        parse_axis_template(s.get(P::GridTemplateColumns), g.ax[1], avail_w);
+        parse_auto_tracks(s.get(P::GridAutoRows), g.ax[0]);
+        parse_auto_tracks(s.get(P::GridAutoColumns), g.ax[1]);
+
+        const Value &areas = s.get(P::GridTemplateAreas);
+        if (areas.kind == ValueKind::List) {
+            int r = 0;
+            for (const Value &row : areas.items) {
+                int c = 0;
+                size_t i = 0;
+                const std::string &t = row.text;
+                while (i < t.size()) {
+                    while (i < t.size() && (t[i] == ' ' || t[i] == '\t' || t[i] == '\n')) i++;
+                    size_t j = i;
+                    while (j < t.size() && !(t[j] == ' ' || t[j] == '\t' || t[j] == '\n')) j++;
+                    if (j > i) {
+                        std::string name = t.substr(i, j - i);
+                        if (name != ".") {
+                            auto f = g.areas.find(name);
+                            if (f == g.areas.end()) g.areas[name] = { r, c, r + 1, c + 1 };
+                            else { f->second.r1 = std::max(f->second.r1, r + 1); f->second.c1 = std::max(f->second.c1, c + 1); }
+                        }
+                        c++;
+                    }
+                    i = j;
+                }
+                r++;
+            }
+            /* the areas also give the explicit grid its size */
+            size_t rows = size_t(r), cols = 0;
+            for (auto &a : g.areas) cols = std::max(cols, size_t(a.second.c1));
+            while (g.ax[0].tracks.size() < rows) g.ax[0].tracks.push_back(GTrack());
+            while (g.ax[1].tracks.size() < cols) g.ax[1].tracks.push_back(GTrack());
+            g.ax[0].explicit_n = g.ax[0].tracks.size();
+            g.ax[1].explicit_n = g.ax[1].tracks.size();
+            g.ax[0].names.resize(g.ax[0].tracks.size() + 1);
+            g.ax[1].names.resize(g.ax[1].tracks.size() + 1);
+        }
+        const Value &flow_v = s.get(P::GridAutoFlow);
+        auto flag = [&](V id) {
+            if (flow_v.kind == ValueKind::Keyword) return flow_v.id == id;
+            if (flow_v.kind == ValueKind::List) for (const Value &x : flow_v.items) if (x.kind == ValueKind::Keyword && x.id == id) return true;
+            return false;
+        };
+        g.column_flow = flag(V::Column);
+        g.dense = flag(V::Dense);
+
+        each_node(el, [&](ElementHandle n) {
+            if (host.is_text(n)) return;
+            const ComputedStyle *cs = style_of(n);
+            if (!cs || display_of(*cs) == Disp::None) return;
+            if (out_of_flow(*cs)) { if (abs_out) abs_out->push_back({ n, cs }); return; }
+            GItem it;
+            it.el = n; it.st = cs;
+            const Value &o = cs->get(P::Order);
+            it.order = o.kind == ValueKind::Numeric ? static_cast<long>(o.number) : 0;
+            g.items.push_back(std::move(it));
+        });
+        std::stable_sort(g.items.begin(), g.items.end(), [](const GItem &a, const GItem &b) { return a.order < b.order; });
+        for (GItem &it : g.items) {
+            place_axis(g, it, 0, it.st->get(P::GridRowStart), it.st->get(P::GridRowEnd));
+            place_axis(g, it, 1, it.st->get(P::GridColumnStart), it.st->get(P::GridColumnEnd));
+        }
+
+        /* auto-placement */
+        std::vector<std::vector<char>> occ;
+        auto is_free = [&](int r0, int r1, int c0, int c1) {
+            for (int r = r0; r < r1 && r < int(occ.size()); r++)
+                for (int c = c0; c < c1 && c < int(occ[r].size()); c++) if (occ[r][c]) return false;
+            return true;
+        };
+        auto mark = [&](int r0, int r1, int c0, int c1) {
+            if (int(occ.size()) < r1) occ.resize(r1);
+            for (int r = r0; r < r1; r++) { if (int(occ[r].size()) < c1) occ[r].resize(c1, 0); for (int c = c0; c < c1; c++) occ[r][c] = 1; }
+        };
+        const int A = g.column_flow ? 1 : 0, B = 1 - A; /* A: the axis that wraps, B: the axis the cursor walks */
+        auto at = [&](GItem &it, int a, int b) { it.start[A] = a; it.start[B] = b; };
+        auto fits_range = [&](GItem &it, int a, int b) {
+            int r0 = A == 0 ? a : b, c0 = A == 0 ? b : a;
+            int r1 = r0 + it.span[0], c1 = c0 + it.span[1];
+            return is_free(r0, r1, c0, c1);
+        };
+        for (GItem &it : g.items)
+            if (it.def[0] && it.def[1]) mark(it.start[0], it.start[0] + it.span[0], it.start[1], it.start[1] + it.span[1]);
+        int ca = 0, cb = 0;
+        int nB = std::max<int>(1, int(g.ax[B].explicit_n));
+        for (GItem &it : g.items) {
+            if (it.def[0] && it.def[1]) continue;
+            int sb = it.span[B];
+            int limit_b = std::max(nB, sb);
+            if (it.def[A]) {
+                int a = it.start[A];
+                if (g.dense) cb = 0; else if (a != ca) cb = 0;
+                ca = a;
+                int b = cb;
+                for (;; b++) {
+                    if (b + sb <= limit_b + 0 && fits_range(it, a, b)) break;
+                    if (b > 100000) break;
+                    if (b + sb > limit_b && fits_range(it, a, b)) break; /* past the explicit grid: grow it */
+                }
+                at(it, a, b);
+                cb = b + sb;
+            } else if (it.def[B]) {
+                int b = it.start[B];
+                int a = g.dense ? 0 : ca;
+                if (!g.dense && b < cb) a = ca + 1;
+                while (!fits_range(it, a, b) && a < 100000) a++;
+                at(it, a, b);
+                ca = a; cb = b + sb;
+            } else {
+                int a = g.dense ? 0 : ca, b = g.dense ? 0 : cb;
+                for (;;) {
+                    if (b + sb <= limit_b && fits_range(it, a, b)) break;
+                    if (b + sb > limit_b) { a++; b = 0; if (a > 100000) break; continue; }
+                    b++;
+                }
+                at(it, a, b);
+                ca = a; cb = b + sb;
+            }
+            mark(it.start[0], it.start[0] + it.span[0], it.start[1], it.start[1] + it.span[1]);
+        }
+        /* implicit tracks */
+        for (int axis = 0; axis < 2; axis++) {
+            size_t need = g.ax[axis].explicit_n;
+            for (GItem &it : g.items) need = std::max(need, size_t(it.start[axis] + it.span[axis]));
+            GAxis &ax = g.ax[axis];
+            size_t had = ax.tracks.size();
+            ax.tracks.resize(need);
+            for (size_t i = had; i < need; i++)
+                if (!ax.auto_tracks.empty()) ax.tracks[i] = ax.auto_tracks[(i - ax.explicit_n) % ax.auto_tracks.size()];
+            g.ax[axis].names.resize(need + 1);
+        }
+        return true;
+    }
+
+    /* css-grid 12.4-12.7 in a compact form; contributions are in GItem::minc/maxc. avail NaN: indefinite */
+    void size_tracks(Grid &g, int axis, double avail, bool stretch_auto)
+    {
+        GAxis &ax = g.ax[axis];
+        size_t n = ax.tracks.size();
+        double gaps = ax.gap * (n > 0 ? n - 1 : 0);
+        bool finite = !std::isnan(avail) && avail < kInf;
+        for (GTrack &t : ax.tracks) {
+            t.contrib = 0;
+            t.base = t.minK == GTrack::Fixed ? t.minV : (t.minK == GTrack::Pct && finite) ? t.minV * avail / 100 : 0;
+            if (t.maxK == GTrack::Fixed) t.limit = t.maxV;
+            else if (t.maxK == GTrack::Pct && finite) t.limit = t.maxV * avail / 100;
+            else t.limit = kInf;
+            if (t.limit < t.base) t.limit = t.base;
+        }
+        auto intrinsic_min = [](const GTrack &t) { return t.minK == GTrack::Auto || t.minK == GTrack::MinC || t.minK == GTrack::MaxC; };
+        auto intrinsic_max = [](const GTrack &t) { return t.maxK == GTrack::Auto || t.maxK == GTrack::MinC || t.maxK == GTrack::MaxC; };
+        for (GItem &it : g.items) {
+            if (it.span[axis] != 1) continue;
+            GTrack &t = ax.tracks[it.start[axis]];
+            if (t.minK == GTrack::Auto || t.minK == GTrack::MinC) t.base = std::max(t.base, it.minc[axis]);
+            else if (t.minK == GTrack::MaxC) t.base = std::max(t.base, it.maxc[axis]);
+            if (t.maxK == GTrack::MinC) t.contrib = std::max(t.contrib, it.minc[axis]);
+            else if (t.maxK == GTrack::Auto || t.maxK == GTrack::MaxC || t.maxK == GTrack::Fr) t.contrib = std::max(t.contrib, it.maxc[axis]);
+        }
+        for (GTrack &t : ax.tracks) {
+            if (intrinsic_max(t)) {
+                t.limit = std::max(t.base, t.contrib);
+                if (t.fit) {
+                    double cap = t.fitV < 0 ? (finite ? -t.fitV * avail / 100 : kInf) : t.fitV;
+                    t.limit = std::max(t.base, std::min(t.limit, cap));
+                }
+            }
+        }
+        std::vector<int> order;
+        for (size_t i = 0; i < g.items.size(); i++) if (g.items[i].span[axis] > 1) order.push_back(int(i));
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return g.items[a].span[axis] < g.items[b].span[axis]; });
+        for (int idx : order) {
+            GItem &it = g.items[idx];
+            int s0 = it.start[axis], sp = it.span[axis];
+            double inner = ax.gap * (sp - 1);
+            double sum_base = 0, sum_limit = 0;
+            int cnt_min = 0, cnt_max = 0;
+            for (int k = 0; k < sp; k++) {
+                GTrack &t = ax.tracks[s0 + k];
+                sum_base += t.base; sum_limit += std::max(t.limit == kInf ? t.base : t.limit, t.base);
+                if (intrinsic_min(t)) cnt_min++;
+                if (intrinsic_max(t) || t.maxK == GTrack::Fr) cnt_max++;
+            }
+            double extra = it.minc[axis] - inner - sum_base;
+            if (extra > 0 && cnt_min > 0)
+                for (int k = 0; k < sp; k++) { GTrack &t = ax.tracks[s0 + k]; if (intrinsic_min(t)) { t.base += extra / cnt_min; if (t.limit < t.base) t.limit = t.base; } }
+            extra = it.maxc[axis] - inner - sum_limit;
+            if (extra > 0 && cnt_max > 0)
+                for (int k = 0; k < sp; k++) {
+                    GTrack &t = ax.tracks[s0 + k];
+                    if (intrinsic_max(t) || t.maxK == GTrack::Fr) { t.contrib = std::max(t.contrib, std::max(t.limit == kInf ? t.base : t.limit, t.base) + extra / cnt_max); if (t.maxK != GTrack::Fr) t.limit = std::max(t.limit, t.contrib); }
+                }
+        }
+        double sum_base = 0;
+        for (GTrack &t : ax.tracks) sum_base += t.base;
+        bool has_fr = false;
+        for (GTrack &t : ax.tracks) if (t.maxK == GTrack::Fr) has_fr = true;
+        if (finite && !has_fr) {
+            double free = avail - sum_base - gaps;
+            for (int guard = 0; guard < 64 && free > 1e-9; guard++) {
+                int growing = 0;
+                for (GTrack &t : ax.tracks) if (t.base < t.limit - 1e-9) growing++;
+                if (!growing) break;
+                double share = free / growing, used = 0;
+                for (GTrack &t : ax.tracks)
+                    if (t.base < t.limit - 1e-9) { double d = std::min(share, t.limit - t.base); t.base += d; used += d; }
+                free -= used;
+                if (used < 1e-9) break;
+            }
+        }
+        if (has_fr) {
+            double fixed_sum = 0, factors = 0;
+            for (GTrack &t : ax.tracks) { if (t.maxK == GTrack::Fr) factors += std::max(t.maxV, 0.0); else fixed_sum += t.base; }
+            double fr = 0;
+            if (finite) {
+                std::vector<char> frozen(n, 0);
+                double left = avail - gaps - fixed_sum, f = factors < 1 ? 1 : factors;
+                double total = f;
+                for (int guard = 0; guard < 64; guard++) {
+                    fr = total > 0 ? std::max(0.0, left) / total : 0;
+                    bool changed = false;
+                    for (size_t i = 0; i < n; i++) {
+                        GTrack &t = ax.tracks[i];
+                        if (t.maxK != GTrack::Fr || frozen[i]) continue;
+                        double fac = std::max(t.maxV, 0.0);
+                        if (t.base > fr * fac + 1e-9) { frozen[i] = 1; left -= t.base; total -= fac; changed = true; }
+                    }
+                    if (!changed) break;
+                    if (total <= 0) { fr = 0; break; }
+                }
+            } else {
+                for (GTrack &t : ax.tracks)
+                    if (t.maxK == GTrack::Fr && t.maxV > 0) fr = std::max(fr, std::max(t.base, t.contrib) / std::max(t.maxV, 1.0 * (t.maxV < 1 ? t.maxV : 1.0)));
+                if (factors < 1 && factors > 0) { /* flex factor sum below 1 leaves the space unfilled */ }
+            }
+            for (GTrack &t : ax.tracks)
+                if (t.maxK == GTrack::Fr) t.base = std::max(t.base, fr * std::max(t.maxV, 0.0));
+        } else if (finite && stretch_auto) {
+            double free = avail - gaps;
+            for (GTrack &t : ax.tracks) free -= t.base;
+            int autos = 0;
+            for (GTrack &t : ax.tracks) if (t.maxK == GTrack::Auto) autos++;
+            if (free > 1e-9 && autos > 0)
+                for (GTrack &t : ax.tracks) if (t.maxK == GTrack::Auto) t.base += free / autos;
+        }
+        ax.size.resize(n);
+        for (size_t i = 0; i < n; i++) ax.size[i] = ax.tracks[i].base;
+    }
+
+    double axis_total(const GAxis &ax) const
+    {
+        double t = 0;
+        for (double v : ax.size) t += v;
+        return t + ax.gap * (ax.size.empty() ? 0 : ax.size.size() - 1);
+    }
+
+    /* offsets of the tracks inside a content box of `avail` (NaN: no free space to distribute) */
+    void position_tracks(GAxis &ax, double avail, const Value &content)
+    {
+        size_t n = ax.size.size();
+        ax.pos.assign(n, 0);
+        double total = axis_total(ax), free = std::isnan(avail) ? 0 : avail - total;
+        double lead = 0, between = ax.gap;
+        const Value *k = &content;
+        if (content.kind == ValueKind::List && !content.items.empty()) k = &content.items.back();
+        V id = k->kind == ValueKind::Keyword ? k->id : V::Normal;
+        if (free > 0 && n > 0) {
+            switch (id) {
+            case V::Center: lead = free / 2; break;
+            case V::End: case V::FlexEnd: lead = free; break;
+            case V::SpaceBetween: if (n > 1) between += free / (n - 1); break;
+            case V::SpaceAround: lead = free / n / 2; between += free / n; break;
+            case V::SpaceEvenly: lead = free / (n + 1); between += free / (n + 1); break;
+            default: break;
+            }
+        }
+        double x = lead;
+        for (size_t i = 0; i < n; i++) { ax.pos[i] = x; x += ax.size[i] + between; }
+    }
+
+    Intr grid_intrinsic(ElementHandle el, const ComputedStyle &st)
+    {
+        Grid g;
+        build_grid(el, st, kNaN, kNaN, g, nullptr);
+        for (GItem &it : g.items) {
+            Intr in = outer_intrinsic(it.el, *it.st);
+            it.minc[1] = in.min; it.maxc[1] = in.max;
+        }
+        Intr r;
+        size_tracks(g, 1, 0, false);
+        r.min = axis_total(g.ax[1]);
+        size_tracks(g, 1, kNaN, false);
+        r.max = axis_total(g.ax[1]);
+        return { r.min, std::max(r.min, r.max) };
+    }
+
+    bool grid_children(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cx, double cw, double cbh, Flow &flow)
+    {
+        Grid g;
+        std::vector<std::pair<ElementHandle, const ComputedStyle *>> abs_items;
+        build_grid(el, s, cw, cbh, g, &abs_items);
+        flow.resolve();
+        double top = flow.cursor;
+        for (auto &a : abs_items) add_abs(a.first, *a.second, cx, top);
+        if (g.items.empty() && g.ax[0].tracks.empty() && g.ax[1].tracks.empty()) return false;
+
+        bool jc_normal;
+        V jc = align_keyword(s.get(P::JustifyContent), jc_normal);
+        (void)jc;
+        const Value &jcv = s.get(P::JustifyContent), &acv = s.get(P::AlignContent);
+        auto stretches = [&](const Value &v) {
+            const Value *k = v.kind == ValueKind::List && !v.items.empty() ? &v.items.back() : &v;
+            return k->kind != ValueKind::Keyword || k->id == V::Normal || k->id == V::Stretch;
+        };
+
+        /* columns */
+        for (GItem &it : g.items) {
+            Intr in = outer_intrinsic(it.el, *it.st);
+            it.minc[1] = in.min; it.maxc[1] = in.max;
+        }
+        size_tracks(g, 1, cw, stretches(jcv));
+        auto span_size = [&](const GAxis &ax, int start, int span) {
+            double w = ax.gap * (span - 1);
+            for (int k = 0; k < span; k++) w += ax.size[start + k];
+            return w;
+        };
+
+        /* the item boxes laid out at the origin: stretch or shrink-to-fit in the inline axis */
+        auto inline_mode = [&](GItem &it, bool &stretch) {
+            bool normal;
+            const Value &js = it.st->get(P::JustifySelf);
+            V a = js.kind == ValueKind::Keyword && js.id == V::Auto ? align_keyword(s.get(P::JustifyItems), normal) : align_keyword(js, normal);
+            double v;
+            bool width_auto = !(eval_math(it.st->get(P::Width), cw, v) && !std::isnan(v));
+            stretch = a == V::Stretch && width_auto && !is_replaced(it.el);
+            return a;
+        };
+        auto block_mode = [&](GItem &it, bool &stretch) {
+            bool normal;
+            const Value &as = it.st->get(P::AlignSelf);
+            V a = as.kind == ValueKind::Keyword && as.id == V::Auto ? align_keyword(s.get(P::AlignItems), normal) : align_keyword(as, normal);
+            double v;
+            bool height_auto = !(eval_math(it.st->get(P::Height), cbh, v) && !std::isnan(v));
+            stretch = a == V::Stretch && height_auto && !is_replaced(it.el);
+            return a;
+        };
+        auto layout_item = [&](GItem &it, double area_w, double area_h, bool force_h) {
+            LayoutBox tmp;
+            edges(*it.st, area_w, tmp);
+            double ml = px(it.st->get(P::MarginLeft), area_w), mr = px(it.st->get(P::MarginRight), area_w);
+            bool sw;
+            inline_mode(it, sw);
+            auto box = std::make_unique<LayoutBox>();
+            box->margin.left = ml; box->margin.right = mr;
+            Force f;
+            if (sw) f.w = std::max(0.0, area_w - ml - mr);
+            if (force_h) f.h = std::max(0.0, area_h - tmp.margin.top - tmp.margin.bottom);
+            Flow fl;
+            block(*box, it.el, *it.st, area_w, force_h ? area_h : kNaN, 0, fl, true, !sw, false, &f);
+            it.box = std::move(box);
+        };
+
+        /* rows: measure the items at their column widths */
+        for (GItem &it : g.items) {
+            layout_item(it, span_size(g.ax[1], it.start[1], it.span[1]), 0, false);
+            Rect mb = it.box->margin_box();
+            it.minc[0] = it.maxc[0] = mb.h;
+        }
+        size_tracks(g, 0, cbh, stretches(acv));
+        position_tracks(g.ax[1], cw, jcv);
+        position_tracks(g.ax[0], cbh, acv);
+
+        for (GItem &it : g.items) {
+            double aw = span_size(g.ax[1], it.start[1], it.span[1]);
+            double ah = span_size(g.ax[0], it.start[0], it.span[0]);
+            double ax0 = cx + g.ax[1].pos[it.start[1]];
+            double ay0 = top + g.ax[0].pos[it.start[0]];
+            bool bs;
+            V ba = block_mode(it, bs);
+            layout_item(it, aw, ah, bs);
+            LayoutBox &bx = *it.box;
+            Rect mb = bx.margin_box();
+            bool sw;
+            V ja = inline_mode(it, sw);
+            double dx = ja == V::Center ? (aw - mb.w) / 2 : ja == V::End ? aw - mb.w : 0;
+            double dy = ba == V::Center ? (ah - mb.h) / 2 : ba == V::End ? ah - mb.h : 0;
+            translate(bx, ax0 + std::max(0.0, dx) - mb.x, ay0 + std::max(0.0, dy) - mb.y);
+            b.children.push_back(std::move(it.box));
+        }
+        flow.cursor = top + axis_total(g.ax[0]);
+        return true;
     }
 
     /* ---- flexbox (css-flexbox-1 9), without baseline alignment and fragmentation ---- */

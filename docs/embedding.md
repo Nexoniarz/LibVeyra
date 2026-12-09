@@ -41,7 +41,8 @@ layout. `currentcolor` stays a keyword in border and text-decoration colors: res
 - List markers: outside only, numbered by preceding list-item siblings (no `start`, `reversed`, `value`, `counter-*`; `inside` is not laid out). Generated content: only inline `::before`/`::after` strings and quotes (no counters, attr(), list markers or block-level pseudos).
 - Floats: left/right placement, line shortening, `clear`, containment in block formatting contexts. Not yet: boxes that establish a BFC avoiding floats beside them, floats in intrinsic (shrink-to-fit) widths, `shape-outside`.
 - Tables: automatic layout with colspan/rowspan, border-spacing, captions, thead/tfoot ordering, vertical-align top/middle/bottom, specified cell widths (px and %). `border-collapse: collapse` is approximated (spacing 0, borders not merged); no `table-layout: fixed`, `<col>` widths, row-group backgrounds or baseline alignment.
-- Layout beyond block, inline, flex, positioning, floats and tables: no grid yet; no images or
+- Grid: explicit and implicit tracks (px, %, fr, auto, min/max-content, minmax, fit-content, repeat incl. auto-fill/fit), named lines and `grid-template-areas`, line/span/area placement, auto-placement (row/column, dense), gaps, justify/align items/self/content. Not yet: subgrid, masonry, baseline alignment, auto margins on items, `fr` with indefinite space is approximate, items with negative line numbers before the explicit grid.
+- Layout beyond block, inline, flex, positioning, floats, tables and grid: no images or
   other replaced elements yet. Transforms and filters are parsed but not applied.
 - `@import` (the host loads the sheet and calls `add_stylesheet` in order), `@font-face`,
   `@keyframes` playback, transitions, `@container`, `@scope`, `@starting-style`.

@@ -526,9 +526,13 @@ bool grid_lines(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand
     if (t.size() != n)
         return false;
     /* left out: the opposite side takes a custom ident's, else auto */
+    /* an ident that is also a keyword of some other property (a, header...) parses as a Keyword */
+    auto is_ident = [](const Value &v) {
+        return v.kind == ValueKind::CustomIdent || (v.kind == ValueKind::Keyword && v.id != V::Auto && v.id != V::Span);
+    };
     auto fallback = [&]() -> Value {
         const Value &src = lines[0];
-        if (src.kind == ValueKind::CustomIdent)
+        if (is_ident(src))
             return src;
         return Value::keyword(V::Auto);
     };
@@ -539,9 +543,9 @@ bool grid_lines(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand
     }
     /* grid-area: row-start / column-start / row-end / column-end */
     Value rs = lines[0];
-    Value cs = lines.size() > 1 ? lines[1] : (rs.kind == ValueKind::CustomIdent ? rs : Value::keyword(V::Auto));
-    Value re = lines.size() > 2 ? lines[2] : (rs.kind == ValueKind::CustomIdent ? rs : Value::keyword(V::Auto));
-    Value ce = lines.size() > 3 ? lines[3] : (cs.kind == ValueKind::CustomIdent ? cs : Value::keyword(V::Auto));
+    Value cs = lines.size() > 1 ? lines[1] : (is_ident(rs) ? rs : Value::keyword(V::Auto));
+    Value re = lines.size() > 2 ? lines[2] : (is_ident(rs) ? rs : Value::keyword(V::Auto));
+    Value ce = lines.size() > 3 ? lines[3] : (is_ident(cs) ? cs : Value::keyword(V::Auto));
     add_longhand(out, t[0], sh, std::move(rs));
     add_longhand(out, t[1], sh, std::move(cs));
     add_longhand(out, t[2], sh, std::move(re));

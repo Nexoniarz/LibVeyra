@@ -57,7 +57,7 @@ static const Case kCases[] = {
     { "grid-template-columns", "repeat(3, minmax(100px, 1fr)) [end]", "[grid-template-columns=repeat(3, minmax(100px, 1fr)) [end]]" },
     { "grid-template-columns", "none", "[grid-template-columns=none]" },
     { "grid-row", "1 / span 2", "[grid-row-start=1] [grid-row-end=span 2]" },
-    { "grid-area", "a / b", "[grid-row-start=a] [grid-column-start=b] [grid-row-end=auto] [grid-column-end=auto]" },
+    { "grid-area", "a / b", "[grid-row-start=a] [grid-column-start=b] [grid-row-end=a] [grid-column-end=b]" },
     { "align-items", "center", "[align-items=center]" },
     { "justify-content", "space-between", "[justify-content=space-between]" },
     { "align-content", "safe center", "[align-content=safe center]" },

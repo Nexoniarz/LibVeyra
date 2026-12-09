@@ -796,6 +796,39 @@ Maybe text_decoration_line(Stream &s)
     return Value::list(ValueKind::List, std::move(items));
 }
 
+/* grid-template-areas: none | <string>+ */
+Maybe grid_template_areas(Stream &s)
+{
+    if (Maybe k = consume_ident_of(s, V::None))
+        return k;
+    std::vector<Value> rows;
+    while (Maybe str = consume_string(s))
+        rows.push_back(std::move(*str));
+    if (rows.empty())
+        return std::nullopt;
+    return Value::list(ValueKind::List, std::move(rows));
+}
+
+/* grid-auto-flow: [ row | column ] || dense */
+Maybe grid_auto_flow(Stream &s)
+{
+    Maybe axis, dense;
+    for (int i = 0; i < 2; i++) {
+        if (!axis && (axis = consume_ident_of(s, V::Row, V::Column)))
+            continue;
+        if (!dense && (dense = consume_ident_of(s, V::Dense)))
+            continue;
+        break;
+    }
+    if (!axis && !dense)
+        return std::nullopt;
+    if (!dense)
+        return axis;
+    if (!axis)
+        axis = Value::keyword(V::Row);
+    return Value::list(ValueKind::List, { std::move(*axis), std::move(*dense) });
+}
+
 /* list-style-type: the keywords of the table, a string, or one of the common counter styles (as a CustomIdent) */
 Maybe list_style_type(Stream &s)
 {
@@ -825,6 +858,18 @@ Maybe parse_longhand(PropertyId id, Stream &s, const Context &ctx, LocalContext 
 {
     if (id == P::ListStyleType)
         return list_style_type(s);
+    if (id == P::GridTemplateAreas)
+        return grid_template_areas(s);
+    /* before the keyword path: `auto auto` and `min-content 1fr` start with a keyword */
+    if (id == P::GridTemplateColumns || id == P::GridTemplateRows) {
+        if (Maybe k = consume_ident_of(s, V::None))
+            return k;
+        return track_list(s, ctx);
+    }
+    if (id == P::GridAutoColumns || id == P::GridAutoRows)
+        return space_list(s, 64, [&](Stream &t) { return track_size(t, ctx); });
+    if (id == P::GridAutoFlow)
+        return grid_auto_flow(s);
     if (id == P::WebkitBorderHorizontalSpacing || id == P::WebkitBorderVerticalSpacing)
         return lp(s, ctx, kNonNeg);
     if (id == P::TextDecorationLine)

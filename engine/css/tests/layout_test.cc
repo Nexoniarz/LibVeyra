@@ -525,6 +525,86 @@ int main()
         Doc d(std::string(BODY0) + "<p style=\"width:100px;margin:0\">a<table id=t style=\"border-spacing:0;display:inline-table\"><tr><td>b</td></tr></table></p></body>", 800, "td{padding:0}");
         near("inline-table is an atom", d.get("t")->border.w, 8);
     }
+
+    /* grid */
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-template-columns:100px 1fr 2fr;width:400px\"><div id=a>a</div><div id=b>b</div><div id=c>c</div><div id=d>d</div></div></body>");
+        near("fixed column", d.get("a")->border.w, 100);
+        near("1fr", d.get("b")->border.w, 100);
+        near("2fr", d.get("c")->border.w, 200);
+        near("2fr x", d.get("c")->border.x, 200);
+        near("wraps to second row", d.get("d")->border.y, 19.2);
+        near("second row first column", d.get("d")->border.x, 0);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-template-columns:repeat(3,50px);gap:10px 20px\"><div id=a></div><div id=b></div><div id=c></div><div id=d style=\"height:30px\"></div></div></body>");
+        near("column gap", d.get("b")->border.x, 70);
+        near("third", d.get("c")->border.x, 140);
+        near("row gap", d.get("d")->border.y, 10);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-template-columns:1fr 1fr;grid-template-rows:50px 50px;width:200px\"><div id=a style=\"grid-column:2;grid-row:2\"></div><div id=b></div><div id=c></div></div></body>");
+        near("explicit cell x", d.get("a")->border.x, 100);
+        near("explicit cell y", d.get("a")->border.y, 50);
+        near("auto items fill the first free cells", d.get("b")->border.x, 0);
+        near("second auto item", d.get("c")->border.x, 100);
+        near("second auto item row", d.get("c")->border.y, 0);
+        near("stretched in the row", d.get("c")->border.h, 50);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-template-columns:repeat(4,50px);width:200px\"><div id=a style=\"grid-column:1 / span 3\"></div><div id=b style=\"grid-column:2 / -1;height:10px\"></div></div></body>");
+        near("span 3", d.get("a")->border.w, 150);
+        near("1 to -1 spans the explicit grid", d.get("b")->border.w, 150);
+        near("b goes below a", d.get("b")->border.y, d.get("a")->border.bottom());
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-template-columns:100px 1fr;grid-template-rows:30px 1fr 20px;grid-template-areas:'h h' 's m' 'f f';width:300px;height:200px\"><div id=m style=\"grid-area:m\"></div><div id=h style=\"grid-area:h\"></div><div id=s style=\"grid-area:s\"></div><div id=f style=\"grid-area:f\"></div></div></body>");
+        near("header spans", d.get("h")->border.w, 300);
+        near("sidebar", d.get("s")->border.w, 100);
+        near("sidebar y", d.get("s")->border.y, 30);
+        near("main x", d.get("m")->border.x, 100);
+        near("main height takes the 1fr row", d.get("m")->border.h, 150);
+        near("footer y", d.get("f")->border.y, 180);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-template-columns:auto auto;width:200px\"><div id=a>aaaaaa</div><div id=b>bb</div></div></body>");
+        near("auto tracks stretch evenly", d.get("a")->border.w + d.get("b")->border.w, 200);
+        if (d.get("a")->border.w <= d.get("b")->border.w) { fail++; std::printf("FAIL auto columns follow their content\n"); }
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-template-columns:100px 100px;justify-items:center;align-items:center;grid-template-rows:60px\"><div id=a style=\"width:20px;height:10px\"></div></div></body>");
+        near("justify-items center", d.get("a")->border.x, 40);
+        near("align-items center", d.get("a")->border.y, 25);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-auto-rows:40px;grid-template-columns:50px 50px\"><div></div><div></div><div id=c></div></div></body>");
+        near("grid-auto-rows", d.get("c")->border.h, 40);
+        near("implicit row y", d.get("c")->border.y, 40);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-auto-flow:column;grid-template-rows:20px 20px\"><div id=a style=\"width:10px\"></div><div id=b style=\"width:10px\"></div><div id=c style=\"width:10px\"></div></div></body>");
+        near("column flow fills down", d.get("b")->border.y, 20);
+        near("then across (the implicit auto column stretches)", d.get("c")->border.x, 400);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-template-columns:50px 50px 50px;grid-auto-flow:row dense\"><div id=a style=\"grid-column:span 2\"></div><div id=b style=\"grid-column:span 2\"></div><div id=c></div></div></body>");
+        near("dense fills the gap after a", d.get("c")->border.x, 100);
+        near("dense gap row", d.get("c")->border.y, 0);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));width:350px\"><div id=a></div><div id=b></div><div id=c></div><div id=d></div><div id=e></div></div></body>");
+        near("auto-fill makes 4 columns", d.get("d")->border.y, 0);
+        near("fifth wraps", d.get("e")->border.y, d.get("a")->border.bottom());
+        near("1fr over minmax", d.get("a")->border.w, 87.5);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:grid;grid-template-columns:[a] 50px [b] 50px [c]\"><div id=x style=\"grid-column:b / c\"></div></div></body>");
+        near("named lines", d.get("x")->border.x, 50);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div id=g style=\"display:inline-grid;grid-template-columns:30px 40px\"><div></div><div></div></div></body>");
+        near("inline-grid shrinks to its tracks", d.get("g")->border.w, 70);
+    }
     {
         /* 2,000 paragraphs of 60 words in a 600px column */
         std::string html = "<body><div id=col style=\"width:600px\">";
