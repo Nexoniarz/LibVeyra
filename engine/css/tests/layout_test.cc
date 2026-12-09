@@ -483,6 +483,38 @@ int main()
     }
 
 
+
+    /* text: transform, spacing, glue between inline elements, overflow-wrap, word-break */
+    {
+        Doc d(std::string(BODY0) + "<p id=a style=\"margin:0;text-transform:uppercase\">abc d\xC3\xA9</p></body>");
+        if (d.get("a")->lines[0].runs[0].text != "ABC D\xC3\x89") { fail++; std::printf("FAIL uppercase: '%s'\n", d.get("a")->lines[0].runs[0].text.c_str()); }
+        Doc c(std::string(BODY0) + "<p id=a style=\"margin:0;text-transform:capitalize\">hello big world</p></body>");
+        if (c.get("a")->lines[0].runs[0].text != "Hello Big World") { fail++; std::printf("FAIL capitalize\n"); }
+        Doc l(std::string(BODY0) + "<p id=a style=\"margin:0;text-transform:lowercase\">HeLLo</p></body>");
+        if (l.get("a")->lines[0].runs[0].text != "hello") { fail++; std::printf("FAIL lowercase\n"); }
+    }
+    {
+        Doc d(std::string(BODY0) + "<p id=a style=\"margin:0;letter-spacing:2px;word-spacing:10px;width:500px\">ab cd</p></body>");
+        near("letter and word spacing widen the text", d.get("a")->lines[0].runs[0].width, 5 * 8 + 5 * 2 + 10);
+    }
+    {
+        /* no break between "a" and "b" of a<b>b</b>: they are one word */
+        Doc d(std::string(BODY0) + "<p id=a style=\"margin:0;width:24px\">xx ab<b>cdef</b></p></body>");
+        const LayoutBox *a = d.get("a");
+        if (a->lines.size() != 2) { fail++; std::printf("FAIL glued word lines: %zu\n", a->lines.size()); }
+        else if (a->lines[1].runs.empty() || a->lines[1].runs[0].text != "ab") { fail++; std::printf("FAIL glued word starts the second line: '%s'\n", a->lines[1].runs.empty() ? "" : a->lines[1].runs[0].text.c_str()); }
+    }
+    {
+        Doc d(std::string(BODY0) + "<p id=a style=\"margin:0;width:32px;overflow-wrap:break-word\">abcdefghij</p><p id=b style=\"margin:0;width:32px\">abcdefghij</p></body>");
+        if (d.get("a")->lines.size() != 3) { fail++; std::printf("FAIL overflow-wrap lines: %zu\n", d.get("a")->lines.size()); }
+        if (d.get("b")->lines.size() != 1) { fail++; std::printf("FAIL no break without overflow-wrap\n"); }
+        near("break-word line width", d.get("a")->lines[0].runs[0].width, 32);
+    }
+    {
+        Doc d(std::string(BODY0) + "<p id=a style=\"margin:0;width:40px;word-break:break-all\">abc defghijkl</p></body>");
+        if (d.get("a")->lines.size() != 3) { fail++; std::printf("FAIL word-break lines: %zu\n", d.get("a")->lines.size()); }
+    }
+
     /* list-style-position: inside, start / reversed / value */
     {
         Doc d(std::string(BODY0) + "<ul><li id=a style=\"list-style-position:inside\">xy</li></ul></body>");

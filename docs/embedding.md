@@ -47,7 +47,7 @@ clip-path, outlines), animations and transitions, `@font-face` / `@import` hand-
 
 Not yet:
 
-- Bidirectional text and vertical writing modes in layout (the cascade knows them).
+- Bidirectional text and vertical writing modes in layout (text-transform, letter/word-spacing, overflow-wrap and word-break are done) (the cascade knows them).
 - Grid: subgrid, masonry, baseline alignment, auto margins on items.
 - Floats: BFC boxes avoiding floats beside them, floats in intrinsic widths, `shape-outside`.
 - Multi-column: `column-span`, fragmentation control (`break-*`). Page media (`@page`).

@@ -296,6 +296,83 @@ bool first_baseline(const LayoutBox &b, double &out, const ComputedStyle *&st, E
     return false;
 }
 
+
+/* ---- text transforms (UTF-8 in, UTF-8 out) ---- */
+
+uint32_t upper_cp(uint32_t c)
+{
+    if (c >= 'a' && c <= 'z') return c - 32;
+    if (c < 0x80) return c;
+    if (c == 0xB5) return 0x39C;
+    if (c >= 0xE0 && c <= 0xFE && c != 0xF7) return c - 32;
+    if (c == 0xFF) return 0x178;
+    if ((c >= 0x100 && c <= 0x137) || (c >= 0x14A && c <= 0x177)) return (c & 1) ? c - 1 : c;
+    if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17E)) return (c & 1) ? c : c - 1;
+    if (c >= 0x3B1 && c <= 0x3C9) return c == 0x3C2 ? 0x3A3 : c - 32;
+    if (c >= 0x3AC && c <= 0x3AF) return c == 0x3AC ? 0x386 : c - 0x25;
+    if (c >= 0x430 && c <= 0x44F) return c - 32;
+    if (c >= 0x450 && c <= 0x45F) return c - 80;
+    return c;
+}
+
+uint32_t lower_cp(uint32_t c)
+{
+    if (c >= 'A' && c <= 'Z') return c + 32;
+    if (c < 0x80) return c;
+    if (c >= 0xC0 && c <= 0xDE && c != 0xD7) return c + 32;
+    if (c == 0x178) return 0xFF;
+    if ((c >= 0x100 && c <= 0x137) || (c >= 0x14A && c <= 0x177)) return (c & 1) ? c : c + 1;
+    if ((c >= 0x139 && c <= 0x148) || (c >= 0x179 && c <= 0x17E)) return (c & 1) ? c + 1 : c;
+    if (c >= 0x391 && c <= 0x3A9 && c != 0x3A2) return c + 32;
+    if (c >= 0x410 && c <= 0x42F) return c + 32;
+    if (c >= 0x400 && c <= 0x40F) return c + 80;
+    return c;
+}
+
+void put_utf8(std::string &out, uint32_t c)
+{
+    if (c < 0x80) out.push_back(char(c));
+    else if (c < 0x800) { out.push_back(char(0xC0 | (c >> 6))); out.push_back(char(0x80 | (c & 63))); }
+    else if (c < 0x10000) { out.push_back(char(0xE0 | (c >> 12))); out.push_back(char(0x80 | ((c >> 6) & 63))); out.push_back(char(0x80 | (c & 63))); }
+    else { out.push_back(char(0xF0 | (c >> 18))); out.push_back(char(0x80 | ((c >> 12) & 63))); out.push_back(char(0x80 | ((c >> 6) & 63))); out.push_back(char(0x80 | (c & 63))); }
+}
+
+/* the code points of s: byte offset and value of each */
+void code_points(std::string_view s, std::vector<std::pair<size_t, uint32_t>> &out)
+{
+    out.clear();
+    for (size_t i = 0; i < s.size();) {
+        unsigned char b = static_cast<unsigned char>(s[i]);
+        size_t n = b < 0x80 ? 1 : (b >> 5) == 6 ? 2 : (b >> 4) == 14 ? 3 : (b >> 3) == 30 ? 4 : 1;
+        uint32_t c = n == 1 ? b : (b & (0xFF >> (n + 1)));
+        for (size_t k = 1; k < n && i + k < s.size(); k++) c = (c << 6) | (static_cast<unsigned char>(s[i + k]) & 63);
+        out.emplace_back(i, c);
+        i += n;
+    }
+}
+
+std::string transform_text(std::string_view w, V mode)
+{
+    std::vector<std::pair<size_t, uint32_t>> cps;
+    code_points(w, cps);
+    std::string out;
+    bool first = true;
+    for (auto &[at, c] : cps) {
+        (void)at;
+        if (mode == V::Uppercase) {
+            if (c == 0xDF) { out += "SS"; continue; }
+            put_utf8(out, upper_cp(c));
+        } else if (mode == V::Lowercase) put_utf8(out, lower_cp(c));
+        else if (mode == V::Capitalize) { put_utf8(out, first ? upper_cp(c) : c); first = false; }
+        else if (mode == V::FullWidth) {
+            if (c >= 0x21 && c <= 0x7E) put_utf8(out, c + 0xFEE0);
+            else if (c == ' ') put_utf8(out, 0x3000);
+            else put_utf8(out, c);
+        } else put_utf8(out, c);
+    }
+    return out;
+}
+
 /* ---- inline items ---- */
 
 struct Item {
@@ -307,6 +384,8 @@ struct Item {
     const ComputedStyle *style = nullptr;
     ElementHandle node = nullptr;
     LayoutBox *box = nullptr;  /* Atom, in layout mode */
+    bool glue = false;         /* Word: no break opportunity before it (it continues the word before) */
+    bool brk = false;          /* Word: may be broken anywhere when it alone is too wide (overflow-wrap) */
     double shift = 0;          /* vertical-align: how far up the item's baseline sits from the line's */
     uint8_t deco = 0;
     const ComputedStyle *deco_style = nullptr;
@@ -405,16 +484,50 @@ struct Layouter {
         bool keep_breaks = col.kind == ValueKind::Keyword && (col.id == V::PreserveBreaks || preserve);
         bool wrap = !is_kw(s.get(P::TextWrapMode), V::Nowrap);
         size_t i = 0;
+        const Value &ttv = s.get(P::TextTransform);
+        V transform = ttv.kind == ValueKind::Keyword ? ttv.id : V::None;
+        double ls = 0, ws = 0;
+        {
+            const Value &lv = s.get(P::LetterSpacing), &wv = s.get(P::WordSpacing);
+            if (lv.kind == ValueKind::Numeric) ls = px(lv, 0);
+            if (wv.kind == ValueKind::Numeric) ws = px(wv, 0);
+        }
+        const Value &owv = s.get(P::OverflowWrap), &wbv = s.get(P::WordBreak);
+        bool break_all = is_kw(wbv, V::BreakAll) || is_kw(wbv, V::BreakWord);
+        bool brk = break_all || is_kw(owv, V::BreakWord) || is_kw(owv, V::Anywhere);
+        std::vector<std::pair<size_t, uint32_t>> cps;
+        auto glued = [&] {
+            if (c.last_space) return false;
+            for (size_t k = c.items.size(); k-- > 0;) {
+                Item::Kind kd = c.items[k].kind;
+                if (kd == Item::Open || kd == Item::Close) continue;
+                return kd == Item::Word;
+            }
+            return false;
+        };
         auto flush_word = [&](size_t from, size_t to) {
             if (to <= from) return;
-            Item it;
-            it.kind = Item::Word;
-            it.text = std::string(t.substr(from, to - from));
-            it.width = host.measure_text(it.text, s);
-            it.style = &s; it.node = node; it.can_wrap = wrap;
-            stamp(it);
-            c.items.push_back(std::move(it));
-            c.last_space = false;
+            std::string text = transform == V::None ? std::string(t.substr(from, to - from)) : transform_text(t.substr(from, to - from), transform);
+            auto push = [&](const std::string &piece, bool glue) {
+                Item it;
+                it.kind = Item::Word;
+                it.text = piece;
+                it.width = host.measure_text(piece, s);
+                if (ls != 0) { std::vector<std::pair<size_t, uint32_t>> n; code_points(piece, n); it.width += ls * double(n.size()); }
+                it.style = &s; it.node = node; it.can_wrap = wrap; it.glue = glue; it.brk = brk && wrap;
+                stamp(it);
+                c.items.push_back(std::move(it));
+                c.last_space = false;
+            };
+            if (break_all && wrap) { /* a break opportunity between any two letters */
+                code_points(text, cps);
+                for (size_t k = 0; k < cps.size(); k++) {
+                    size_t e = k + 1 < cps.size() ? cps[k + 1].first : text.size();
+                    push(text.substr(cps[k].first, e - cps[k].first), false);
+                }
+                return;
+            }
+            push(text, glued());
         };
         size_t word_start = 0;
         for (i = 0; i <= t.size(); i++) {
@@ -432,7 +545,7 @@ struct Layouter {
                 if (!preserve && c.last_space) continue; /* preserve-breaks collapses spaces */
                 int n = ch == '\t' ? 8 : 1;
                 for (int k = 0; k < n; k++) {
-                    Item sp; sp.kind = Item::Space; sp.width = space_width(s); sp.collapsible = false;
+                    Item sp; sp.kind = Item::Space; sp.width = space_width(s) + ws + ls; sp.collapsible = false;
                     sp.style = &s; sp.node = node; sp.can_wrap = wrap && !is_kw(col, V::BreakSpaces) ? wrap : wrap;
                     sp.text = " ";
                     stamp(sp);
@@ -440,7 +553,7 @@ struct Layouter {
                 }
                 c.last_space = true;
             } else if (!c.last_space) {
-                Item sp; sp.kind = Item::Space; sp.width = space_width(s); sp.collapsible = true;
+                Item sp; sp.kind = Item::Space; sp.width = space_width(s) + ws + ls; sp.collapsible = true;
                 sp.style = &s; sp.node = node; sp.can_wrap = wrap; sp.text = " ";
                 stamp(sp);
                 c.items.push_back(sp);
@@ -3119,9 +3232,10 @@ struct Layouter {
                 break;
             case Item::Word: case Item::Atom: {
                 bool wrap = it.kind == Item::Atom || it.can_wrap;
+                Item cur = it; /* may be split below */
                 if (!line_has_content && !floats.empty() && lw < cw) {
                     /* no room for it beside the floats: go down to where there is */
-                    for (int guard = 0; guard < 64 && x + it.width > lw + 0.001; guard++) {
+                    for (int guard = 0; guard < 64 && x + cur.width > lw + 0.001; guard++) {
                         double top = line_top(), nb = next_float_bottom(top);
                         if (nb <= top) break;
                         flow.resolve();
@@ -3129,18 +3243,70 @@ struct Layouter {
                         refit();
                     }
                 }
-                if (wrap && line_has_content && x + it.width > lw + 0.001) {
-                    std::vector<Placed> carry;
-                    while (!line.empty() && line.back().item.kind == Item::Open) { carry.push_back(line.back()); line.pop_back(); }
-                    while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
-                    for (Placed &p : carry) x -= p.item.width;
+                /* the break goes before the item when it may, else before the unbreakable run it ends */
+                if (wrap && line_has_content && x + cur.width > lw + 0.001) {
+                    size_t at = line.size();
+                    if (cur.kind == Item::Word && cur.glue) {
+                        size_t k = line.size();
+                        while (k > 0) {
+                            const Item &li = line[k - 1].item;
+                            if (li.kind == Item::Space || li.kind == Item::Break) break;
+                            k--;
+                            if ((li.kind == Item::Word && !li.glue) || li.kind == Item::Atom) break;
+                        }
+                        at = k;
+                        bool before = false;
+                        for (size_t j = 0; j < at; j++) if (line[j].item.kind == Item::Word || line[j].item.kind == Item::Atom) before = true;
+                        if (!before) at = line.size(); /* the run is the whole line: nothing earlier to break at */
+                    }
+                    if (at > 0 && at <= line.size() && (at < line.size() || !(cur.kind == Item::Word && cur.glue))) {
+                        while (at > 0 && line[at - 1].item.kind == Item::Open) at--;
+                        std::vector<Placed> carry(line.begin() + long(at), line.end());
+                        line.resize(at);
+                        for (Placed &p : carry) x -= p.item.width;
+                        while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
+                        finish(false);
+                        x = line_start;
+                        for (Placed &p : carry) { p.x = x; x += p.item.width; line.push_back(p); }
+                    }
+                }
+                /* a word wider than the line, where it may be broken anywhere (overflow-wrap) */
+                while (cur.kind == Item::Word && cur.brk && wrap && x + cur.width > lw + 0.001 && cur.text.size() > 1) {
+                    std::vector<std::pair<size_t, uint32_t>> cps;
+                    code_points(cur.text, cps);
+                    if (cps.size() < 2) break;
+                    size_t fit = 0;
+                    double fitw = 0;
+                    for (size_t k = 1; k < cps.size(); k++) {
+                        std::string piece = cur.text.substr(0, cps[k].first);
+                        double w = host.measure_text(piece, *cur.style);
+                        if (x + w > lw + 0.001) break;
+                        fit = k; fitw = w;
+                    }
+                    if (fit == 0) {
+                        if (!line.empty() && line_has_content) { /* nothing fits here: start a fresh line first */
+                            while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
+                            finish(false);
+                            x = line_start;
+                            continue;
+                        }
+                        fit = 1;
+                        fitw = host.measure_text(cur.text.substr(0, cps[1].first), *cur.style);
+                    }
+                    Item head = cur;
+                    head.text = cur.text.substr(0, cps[fit].first);
+                    head.width = fitw;
+                    cur.text = cur.text.substr(cps[fit].first);
+                    cur.width = host.measure_text(cur.text, *cur.style);
+                    cur.glue = false;
+                    line.push_back({ head, x });
+                    x += head.width;
+                    line_has_content = true;
                     finish(false);
                     x = line_start;
-                    std::reverse(carry.begin(), carry.end());
-                    for (Placed &p : carry) { p.x = x; x += p.item.width; line.push_back(p); }
                 }
-                line.push_back({ it, x });
-                x += it.width;
+                line.push_back({ cur, x });
+                x += cur.width;
                 line_has_content = true;
                 break;
             }
