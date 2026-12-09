@@ -28,6 +28,24 @@ void Engine::clear_stylesheets()
     push();
 }
 
+std::vector<css::FontFaceRule> Engine::font_faces() const
+{
+    std::vector<css::FontFaceRule> out;
+    for (const auto *list : { &user_, &author_ })
+        for (const auto &s : *list)
+            for (css::FontFaceRule &f : css::collect_font_faces(*s)) out.push_back(std::move(f));
+    return out;
+}
+
+std::vector<css::ImportRule> Engine::imports() const
+{
+    std::vector<css::ImportRule> out;
+    for (const auto *list : { &user_, &author_ })
+        for (const auto &s : *list)
+            for (css::ImportRule &f : css::collect_imports(*s)) out.push_back(std::move(f));
+    return out;
+}
+
 void Engine::push()
 {
     std::vector<css::SheetInput> in;

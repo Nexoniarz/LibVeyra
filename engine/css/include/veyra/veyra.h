@@ -17,6 +17,7 @@
 #pragma once
 
 #include "../../src/layout/layout.h"
+#include "../../src/style/resources.h"
 #include "../../src/style/style_engine.h"
 
 #include <memory>
@@ -40,6 +41,11 @@ public:
     /* CSS from the user's or the browser's own defaults (below author rules) */
     void add_user_stylesheet(std::string css);
     void clear_stylesheets();
+
+    /* what the sheets ask you to load. Fetch each import (relative to the sheet's url) and add it
+       with add_stylesheet before the sheet that imported it; load fonts as your text system needs. */
+    std::vector<css::FontFaceRule> font_faces() const;
+    std::vector<css::ImportRule> imports() const;
 
     void set_viewport(double width, double height);
     void set_dark_mode(bool dark);

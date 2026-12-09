@@ -109,6 +109,30 @@ int main()
     expect("cleared", engine.computed(&card, "padding-top"), "0px");
     expect("UA sheet remains", engine.computed(&body, "margin-top"), "8px");
 
+    /* resources the sheets ask for */
+    engine.add_stylesheet("@import url(\"base.css\") layer(base) screen and (min-width: 1px); @import 'other.css';"
+                          "@font-face { font-family: \"Fira\"; src: local('Fira Sans'), url(fira.woff2) format('woff2'), url(fira.ttf);"
+                          " font-weight: 300 700; font-style: oblique 10deg 20deg; unicode-range: U+0-7F, U+4??; font-display: swap; size-adjust: 110% }");
+    auto imports = engine.imports();
+    if (imports.size() != 2 || imports[0].url != "base.css" || imports[0].layer != "base" || !imports[0].layered ||
+        imports[0].media != "screen and (min-width: 1px)" || imports[1].url != "other.css") {
+        fail++;
+        std::printf("FAIL imports (%zu)\n", imports.size());
+    }
+    auto faces = engine.font_faces();
+    if (faces.size() != 1) { fail++; std::printf("FAIL faces %zu\n", faces.size()); }
+    else {
+        const auto &f = faces[0];
+        if (f.family != "Fira" || f.sources.size() != 3 || !f.sources[0].local || f.sources[0].location != "Fira Sans" ||
+            f.sources[1].location != "fira.woff2" || f.sources[1].format != "woff2" || f.sources[2].location != "fira.ttf")
+            { fail++; std::printf("FAIL face sources\n"); }
+        if (f.weight_min != 300 || f.weight_max != 700 || f.style != veyra::css::FontFaceRule::Style::Oblique ||
+            f.oblique_min != 10 || f.oblique_max != 20 || f.display != "swap" || f.size_adjust != 1.1)
+            { fail++; std::printf("FAIL face descriptors\n"); }
+        if (!veyra::css::face_covers(f, 'a') || veyra::css::face_covers(f, 0x80) || !veyra::css::face_covers(f, 0x4A0))
+            { fail++; std::printf("FAIL unicode-range\n"); }
+    }
+
     std::printf("facade: %d failed\n", fail);
     return fail ? 1 : 0;
 }

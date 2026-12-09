@@ -101,3 +101,11 @@ of the same shape (transform functions, shadows). Others flip at 50% in animatio
 transition. Not yet: `transition-behavior: allow-discrete`, `@starting-style`, scroll/view timelines,
 `animation-composition`, `animation-range`, keyframe lists in `@media`, events (`animationend`...).
 Each tick restyles the whole tree (no incremental restyle yet).
+
+## Resources the sheets ask for
+
+`Engine::imports()` lists the `@import`s (url, media query list, supports() text, layer) and
+`Engine::font_faces()` the `@font-face` rules (family, `src` list of `url()`/`local()` with `format()`,
+weight/stretch/style ranges, `unicode-range`, `font-display`, metric overrides). The engine fetches
+nothing: load each import, resolve its url against the importing sheet, and `add_stylesheet` it in order
+before the importing sheet. `face_covers(face, code_point)` tests `unicode-range`.
