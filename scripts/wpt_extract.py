@@ -6,7 +6,7 @@ Each output line: kind \t file \t property \t value \t expected-serialization (v
 Calls whose arguments are not plain string literals are skipped (and counted)."""
 import os, re, sys
 
-CALL = re.compile(r'\b(test_valid_value|test_invalid_value)\s*\(')
+CALL = re.compile(r'\b(test_valid_value|test_invalid_value|test_valid_selector|test_invalid_selector)\s*\(')
 
 def read_string(s, i):
     q = s[i]
@@ -45,7 +45,7 @@ def main():
     skipped = total = 0
     with open(out, 'w') as f:
         for d, _, files in os.walk(os.path.join(root, 'css')):
-            if '/parsing' not in d + '/': continue
+            if '/parsing' not in d + '/' and not d.endswith('/css/selectors'): continue
             for n in sorted(files):
                 if not n.endswith(('.html', '.htm')): continue
                 p = os.path.join(d, n)
@@ -53,10 +53,14 @@ def main():
                 for m in CALL.finditer(s):
                     total += 1
                     a = args(s, m.end())
-                    if not a or len(a) < 2: skipped += 1; continue
-                    exp = a[2] if len(a) > 2 and m.group(1) == 'test_valid_value' else ''
+                    if not a: skipped += 1; continue
+                    sel = m.group(1).endswith('selector')
+                    if sel: a = ['', a[0]] + a[1:]
+                    if len(a) < 2: skipped += 1; continue
+                    exp = a[2] if len(a) > 2 and m.group(1).startswith('test_valid') else ''
                     clean = lambda x: x.replace('\t', ' ').replace('\n', '\\n')
-                    f.write('\t'.join([m.group(1)[5:].replace('_value', ''), os.path.relpath(p, root), clean(a[0]), clean(a[1]), clean(exp)]) + '\n')
+                    kind = ('sel-' if sel else '') + m.group(1)[5:].split('_')[0]
+                    f.write('\t'.join([kind, os.path.relpath(p, root), clean(a[0]), clean(a[1]), clean(exp)]) + '\n')
     print('extracted %d calls, skipped %d (non-literal arguments)' % (total - skipped, skipped))
 
 main()

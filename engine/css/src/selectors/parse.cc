@@ -48,6 +48,7 @@ private:
 
     const SelectorParseOptions &opt_;
     int depth_ = 0;
+    bool in_has_ = false;
 };
 
 /* ---- an+b ---- */
@@ -271,7 +272,7 @@ bool SelectorParser::pseudo(Stream &s, Component &out, bool allow_pe)
     PseudoType type = pseudo_type_by_name(t.value, functional);
     if (type == PseudoType::Unknown)
         return false;
-    bool is_elem = pseudo_type_is_element(type);
+    bool is_elem = pseudo_type_is_element(type) || type == PseudoType::Part || type == PseudoType::Slotted;
     /* legacy single-colon pseudo-elements */
     bool legacy_elem = !element && (type == PseudoType::Before || type == PseudoType::After ||
                                     type == PseudoType::FirstLine || type == PseudoType::FirstLetter);
@@ -297,8 +298,37 @@ bool SelectorParser::pseudo(Stream &s, Component &out, bool allow_pe)
         out.list = sub(s, false, false, false);
         return out.list != nullptr;
     case PseudoType::Has:
-        out.list = sub(s, true, true, false);
+        if (in_has_) return false; /* :has() does not nest */
+        in_has_ = true;
+        out.list = sub(s, false, true, false);
+        in_has_ = false;
         return out.list != nullptr;
+    case PseudoType::Host: case PseudoType::HostContext: case PseudoType::Slotted: {
+        /* a compound selector */
+        out.list = sub(s, false, false, false);
+        if (!out.list || out.list->items.size() != 1 || out.list->items[0].compounds.size() != 1) return false;
+        return true;
+    }
+    case PseudoType::Part: {
+        Stream in = s.block();
+        in.consume_ws();
+        while (!in.at_end()) {
+            const Token &a = in.peek();
+            if (a.type != TokenType::Ident) return false;
+            out.args.push_back(std::string(a.value));
+            in.consume_including_ws();
+        }
+        return !out.args.empty();
+    }
+    case PseudoType::State: {
+        Stream in = s.block();
+        in.consume_ws();
+        const Token &a = in.peek();
+        if (a.type != TokenType::Ident) return false;
+        out.name = std::string(a.value);
+        in.consume_including_ws();
+        return in.at_end();
+    }
     case PseudoType::NthChild: case PseudoType::NthLastChild: {
         Stream in = s.block();
         if (!nth(in, out.nth)) return false;
@@ -409,7 +439,17 @@ bool SelectorParser::compound(Stream &s, Compound &out, bool first, bool allow_p
         } else if (t.type == TokenType::Colon) {
             if (!pseudo(s, c, allow_pe)) return false;
             if (c.type == T::PseudoElement) {
-                if (saw_pe) return false;
+                /* ::part() and ::slotted() and ::before / ::after may be followed by another pseudo-element */
+                bool chainable = false;
+                for (const Component &p : out.parts)
+                    if (p.type == T::PseudoElement) {
+                        bool shadow = p.pseudo == PseudoType::Part || p.pseudo == PseudoType::Slotted;
+                        bool now_shadow = c.pseudo == PseudoType::Part || c.pseudo == PseudoType::Slotted;
+                        if ((shadow && !now_shadow) ||
+                            ((p.pseudo == PseudoType::Before || p.pseudo == PseudoType::After) && c.pseudo == PseudoType::Marker))
+                            chainable = true;
+                    }
+                if (saw_pe && !chainable) return false;
                 saw_pe = true;
             }
         } else if (t.is_delim('&')) {
@@ -428,7 +468,7 @@ bool SelectorParser::compound(Stream &s, Compound &out, bool first, bool allow_p
     /* after a pseudo-element only pseudo-classes (user-action ones) may follow */
     bool after_pe = false;
     for (const Component &c : out.parts) {
-        if (after_pe && c.type != T::PseudoClass)
+        if (after_pe && c.type != T::PseudoClass && c.type != T::PseudoElement)
             return false;
         if (c.type == T::PseudoElement)
             after_pe = true;

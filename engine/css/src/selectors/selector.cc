@@ -144,8 +144,13 @@ void serialize(const ComplexSelector &s, std::string &out)
         const Compound &c = s.compounds[i];
         if (i)
             out += combinator_text(c.combinator);
-        for (const Component &p : c.parts)
+        for (size_t k = 0; k < c.parts.size(); k++) {
+            const Component &p = c.parts[k];
+            /* a universal selector followed by a pseudo-element is left out: *::before is ::before */
+            if (p.type == Component::Type::Universal && k + 1 < c.parts.size() && c.parts[k + 1].type == Component::Type::PseudoElement)
+                continue;
             serialize_component(p, out);
+        }
     }
 }
 

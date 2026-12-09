@@ -5,6 +5,7 @@
    Serialization is compared too (reported apart) when the value sets exactly one longhand. */
 #include "../../src/values/longhands.h"
 #include "../../src/parser/tokenizer.h"
+#include "../../src/selectors/parse.h"
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -29,6 +30,14 @@ int main(int argc, char **argv)
         std::puts("");
         return 0;
     }
+    if (argc == 3 && !std::strcmp(argv[1], "-s")) { /* one selector: print its serialization */
+        std::string src = argv[2];
+        Tokenizer tz(src);
+        auto toks = tz.all();
+        auto l = parse_selector_list(Stream(toks.data(), toks.size()), {});
+        std::puts(l ? serialize(*l).c_str() : "INVALID");
+        return l ? 0 : 1;
+    }
     bool verbose = false;
     std::string filter;
     for (int i = 2; i < argc; i++) {
@@ -46,7 +55,31 @@ int main(int argc, char **argv)
         while (std::getline(ss, cell, '\t')) f.push_back(cell);
         while (f.size() < 5) f.push_back("");
         if (!filter.empty() && f[1].find(filter) == std::string::npos) continue;
-        bool want_valid = f[0] == "valid";
+        bool want_valid = f[0] == "valid" || f[0] == "sel-valid";
+        if (f[0].rfind("sel-", 0) == 0) { /* a selector list */
+            size_t sl = f[1].find('/', 4);
+            size_t e2 = f[1].find('/', sl + 1);
+            Tally &st = by_spec["selectors " + f[1].substr(0, e2 == std::string::npos ? sl : e2)];
+            std::string text = f[3];
+            for (size_t p; (p = text.find("\\n")) != std::string::npos;) text.replace(p, 2, "\n");
+            Tokenizer tz(text);
+            auto toks = tz.all();
+            SelectorParseOptions so;
+            auto list = parse_selector_list(Stream(toks.data(), toks.size()), so);
+            bool ok = list.has_value();
+            if (ok == want_valid) { st.pass++; all.pass++; }
+            else {
+                st.fail++; all.fail++;
+                if (verbose) std::printf("FAIL should %s: selector: %s  (%s)\n", want_valid ? "accept" : "reject", text.c_str(), f[1].c_str());
+            }
+            if (want_valid && ok) {
+                std::string want = f[4].empty() ? text : f[4];
+                std::string got = serialize(*list);
+                if (got == want) { st.ser_ok++; all.ser_ok++; }
+                else { st.ser_bad++; all.ser_bad++; if (verbose) std::printf("SER  selector: %s -> '%s', WPT says '%s'\n", text.c_str(), got.c_str(), want.c_str()); }
+            }
+            continue;
+        }
         std::string prop = f[2], value = f[3];
         for (size_t p; (p = value.find("\\n")) != std::string::npos;) value.replace(p, 2, "\n");
         PropertyId id = property_by_name(prop);
