@@ -53,6 +53,10 @@ struct Dom : MatchDom {
         for (auto &x : n(e)->classes) if (x == c) return true;
         return false;
     }
+    void for_each_class(ElementHandle e, const std::function<void(std::string_view)> &fn) const override
+    {
+        for (auto &x : n(e)->classes) fn(x);
+    }
     bool attribute(ElementHandle e, std::string_view name, std::string_view &v) const override
     {
         auto it = n(e)->attrs.find(std::string(name));

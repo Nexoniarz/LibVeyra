@@ -6,6 +6,7 @@
 #include "selector.h"
 
 #include <cstdint>
+#include <functional>
 #include <string_view>
 
 namespace veyra::css {
@@ -58,6 +59,8 @@ public:
     virtual std::string_view local_name(ElementHandle e) const = 0;
     virtual std::string_view id(ElementHandle e) const = 0;
     virtual bool has_class(ElementHandle e, std::string_view name) const = 0;
+    /* every class of the element, for the rule index */
+    virtual void for_each_class(ElementHandle e, const std::function<void(std::string_view)> &fn) const = 0;
     /* an attribute's value by lowercase name; false if absent */
     virtual bool attribute(ElementHandle e, std::string_view name, std::string_view &value) const = 0;
     /* an element or non-empty text child: what :empty looks at */
