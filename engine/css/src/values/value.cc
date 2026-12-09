@@ -339,8 +339,13 @@ void serialize(const Value &v, std::string &out)
         quote(v.text, out);
         out.push_back(')');
         break;
-    case ValueKind::CustomIdent:
     case ValueKind::FamilyName:
+        if (v.keep_pair) /* written as a string */
+            quote(v.text, out);
+        else
+            out += v.text;
+        break;
+    case ValueKind::CustomIdent:
     case ValueKind::Unparsed: out += v.text; break;
     case ValueKind::Function:
         out += v.id != ValueId::Invalid ? std::string(value_name(v.id)) : v.text;

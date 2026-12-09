@@ -320,7 +320,7 @@ Token Tokenizer::hyphen_minus()
         pos_--;
         return consume_ident_like();
     }
-    Token t(TokenType::Delim);
+    Token t(TokenType::Delimiter);
     t.delim = '-';
     return t;
 }
@@ -333,7 +333,7 @@ Token Tokenizer::hash()
         t.value = consume_name();
         return t;
     }
-    Token t(TokenType::Delim);
+    Token t(TokenType::Delimiter);
     t.delim = '#';
     return t;
 }
@@ -640,7 +640,7 @@ template <bool SkipComments> Token Tokenizer::next_token()
         unsigned c = s_[pos_++];
         ++count_;
         auto delim = [](char32_t d) {
-            Token t(TokenType::Delim);
+            Token t(TokenType::Delimiter);
             t.delim = d;
             return t;
         };

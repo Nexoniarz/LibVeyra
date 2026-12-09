@@ -1179,9 +1179,20 @@ enum class ValueId : uint16_t {
     Spaces,
     ShrinkToFit,
     Push,
+    ForceEnd,
+    IdeographAlpha,
+    IdeographNumeric,
+    RunIn,
+    RubyBase,
+    Snap,
+    IdeographicSpace,
+    Discard,
+    Insert,
+    Punctuation,
+    TrimAll,
 };
 
-constexpr int kValueIdCount = 1169;
+constexpr int kValueIdCount = 1180;
 
 enum class ParserMode : uint8_t { Standard, Quirks, UASheet };
 

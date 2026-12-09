@@ -32,7 +32,7 @@ E Str(std::string s) { return E{TokenType::String, std::move(s)}; }
 E Func(std::string s) { return E{TokenType::Function, std::move(s)}; }
 E Url(std::string s) { return E{TokenType::Url, std::move(s)}; }
 E Hash(std::string s, HashType h) { E e{TokenType::Hash, std::move(s)}; e.hash = h; return e; }
-E Delim(char32_t c) { E e = plain(TokenType::Delim); e.delim = c; return e; }
+E Delim(char32_t c) { E e = plain(TokenType::Delimiter); e.delim = c; return e; }
 E Rng(uint32_t a, uint32_t b) { E e = plain(TokenType::UnicodeRange); e.a = a; e.b = b; return e; }
 E Num(NumericType t, double v, Sign s) { E e = plain(TokenType::Number); e.nt = t; e.num = v; e.sign = s; return e; }
 E Dim(NumericType t, double v, std::string u) { E e{TokenType::Dimension, std::move(u)}; e.nt = t; e.num = v; return e; }
@@ -67,7 +67,7 @@ bool same(const E &e, const Token &t)
 {
     if (e.type != t.type) return false;
     switch (e.type) {
-    case TokenType::Delim: return e.delim == t.delim;
+    case TokenType::Delimiter: return e.delim == t.delim;
     case TokenType::Ident: case TokenType::Function: case TokenType::String: case TokenType::Url:
         return e.value == t.value;
     case TokenType::Dimension:

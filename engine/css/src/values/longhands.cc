@@ -1,0 +1,800 @@
+/* What each longhand accepts. The keyword parts come from Blink's property table (the
+ * `keywords` of each entry in properties.json); the rest of each grammar is written here
+ * from the specs, in the order the properties are used by a GUI first. A property with no
+ * grammar yet takes nothing (longhand_supported says which); docs/css-engine.md has the list. */
+#include "longhands.h"
+
+#include "color.h"
+#include "spec_only.h"
+#include "strings.h"
+
+#include <algorithm>
+#include <array>
+#include <mutex>
+#include <string>
+
+namespace veyra::css {
+
+using P = PropertyId;
+using V = ValueId;
+
+/* ---- property info ---- */
+
+const PropertyInfo &property_info(PropertyId id)
+{
+    static const std::vector<PropertyInfo> table = [] {
+        std::vector<PropertyInfo> t(kPropertyCount);
+        for (unsigned i = 1; i < kPropertyCount; i++) {
+            PropertyId pid = static_cast<PropertyId>(i);
+            PropertyList l = property_longhands(pid);
+            t[i] = PropertyInfo { pid, property_inherited(pid), l.size != 0, l.data, l.size };
+        }
+        return t;
+    }();
+    unsigned i = static_cast<unsigned>(id);
+    return table[i < kPropertyCount ? i : 0];
+}
+
+void add_longhand(std::vector<Longhand> &out, PropertyId id, PropertyId shorthand, Value value)
+{
+    out.push_back(Longhand { id, shorthand, std::move(value) });
+}
+
+namespace {
+
+/* the keywords Blink's table lists for a longhand, as ids */
+const std::vector<ValueId> &keywords_of(PropertyId id)
+{
+    static std::vector<std::vector<ValueId>> cache(kPropertyCount);
+    static std::vector<bool> built(kPropertyCount);
+    static std::mutex mu;
+    std::lock_guard<std::mutex> lock(mu);
+    size_t i = static_cast<size_t>(id);
+    if (!built[i]) {
+        for (const char *k : property_keywords(id)) {
+            ValueId v = value_by_name(k);
+            if (v != ValueId::Invalid)
+                cache[i].push_back(v);
+        }
+        built[i] = true;
+    }
+    return cache[i];
+}
+
+Maybe keyword_of(PropertyId id, Stream &s)
+{
+    const std::vector<ValueId> &kw = keywords_of(id);
+    if (kw.empty())
+        return std::nullopt;
+    return consume_ident_of_list(s, kw);
+}
+
+constexpr ValueRange kAll = ValueRange::All, kNonNeg = ValueRange::NonNegative;
+const UnitlessQuirk kQuirk = UnitlessQuirk::Allow;
+
+Maybe lp(Stream &s, const Context &c, ValueRange r = kNonNeg, UnitlessQuirk q = UnitlessQuirk::Forbid)
+{
+    return consume_length_or_percent(s, c, r, q, AllowCalcSize::Forbid);
+}
+
+template <typename F> Maybe comma_list(Stream &s, F item)
+{
+    std::vector<Value> items;
+    do {
+        Maybe v = item(s);
+        if (!v)
+            return std::nullopt;
+        items.push_back(std::move(*v));
+    } while (consume_comma(s));
+    return Value::list(ValueKind::CommaList, std::move(items));
+}
+
+/* a run of values of one grammar, space-separated, 1 to max of them */
+template <typename F> Maybe space_list(Stream &s, size_t max, F item)
+{
+    std::vector<Value> items;
+    while (items.size() < max) {
+        Maybe v = item(s);
+        if (!v)
+            break;
+        items.push_back(std::move(*v));
+    }
+    if (items.empty())
+        return std::nullopt;
+    if (items.size() == 1)
+        return std::move(items[0]);
+    return Value::list(ValueKind::List, std::move(items));
+}
+
+/* ---- families, shadows, transforms, easing ---- */
+
+bool generic_family(std::string_view n)
+{
+    for (const char *g : { "serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui", "ui-serif",
+                           "ui-sans-serif", "ui-monospace", "ui-rounded", "math", "emoji", "fangsong" })
+        if (equal_ignoring_ascii_case(n, g))
+            return true;
+    return false;
+}
+
+/* <string> | <custom-ident>+ (joined by single spaces), or a generic family keyword */
+Maybe family_name(Stream &s)
+{
+    if (Maybe str = consume_string(s)) {
+        Value v;
+        v.kind = ValueKind::FamilyName;
+        v.text = str->text;
+        v.keep_pair = true; /* quoted as written */
+        return v;
+    }
+    if (s.peek().type != TokenType::Ident)
+        return std::nullopt;
+    std::string_view first = s.peek().value;
+    if (generic_family(first)) {
+        Maybe k = consume_ident(s);
+        return k;
+    }
+    std::string name;
+    while (s.peek().type == TokenType::Ident) {
+        std::string_view w = s.peek().value;
+        if (equal_ignoring_ascii_case(w, "inherit") || equal_ignoring_ascii_case(w, "initial") ||
+            equal_ignoring_ascii_case(w, "unset") || equal_ignoring_ascii_case(w, "default"))
+            return std::nullopt;
+        if (!name.empty())
+            name.push_back(' ');
+        name += w;
+        s.consume_including_ws();
+    }
+    Value v;
+    v.kind = ValueKind::FamilyName;
+    v.text = std::move(name);
+    return v;
+}
+
+/* [ <color> && <length>{2,4} && inset? ]: color, then the lengths, then inset */
+Maybe shadow(Stream &s, const Context &c, bool text_shadow)
+{
+    Maybe color, inset;
+    std::vector<Value> lengths;
+    for (;;) {
+        if (!inset && !text_shadow && (inset = consume_ident_of(s, V::Inset)))
+            continue;
+        if (!color && (color = consume_color(s, c)))
+            continue;
+        if (lengths.empty()) {
+            for (int i = 0; i < 4; i++) {
+                Maybe l = consume_length(s, c, i == 2 && false ? kNonNeg : kAll);
+                if (!l)
+                    break;
+                lengths.push_back(std::move(*l));
+            }
+            if (!lengths.empty())
+                continue;
+        }
+        break;
+    }
+    size_t n = lengths.size();
+    if (n < 2 || (text_shadow && n > 3))
+        return std::nullopt;
+    if (n >= 3 && lengths[2].number < 0)
+        return std::nullopt; /* blur is non-negative */
+    std::vector<Value> items;
+    if (color)
+        items.push_back(std::move(*color));
+    for (Value &l : lengths)
+        items.push_back(std::move(l));
+    if (inset)
+        items.push_back(std::move(*inset));
+    return Value::list(ValueKind::List, std::move(items));
+}
+
+/* the arguments of a transform function: one letter each; ? makes the rest optional
+   L length-percentage, l length, n number, p number or percentage, a angle */
+Maybe transform_function(Stream &s, const Context &c)
+{
+    static const struct { const char *name; const char *args; } kFns[] = {
+        { "matrix", "nnnnnn" }, { "matrix3d", "nnnnnnnnnnnnnnnn" }, { "translate", "LL?" }, { "translatex", "L" },
+        { "translatey", "L" }, { "translatez", "l" }, { "translate3d", "LLl" }, { "scale", "pp?" },
+        { "scalex", "p" }, { "scaley", "p" }, { "scalez", "p" }, { "scale3d", "ppp" }, { "rotate", "a" },
+        { "rotatex", "a" }, { "rotatey", "a" }, { "rotatez", "a" }, { "rotate3d", "nnna" }, { "skew", "aa?" },
+        { "skewx", "a" }, { "skewy", "a" }, { "perspective", "l" },
+    };
+    const Token &t = s.peek();
+    if (t.type != TokenType::Function)
+        return std::nullopt;
+    const char *spec = nullptr;
+    for (const auto &f : kFns)
+        if (equal_ignoring_ascii_case(t.value, f.name))
+            spec = f.args;
+    if (!spec)
+        return std::nullopt;
+    V fn = t.id;
+    std::string name(t.value);
+    Stream inner = s.block();
+    inner.consume_ws();
+    std::vector<Value> args;
+    bool optional = false;
+    for (const char *a = spec; *a; a++) {
+        if (*a == '?')
+            continue;
+        optional = a[1] == '?';
+        if (!args.empty()) {
+            if (!consume_comma(inner)) {
+                if (optional)
+                    break;
+                return std::nullopt;
+            }
+        }
+        Maybe v;
+        switch (*a) {
+        case 'L': v = lp(inner, c, kAll); break;
+        case 'l': v = consume_length(inner, c, kAll); break;
+        case 'n': v = consume_number(inner, c, kAll); break;
+        case 'p': v = consume_number(inner, c, kAll); if (!v) v = consume_percent(inner, c, kAll); break;
+        case 'a': v = consume_angle(inner, c, kQuirk); break;
+        }
+        if (!v) {
+            if (optional && !args.empty())
+                break;
+            return std::nullopt;
+        }
+        args.push_back(std::move(*v));
+    }
+    if (!inner.at_end())
+        return std::nullopt;
+    Value v;
+    v.kind = ValueKind::Function;
+    v.id = fn;
+    v.text = name;
+    v.items = std::move(args);
+    s.consume_ws();
+    return v;
+}
+
+Maybe easing(Stream &s, const Context &c)
+{
+    if (Maybe k = consume_ident_of(s, V::Linear, V::Ease, V::EaseIn, V::EaseOut, V::EaseInOut, V::StepStart,
+                                   V::StepEnd))
+        return k;
+    const Token &t = s.peek();
+    if (t.is_function("cubic-bezier")) {
+        Stream inner = s.block();
+        inner.consume_ws();
+        std::vector<Value> a;
+        for (int i = 0; i < 4; i++) {
+            if (i && !consume_comma(inner))
+                return std::nullopt;
+            Maybe n = consume_number(inner, c, kAll);
+            if (!n || ((i == 0 || i == 2) && (n->number < 0 || n->number > 1)))
+                return std::nullopt;
+            a.push_back(std::move(*n));
+        }
+        if (!inner.at_end())
+            return std::nullopt;
+        s.consume_ws();
+        Value v;
+        v.kind = ValueKind::Function;
+        v.id = V::CubicBezier;
+        v.items = std::move(a);
+        return v;
+    }
+    if (t.is_function("steps")) {
+        Stream inner = s.block();
+        inner.consume_ws();
+        Maybe n = consume_integer(inner, c, 1);
+        if (!n)
+            return std::nullopt;
+        std::vector<Value> a;
+        a.push_back(std::move(*n));
+        if (consume_comma(inner)) {
+            Maybe pos = consume_ident_of(inner, V::JumpStart, V::JumpEnd, V::JumpNone, V::JumpBoth, V::Start, V::End);
+            if (!pos)
+                return std::nullopt;
+            a.push_back(std::move(*pos));
+        }
+        if (!inner.at_end())
+            return std::nullopt;
+        s.consume_ws();
+        Value v;
+        v.kind = ValueKind::Function;
+        v.id = V::Steps;
+        v.items = std::move(a);
+        return v;
+    }
+    return std::nullopt;
+}
+
+/* an <image>: url() for now, and gradients kept as their source until images.cc exists */
+Maybe image(Stream &s, const Context &)
+{
+    if (Maybe u = consume_url(s))
+        return u;
+    const Token &t = s.peek();
+    if (t.type == TokenType::Function &&
+        (t.is_function("linear-gradient") || t.is_function("radial-gradient") || t.is_function("conic-gradient") ||
+         t.is_function("repeating-linear-gradient") || t.is_function("repeating-radial-gradient") ||
+         t.is_function("repeating-conic-gradient"))) {
+        Value v;
+        v.kind = ValueKind::Gradient;
+        v.id = t.id;
+        size_t at = s.save();
+        s.block();
+        v.text = s.text_since(at); /* the source, until images.cc parses it */
+        s.consume_ws();
+        return v;
+    }
+    return std::nullopt;
+}
+
+Maybe bg_size_item(Stream &s, const Context &c)
+{
+    if (Maybe k = consume_ident_of(s, V::Cover, V::Contain))
+        return k;
+    Maybe w = consume_ident_of(s, V::Auto);
+    if (!w)
+        w = lp(s, c);
+    if (!w)
+        return std::nullopt;
+    Maybe h = consume_ident_of(s, V::Auto);
+    if (!h)
+        h = lp(s, c);
+    if (!h)
+        return w;
+    return Value::pair(std::move(*w), std::move(*h), true);
+}
+
+Maybe bg_repeat_item(Stream &s)
+{
+    if (Maybe k = consume_ident_of(s, V::RepeatX, V::RepeatY))
+        return k;
+    Maybe a = consume_ident_of(s, V::Repeat, V::Space, V::Round, V::NoRepeat);
+    if (!a)
+        return std::nullopt;
+    Maybe b = consume_ident_of(s, V::Repeat, V::Space, V::Round, V::NoRepeat);
+    if (!b)
+        return a;
+    return Value::pair(std::move(*a), std::move(*b), true);
+}
+
+Maybe bg_position_axis(Stream &s, const Context &c, bool x)
+{
+    if (x) {
+        if (Maybe k = consume_ident_of(s, V::Left, V::Right, V::Center))
+            return k;
+    } else if (Maybe k = consume_ident_of(s, V::Top, V::Bottom, V::Center)) {
+        return k;
+    }
+    return lp(s, c, kAll, kQuirk);
+}
+
+/* align-content and the like: normal | stretch | baseline | [safe|unsafe]? position | distribution */
+Maybe alignment(Stream &s, bool allow_left_right)
+{
+    if (Maybe k = consume_ident_of(s, V::Normal, V::Stretch, V::SpaceBetween, V::SpaceAround, V::SpaceEvenly,
+                                   V::Baseline, V::Auto, V::Legacy))
+        return k;
+    if (Maybe b = consume_ident_of(s, V::First, V::Last)) {
+        Maybe base = consume_ident_of(s, V::Baseline);
+        if (!base)
+            return std::nullopt;
+        return Value::list(ValueKind::List, { std::move(*b), std::move(*base) });
+    }
+    Maybe overflow = consume_ident_of(s, V::Safe, V::Unsafe);
+    Maybe pos = consume_ident_of(s, V::Center, V::Start, V::End, V::FlexStart, V::FlexEnd, V::SelfStart, V::SelfEnd);
+    if (!pos && allow_left_right)
+        pos = consume_ident_of(s, V::Left, V::Right);
+    if (!pos)
+        return overflow ? std::nullopt : std::nullopt;
+    if (overflow)
+        return Value::list(ValueKind::List, { std::move(*overflow), std::move(*pos) });
+    return pos;
+}
+
+/* grid tracks: <line-names>? [ <track-size> <line-names>? ]+, with repeat() */
+Maybe track_size(Stream &s, const Context &c);
+
+Maybe track_breadth(Stream &s, const Context &c, bool flex_ok)
+{
+    if (Maybe k = consume_ident_of(s, V::Auto, V::MinContent, V::MaxContent))
+        return k;
+    if (flex_ok && s.peek().type == TokenType::Dimension)
+        if (Maybe f = consume_flex(s, c, kNonNeg))
+            return f;
+    return lp(s, c);
+}
+
+Maybe track_size(Stream &s, const Context &c)
+{
+    const Token &t = s.peek();
+    if (t.is_function("minmax")) {
+        Stream inner = s.block();
+        inner.consume_ws();
+        Maybe lo = track_breadth(inner, c, false);
+        if (!lo || !consume_comma(inner))
+            return std::nullopt;
+        Maybe hi = track_breadth(inner, c, true);
+        if (!hi || !inner.at_end())
+            return std::nullopt;
+        s.consume_ws();
+        Value v;
+        v.kind = ValueKind::Function;
+        v.id = V::Minmax;
+        v.items.push_back(std::move(*lo));
+        v.items.push_back(std::move(*hi));
+        return v;
+    }
+    if (t.is_function("fit-content")) {
+        Stream inner = s.block();
+        inner.consume_ws();
+        Maybe l = lp(inner, c);
+        if (!l || !inner.at_end())
+            return std::nullopt;
+        s.consume_ws();
+        Value v;
+        v.kind = ValueKind::Function;
+        v.id = V::FitContent;
+        v.items.push_back(std::move(*l));
+        return v;
+    }
+    return track_breadth(s, c, true);
+}
+
+Maybe line_names(Stream &s)
+{
+    const Token &t = s.peek();
+    if (t.type != TokenType::LeftBracket)
+        return std::nullopt;
+    Stream inner = s.block();
+    inner.consume_ws();
+    std::vector<Value> names;
+    while (!inner.at_end()) {
+        Maybe n = consume_ident(inner);
+        if (!n)
+            return std::nullopt;
+        names.push_back(std::move(*n));
+    }
+    s.consume_ws();
+    return Value::list(ValueKind::LineNames, std::move(names));
+}
+
+bool track_items(Stream &s, const Context &c, std::vector<Value> &out, bool in_repeat)
+{
+    for (;;) {
+        if (Maybe n = line_names(s)) { out.push_back(std::move(*n)); continue; }
+        if (s.peek().is_function("repeat") && !in_repeat) {
+            Stream inner = s.block();
+            inner.consume_ws();
+            Maybe count = consume_integer(inner, c, 1);
+            if (!count)
+                count = consume_ident_of(inner, V::AutoFill, V::AutoFit);
+            if (!count || !consume_comma(inner))
+                return false;
+            std::vector<Value> body;
+            if (!track_items(inner, c, body, true) || !inner.at_end() || body.empty())
+                return false;
+            s.consume_ws();
+            Value v;
+            v.kind = ValueKind::Function;
+            v.id = V::Repeat;
+            v.items.push_back(std::move(*count));
+            v.items.push_back(Value::list(ValueKind::List, std::move(body)));
+            out.push_back(std::move(v));
+            continue;
+        }
+        if (Maybe t = track_size(s, c)) { out.push_back(std::move(*t)); continue; }
+        return true;
+    }
+}
+
+Maybe track_list(Stream &s, const Context &c)
+{
+    std::vector<Value> items;
+    if (!track_items(s, c, items, false) || items.empty())
+        return std::nullopt;
+    return Value::list(ValueKind::List, std::move(items));
+}
+
+/* auto | <custom-ident> | [ <integer> && <custom-ident>? ] | [ span && [ <integer> || <custom-ident> ] ] */
+Maybe grid_line(Stream &s, const Context &c)
+{
+    if (Maybe k = consume_ident_of(s, V::Auto))
+        return k;
+    std::vector<Value> parts;
+    Maybe span = consume_ident_of(s, V::Span);
+    Maybe num, name;
+    for (int i = 0; i < 2; i++) {
+        if (!num && (num = consume_integer(s, c)))
+            continue;
+        if (!name && s.peek().type == TokenType::Ident && s.peek_id() != V::Span && s.peek_id() != V::Auto &&
+            (name = consume_ident(s)))
+            continue;
+        break;
+    }
+    if (!span && !num && !name)
+        return std::nullopt;
+    if (span && num && num->number <= 0)
+        return std::nullopt;
+    if (num && num->number == 0)
+        return std::nullopt;
+    if (span) parts.push_back(std::move(*span));
+    if (num) parts.push_back(std::move(*num));
+    if (name) parts.push_back(std::move(*name));
+    return parts.size() == 1 ? std::move(parts[0]) : Value::list(ValueKind::List, std::move(parts));
+}
+
+/* transform-origin: up to three of left|center|right|top|bottom|<lp>, z a length */
+Maybe transform_origin(Stream &s, const Context &c)
+{
+    std::vector<Value> items;
+    for (int i = 0; i < 2; i++) {
+        Maybe v = consume_ident_of(s, V::Left, V::Center, V::Right, V::Top, V::Bottom);
+        if (!v)
+            v = lp(s, c, kAll);
+        if (!v)
+            break;
+        items.push_back(std::move(*v));
+    }
+    if (items.empty())
+        return std::nullopt;
+    if (items.size() == 2) {
+        if (Maybe z = consume_length(s, c, kAll))
+            items.push_back(std::move(*z));
+    }
+    return items.size() == 1 ? std::move(items[0]) : Value::list(ValueKind::List, std::move(items));
+}
+
+/* ---- the grammars ---- */
+
+/* the part of each longhand's grammar beyond its keywords; nullopt if it has none or fails */
+Maybe typed(PropertyId id, Stream &s, const Context &c, bool *known = nullptr)
+{
+    if (known)
+        *known = true;
+    switch (id) {
+    case P::AlignContent: case P::JustifyContent: return alignment(s, id == P::JustifyContent);
+    case P::AlignItems: case P::JustifyItems: return alignment(s, id == P::JustifyItems);
+    case P::TransformOrigin: return transform_origin(s, c);
+    case P::Cursor: {
+        /* [ <url> [ <x> <y> ]? , ]* <keyword> */
+        std::vector<Value> items;
+        for (;;) {
+            Maybe u = consume_url(s);
+            if (!u) {
+                Maybe k = keyword_of(id, s);
+                if (!k || items.empty())
+                    return std::nullopt;
+                items.push_back(std::move(*k));
+                return Value::list(ValueKind::CommaList, std::move(items));
+            }
+            std::vector<Value> parts;
+            parts.push_back(std::move(*u));
+            if (Maybe x = consume_number(s, c, kAll)) {
+                Maybe y = consume_number(s, c, kAll);
+                if (!y)
+                    return std::nullopt;
+                parts.push_back(std::move(*x));
+                parts.push_back(std::move(*y));
+            }
+            items.push_back(parts.size() == 1 ? std::move(parts[0]) : Value::list(ValueKind::List, std::move(parts)));
+            if (!consume_comma(s))
+                return std::nullopt;
+        }
+    }
+    case P::GridTemplateColumns: case P::GridTemplateRows: {
+        if (Maybe k = consume_ident_of(s, V::None))
+            return k;
+        return track_list(s, c);
+    }
+    case P::GridAutoColumns: case P::GridAutoRows: return space_list(s, 64, [&](Stream &t) { return track_size(t, c); });
+    case P::GridRowStart: case P::GridRowEnd: case P::GridColumnStart: case P::GridColumnEnd: return grid_line(s, c);
+    case P::ObjectPosition: {
+        Value x, y;
+        auto item = [&]() -> Maybe {
+            if (Maybe k = consume_ident_of(s, V::Left, V::Right, V::Top, V::Bottom, V::Center))
+                return k;
+            return lp(s, c, kAll);
+        };
+        Maybe a = item();
+        if (!a)
+            return std::nullopt;
+        Maybe b = item();
+        return b ? Maybe(Value::pair(std::move(*a), std::move(*b), true)) : a;
+    }
+    /* sizes and spacing */
+    case P::Width: case P::Height: case P::MinWidth: case P::MinHeight: case P::MaxWidth: case P::MaxHeight:
+    case P::InlineSize: case P::BlockSize: case P::MinInlineSize: case P::MinBlockSize: case P::MaxInlineSize:
+    case P::MaxBlockSize: case P::FlexBasis:
+        return consume_length_or_percent(s, c, kNonNeg, kQuirk, AllowCalcSize::WithAutoAndContent);
+    case P::PaddingTop: case P::PaddingRight: case P::PaddingBottom: case P::PaddingLeft:
+    case P::PaddingBlockStart: case P::PaddingBlockEnd: case P::PaddingInlineStart: case P::PaddingInlineEnd:
+        return lp(s, c, kNonNeg, kQuirk);
+    case P::MarginTop: case P::MarginRight: case P::MarginBottom: case P::MarginLeft: case P::MarginBlockStart:
+    case P::MarginBlockEnd: case P::MarginInlineStart: case P::MarginInlineEnd: case P::Top: case P::Right:
+    case P::Bottom: case P::Left: case P::InsetBlockStart: case P::InsetBlockEnd: case P::InsetInlineStart:
+    case P::InsetInlineEnd:
+        return lp(s, c, kAll, kQuirk);
+    case P::ScrollMarginTop: case P::ScrollMarginRight: case P::ScrollMarginBottom: case P::ScrollMarginLeft:
+    case P::ScrollMarginBlockStart: case P::ScrollMarginBlockEnd: case P::ScrollMarginInlineStart:
+    case P::ScrollMarginInlineEnd:
+        return consume_length(s, c, kAll);
+    case P::ScrollPaddingTop: case P::ScrollPaddingRight: case P::ScrollPaddingBottom: case P::ScrollPaddingLeft:
+    case P::ScrollPaddingBlockStart: case P::ScrollPaddingBlockEnd: case P::ScrollPaddingInlineStart:
+    case P::ScrollPaddingInlineEnd:
+        return lp(s, c);
+    case P::RowGap: case P::ColumnGap: return lp(s, c);
+    case P::TextIndent: return lp(s, c, kAll);
+    case P::OutlineOffset: return consume_length(s, c, kAll);
+    case P::BorderTopWidth: case P::BorderRightWidth: case P::BorderBottomWidth: case P::BorderLeftWidth:
+    case P::BorderBlockStartWidth: case P::BorderBlockEndWidth: case P::BorderInlineStartWidth:
+    case P::BorderInlineEndWidth: case P::OutlineWidth: case P::ColumnRuleWidth:
+        return consume_length(s, c, kNonNeg, kQuirk);
+    case P::BorderTopLeftRadius: case P::BorderTopRightRadius: case P::BorderBottomLeftRadius:
+    case P::BorderBottomRightRadius: case P::BorderStartStartRadius: case P::BorderStartEndRadius:
+    case P::BorderEndStartRadius: case P::BorderEndEndRadius: {
+        Maybe h = lp(s, c);
+        if (!h)
+            return std::nullopt;
+        Maybe v = lp(s, c);
+        return Value::pair(std::move(*h), std::move(v ? *v : *h), false);
+    }
+    case P::LetterSpacing: case P::WordSpacing: return consume_length(s, c, kAll);
+    case P::FontSize: return lp(s, c, kNonNeg, kQuirk);
+    case P::LineHeight:
+        if (Maybe n = consume_number(s, c, kNonNeg))
+            return n;
+        return lp(s, c);
+    case P::FontWeight: {
+        Maybe n = consume_number(s, c, kAll);
+        if (n && n->kind == ValueKind::Numeric && (n->number < 1 || n->number > 1000))
+            return std::nullopt;
+        return n;
+    }
+    case P::TabSize:
+        if (Maybe n = consume_number(s, c, kNonNeg))
+            return n;
+        return consume_length(s, c, kNonNeg);
+
+    /* numbers */
+    case P::FlexGrow: case P::FlexShrink: return consume_number(s, c, kNonNeg);
+    case P::Order: case P::Widows: case P::Orphans: return consume_integer(s, c);
+    case P::ZIndex: return consume_integer(s, c);
+    case P::Opacity: case P::FillOpacity: case P::StrokeOpacity: case P::FloodOpacity: case P::StopOpacity: {
+        if (Maybe n = consume_number(s, c, kAll))
+            return n;
+        return consume_percent(s, c, kAll);
+    }
+
+    /* colors */
+    case P::Color: case P::BackgroundColor: case P::BorderTopColor: case P::BorderRightColor:
+    case P::BorderBottomColor: case P::BorderLeftColor: case P::BorderBlockStartColor: case P::BorderBlockEndColor:
+    case P::BorderInlineStartColor: case P::BorderInlineEndColor: case P::OutlineColor: case P::ColumnRuleColor:
+    case P::TextDecorationColor: case P::CaretColor: case P::AccentColor: case P::TextEmphasisColor:
+    case P::WebkitTextFillColor: case P::WebkitTextStrokeColor: case P::WebkitTapHighlightColor:
+        return consume_color(s, c);
+
+    /* text */
+    case P::FontFamily: return comma_list(s, [](Stream &t) { return family_name(t); });
+    case P::TextShadow: return comma_list(s, [&](Stream &t) { return shadow(t, c, true); });
+    case P::BoxShadow: return comma_list(s, [&](Stream &t) { return shadow(t, c, false); });
+    case P::Transform: {
+        std::vector<Value> fns;
+        while (Maybe f = transform_function(s, c))
+            fns.push_back(std::move(*f));
+        if (fns.empty())
+            return std::nullopt;
+        return Value::list(ValueKind::List, std::move(fns));
+    }
+    case P::Content: {
+        std::vector<Value> items;
+        for (;;) {
+            if (Maybe str = consume_string(s)) { items.push_back(std::move(*str)); continue; }
+            if (Maybe u = consume_url(s)) { items.push_back(std::move(*u)); continue; }
+            break;
+        }
+        if (items.empty())
+            return std::nullopt;
+        return Value::list(ValueKind::List, std::move(items));
+    }
+
+    /* backgrounds */
+    case P::BackgroundImage: return comma_list(s, [&](Stream &t) -> Maybe {
+        if (Maybe k = consume_ident_of(t, V::None))
+            return k;
+        return image(t, c);
+    });
+    case P::BackgroundSize: return comma_list(s, [&](Stream &t) { return bg_size_item(t, c); });
+    case P::BackgroundRepeat: return comma_list(s, [](Stream &t) { return bg_repeat_item(t); });
+    case P::BackgroundPositionX: return comma_list(s, [&](Stream &t) { return bg_position_axis(t, c, true); });
+    case P::BackgroundPositionY: return comma_list(s, [&](Stream &t) { return bg_position_axis(t, c, false); });
+    case P::BackgroundAttachment: case P::BackgroundClip: case P::BackgroundOrigin: return std::nullopt; /* keyword lists */
+
+    /* motion */
+    case P::TransitionDuration: case P::TransitionDelay: case P::AnimationDelay:
+        return comma_list(s, [&](Stream &t) { return consume_time(t, c, id == P::TransitionDuration ? kNonNeg : kAll); });
+    case P::TransitionTimingFunction: case P::AnimationTimingFunction:
+        return comma_list(s, [&](Stream &t) { return easing(t, c); });
+    case P::TransitionProperty:
+        return comma_list(s, [](Stream &t) -> Maybe {
+            if (Maybe k = consume_ident_of(t, V::All, V::None))
+                return k;
+            return consume_ident(t);
+        });
+    case P::AnimationDuration:
+        return comma_list(s, [&](Stream &t) -> Maybe {
+            if (Maybe k = consume_ident_of(t, V::Auto))
+                return k;
+            return consume_time(t, c, kNonNeg);
+        });
+    case P::AnimationName:
+        return comma_list(s, [](Stream &t) -> Maybe {
+            if (Maybe k = consume_ident_of(t, V::None))
+                return k;
+            if (Maybe str = consume_string(t))
+                return str;
+            return consume_ident(t);
+        });
+    case P::AnimationIterationCount:
+        return comma_list(s, [&](Stream &t) -> Maybe {
+            if (Maybe k = consume_ident_of(t, V::Infinite))
+                return k;
+            return consume_number(t, c, kNonNeg);
+        });
+    default: break;
+    }
+    if (known)
+        *known = false;
+    return std::nullopt;
+}
+
+/* longhands whose value is a comma list of a keyword grammar */
+bool keyword_list_property(PropertyId id)
+{
+    switch (id) {
+    case P::BackgroundAttachment: case P::BackgroundClip: case P::BackgroundOrigin: case P::AnimationDirection:
+    case P::AnimationFillMode: case P::AnimationPlayState: case P::AnimationComposition: case P::MaskClip:
+    case P::MaskOrigin: case P::MaskComposite: case P::MaskMode: return true;
+    default: return false;
+    }
+}
+
+} // namespace
+
+bool longhand_supported(PropertyId id)
+{
+    if (property_info(id).is_shorthand)
+        return shorthand_supported(id);
+    if (!keywords_of(id).empty())
+        return true;
+    bool known = false;
+    Stream empty;
+    Context ctx;
+    typed(id, empty, ctx, &known);
+    return known;
+}
+
+Maybe parse_longhand(PropertyId id, Stream &s, const Context &ctx, LocalContext &)
+{
+    bool ported = true;
+    if (Maybe v = spec_only_longhand(id, s, ctx, ported))
+        return v;
+    if (ported && property_by_name(property_name(id)) == id) {
+        /* spec-only properties answered above (ported stays true); fall through for the rest */
+    }
+    if (keyword_list_property(id))
+        return comma_list(s, [&](Stream &t) { return keyword_of(id, t); });
+    if (Maybe v = keyword_of(id, s))
+        return v;
+    return typed(id, s, ctx);
+}
+
+Maybe consume_easing(Stream &s, const Context &ctx) { return easing(s, ctx); }
+Maybe consume_grid_line(Stream &s, const Context &ctx) { return grid_line(s, ctx); }
+
+Maybe consume_image_or_none(Stream &s, const Context &ctx)
+{
+    if (Maybe k = consume_ident_of(s, V::None))
+        return k;
+    return image(s, ctx);
+}
+
+} // namespace veyra::css

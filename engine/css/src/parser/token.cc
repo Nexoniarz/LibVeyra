@@ -115,7 +115,7 @@ void Token::serialize(std::string &out) const
         serialize_identifier(value, out);
         out.push_back(')');
         break;
-    case TokenType::Delim:
+    case TokenType::Delimiter:
         if (delim == '\\') {
             out += "\\\n";
         } else if (delim < 0x80) {

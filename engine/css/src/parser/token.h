@@ -21,7 +21,7 @@ enum class TokenType : uint8_t {
     Hash,
     Url,
     BadUrl,
-    Delim,
+    Delimiter,
     Number,
     Percentage,
     Dimension,
@@ -76,7 +76,7 @@ struct Token {
     Token() : number(0) {}
     explicit Token(TokenType t, BlockType b = BlockType::None) : type(t), block(b), number(0) {}
 
-    bool is_delim(char32_t c) const { return type == TokenType::Delim && delim == c; }
+    bool is_delim(char32_t c) const { return type == TokenType::Delimiter && delim == c; }
     /* case-insensitive against a lowercase ASCII name */
     bool is_ident(std::string_view lower) const;
     bool is_function(std::string_view lower) const;

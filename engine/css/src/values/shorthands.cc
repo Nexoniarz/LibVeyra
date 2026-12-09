@@ -1,0 +1,738 @@
+/* Shorthands: how a value spreads onto longhands, and parse_declaration, the whole of a
+ * declaration's value (CSS-wide keywords, var(), shorthands, then longhands). */
+#include "longhands.h"
+
+#include "color.h"
+#include "spec_only.h"
+#include "strings.h"
+
+#include <algorithm>
+#include <functional>
+#include <string>
+
+namespace veyra::css {
+
+namespace {
+
+using P = PropertyId;
+using V = ValueId;
+
+bool ends_with(std::string_view s, std::string_view suffix)
+{
+    return s.size() >= suffix.size() && s.substr(s.size() - suffix.size()) == suffix;
+}
+
+std::vector<PropertyId> longhands_of(PropertyId shorthand)
+{
+    PropertyList l = property_longhands(shorthand);
+    return std::vector<PropertyId>(l.begin(), l.end());
+}
+
+/* a longhand of the shorthand by its name's end ("-width") */
+std::vector<PropertyId> with_suffix(PropertyId shorthand, std::string_view suffix)
+{
+    std::vector<PropertyId> out;
+    for (PropertyId l : longhands_of(shorthand))
+        if (ends_with(property_name(l), suffix) && property_name(l).substr(0, 12) != "border-image")
+            out.push_back(l);
+    return out;
+}
+
+void set_all(std::vector<Longhand> &out, PropertyId shorthand, const std::vector<PropertyId> &targets, const Value &v)
+{
+    for (PropertyId t : targets)
+        add_longhand(out, t, shorthand, v);
+}
+
+/* every longhand of the shorthand not yet set gets its initial value */
+void fill_initial(std::vector<Longhand> &out, PropertyId shorthand, size_t from)
+{
+    for (PropertyId l : longhands_of(shorthand)) {
+        bool set = false;
+        for (size_t i = from; i < out.size(); i++)
+            set = set || out[i].id == l;
+        if (!set)
+            add_longhand(out, l, shorthand, Value::implicit_initial());
+    }
+}
+
+/* one to four values on the sides, in the order top right bottom left */
+bool four_sides(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    std::vector<PropertyId> l = longhands_of(sh);
+    if (l.size() != 4)
+        return false;
+    LocalContext local;
+    std::vector<Value> v;
+    while (v.size() < 4 && !s.at_end()) {
+        Maybe x = parse_longhand(l[0], s, c, local);
+        if (!x)
+            break;
+        v.push_back(std::move(*x));
+    }
+    if (v.empty())
+        return false;
+    const Value &top = v[0], &right = v.size() > 1 ? v[1] : v[0], &bottom = v.size() > 2 ? v[2] : v[0],
+                &left = v.size() > 3 ? v[3] : right;
+    add_longhand(out, l[0], sh, top);
+    add_longhand(out, l[1], sh, right);
+    add_longhand(out, l[2], sh, bottom);
+    add_longhand(out, l[3], sh, left);
+    return true;
+}
+
+/* one or two values onto two longhands; the second is the first when left out */
+bool two_values(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    std::vector<PropertyId> l = longhands_of(sh);
+    if (l.size() != 2)
+        return false;
+    LocalContext local;
+    Maybe a = parse_longhand(l[0], s, c, local);
+    if (!a)
+        return false;
+    Maybe b = s.at_end() ? std::nullopt : parse_longhand(l[1], s, c, local);
+    add_longhand(out, l[0], sh, *a);
+    add_longhand(out, l[1], sh, b ? std::move(*b) : std::move(*a));
+    return true;
+}
+
+/* values of several grammars, each at most once, in any order; each group's value goes to all its targets */
+struct Group {
+    PropertyId grammar;
+    std::vector<PropertyId> targets;
+};
+
+bool any_order(PropertyId sh, Stream &s, const Context &c, const std::vector<Group> &groups,
+               std::vector<Longhand> &out)
+{
+    size_t from = out.size();
+    std::vector<bool> done(groups.size());
+    LocalContext local;
+    bool any = false;
+    while (!s.at_end()) {
+        bool progressed = false;
+        for (size_t i = 0; i < groups.size() && !progressed; i++) {
+            if (done[i])
+                continue;
+            size_t at = s.save();
+            Maybe v = parse_longhand(groups[i].grammar, s, c, local);
+            if (!v) {
+                s.restore(at);
+                continue;
+            }
+            if (v->kind == ValueKind::Keyword && v->id == V::None && false)
+                continue;
+            set_all(out, sh, groups[i].targets, *v);
+            done[i] = progressed = any = true;
+        }
+        if (!progressed)
+            break;
+    }
+    if (!any)
+        return false;
+    fill_initial(out, sh, from);
+    return true;
+}
+
+/* ---- individual shorthands ---- */
+
+bool border_all(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out,
+                const std::vector<PropertyId> &widths, const std::vector<PropertyId> &styles,
+                const std::vector<PropertyId> &colors)
+{
+    if (widths.empty() || styles.empty() || colors.empty())
+        return false;
+    return any_order(sh, s, c, { { widths[0], widths }, { styles[0], styles }, { colors[0], colors } }, out);
+}
+
+/* the corner radii: <lp>{1,4} [ / <lp>{1,4} ]? onto top-left top-right bottom-right bottom-left */
+bool border_radius(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    auto set = [&](std::vector<Value> &r) {
+        while (r.size() < 4 && !s.at_end() && s.peek().type != TokenType::Delimiter) {
+            Maybe x = consume_length_or_percent(s, c, ValueRange::NonNegative);
+            if (!x)
+                break;
+            r.push_back(std::move(*x));
+        }
+        if (r.empty())
+            return false;
+        if (r.size() < 2) r.push_back(r[0]);
+        if (r.size() < 3) r.push_back(r[0]);
+        if (r.size() < 4) r.push_back(r[1]);
+        return true;
+    };
+    std::vector<Value> h, v;
+    if (!set(h))
+        return false;
+    if (consume_slash(s)) {
+        if (!set(v))
+            return false;
+    } else {
+        v = h;
+    }
+    std::vector<PropertyId> l = longhands_of(sh);
+    if (l.size() != 4)
+        return false;
+    for (int i = 0; i < 4; i++)
+        add_longhand(out, l[static_cast<size_t>(i)], sh, Value::pair(h[static_cast<size_t>(i)], v[static_cast<size_t>(i)]));
+    return true;
+}
+
+bool flex(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    if (Maybe k = consume_ident_of(s, V::None)) {
+        add_longhand(out, P::FlexGrow, sh, Value::numeric(0, Unit::Number));
+        add_longhand(out, P::FlexShrink, sh, Value::numeric(0, Unit::Number));
+        add_longhand(out, P::FlexBasis, sh, Value::keyword(V::Auto));
+        return true;
+    }
+    Maybe grow, shrink, basis;
+    while (!s.at_end()) {
+        size_t at = s.save();
+        if (!basis && (basis = consume_length_or_percent(s, c, ValueRange::NonNegative, UnitlessQuirk::Forbid,
+                                                       AllowCalcSize::WithAutoAndContent)))
+            continue;
+        s.restore(at);
+        if (!basis && (basis = consume_ident_of(s, V::Auto, V::Content, V::MinContent, V::MaxContent, V::FitContent)))
+            continue;
+        if (!grow) {
+            grow = consume_number(s, c, ValueRange::NonNegative);
+            if (grow) {
+                shrink = consume_number(s, c, ValueRange::NonNegative);
+                continue;
+            }
+        } else if (!shrink) {
+            shrink = consume_number(s, c, ValueRange::NonNegative);
+            if (shrink)
+                continue;
+        }
+        break;
+    }
+    if (!grow && !basis)
+        return false;
+    /* a lone number is the grow factor, and the basis is then 0% */
+    add_longhand(out, P::FlexGrow, sh, grow ? *grow : Value::numeric(1, Unit::Number));
+    add_longhand(out, P::FlexShrink, sh, shrink ? *shrink : Value::numeric(1, Unit::Number));
+    add_longhand(out, P::FlexBasis, sh, basis ? *basis : Value::numeric(0, Unit::Percentage));
+    return true;
+}
+
+bool font(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    size_t from = out.size();
+    LocalContext local;
+    /* system fonts: caption, icon, menu, ... */
+    if (Maybe k = consume_ident_of(s, V::Caption, V::Icon, V::Menu, V::MessageBox, V::SmallCaption, V::StatusBar)) {
+        if (!s.at_end())
+            return false;
+        Value v;
+        v.kind = ValueKind::PendingSystemFont;
+        v.id = k->id;
+        for (PropertyId l : longhands_of(sh))
+            add_longhand(out, l, sh, v);
+        return true;
+    }
+    Maybe style, weight, caps, stretch;
+    bool normal_seen = false;
+    for (int i = 0; i < 4; i++) {
+        if (Maybe k = consume_ident_of(s, V::Normal)) {
+            normal_seen = true;
+            continue;
+        }
+        if (!style && (style = parse_longhand(P::FontStyle, s, c, local)))
+            continue;
+        if (!caps && (caps = consume_ident_of(s, V::SmallCaps)))
+            continue;
+        if (!weight && (weight = parse_longhand(P::FontWeight, s, c, local)))
+            continue;
+        if (!stretch && (stretch = parse_longhand(P::FontStretch, s, c, local)))
+            continue;
+        break;
+    }
+    (void)normal_seen;
+    Maybe size = parse_longhand(P::FontSize, s, c, local);
+    if (!size)
+        return false;
+    Maybe line_height;
+    if (consume_slash(s)) {
+        line_height = parse_longhand(P::LineHeight, s, c, local);
+        if (!line_height)
+            return false;
+    }
+    Maybe family = parse_longhand(P::FontFamily, s, c, local);
+    if (!family)
+        return false;
+    if (style) add_longhand(out, P::FontStyle, sh, *style);
+    if (weight) add_longhand(out, P::FontWeight, sh, *weight);
+    if (stretch) add_longhand(out, P::FontStretch, sh, *stretch);
+    if (caps) add_longhand(out, P::FontVariantCaps, sh, *caps);
+    add_longhand(out, P::FontSize, sh, *size);
+    if (line_height) add_longhand(out, P::LineHeight, sh, *line_height);
+    add_longhand(out, P::FontFamily, sh, *family);
+    fill_initial(out, sh, from);
+    return true;
+}
+
+
+/* background position: one or two of left/right/top/bottom/center/<lp> */
+bool bg_position(Stream &s, const Context &c, Value &x, Value &y)
+{
+    auto item = [&]() -> Maybe {
+        if (Maybe k = consume_ident_of(s, V::Left, V::Right, V::Top, V::Bottom, V::Center))
+            return k;
+        return consume_length_or_percent(s, c, ValueRange::All, UnitlessQuirk::Allow);
+    };
+    Maybe a = item();
+    if (!a)
+        return false;
+    Maybe b = item();
+    auto is_y = [](const Maybe &m) { return m && m->kind == ValueKind::Keyword && (m->id == V::Top || m->id == V::Bottom); };
+    auto is_x = [](const Maybe &m) { return m && m->kind == ValueKind::Keyword && (m->id == V::Left || m->id == V::Right); };
+    if (!b) {
+        if (is_y(a)) { x = Value::keyword(V::Center); y = std::move(*a); }
+        else { x = std::move(*a); y = Value::keyword(V::Center); }
+        return true;
+    }
+    if (is_y(a) || is_x(b)) std::swap(a, b);
+    if (is_y(a) || is_x(b))
+        return false;
+    x = std::move(*a);
+    y = std::move(*b);
+    return true;
+}
+
+bool background(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    struct Layer {
+        Maybe image, repeat, attachment, origin, clip, size;
+        Maybe px, py;
+        Maybe color;
+    };
+    std::vector<Layer> layers;
+    size_t first = out.size();
+    for (;;) {
+        Layer l;
+        bool any = false;
+        while (!s.at_end() && s.peek().type != TokenType::Comma) {
+            size_t at = s.save();
+            if (!l.image && (l.image = consume_image_or_none(s, c))) {
+                any = true;
+                continue;
+            }
+            s.restore(at);
+            if (!l.repeat) {
+                if (Maybe r = consume_ident_of(s, V::RepeatX, V::RepeatY)) { l.repeat = r; any = true; continue; }
+                if (Maybe a = consume_ident_of(s, V::Repeat, V::Space, V::Round, V::NoRepeat)) {
+                    Maybe b = consume_ident_of(s, V::Repeat, V::Space, V::Round, V::NoRepeat);
+                    l.repeat = b ? Value::pair(std::move(*a), std::move(*b), true) : std::move(*a);
+                    any = true;
+                    continue;
+                }
+            }
+            if (!l.attachment && (l.attachment = consume_ident_of(s, V::Scroll, V::Fixed, V::Local))) { any = true; continue; }
+            if (!l.origin) {
+                if (Maybe b = consume_ident_of(s, V::BorderBox, V::PaddingBox, V::ContentBox)) {
+                    l.origin = b;
+                    Maybe b2 = consume_ident_of(s, V::BorderBox, V::PaddingBox, V::ContentBox);
+                    l.clip = b2 ? b2 : b;
+                    any = true;
+                    continue;
+                }
+            }
+            if (!l.px) {
+                Value x, y;
+                size_t p0 = s.save();
+                if (bg_position(s, c, x, y)) {
+                    l.px = x;
+                    l.py = y;
+                    any = true;
+                    if (consume_slash(s)) {
+                        Maybe w = consume_ident_of(s, V::Cover, V::Contain);
+                        if (!w) {
+                            w = consume_ident_of(s, V::Auto);
+                            if (!w) w = consume_length_or_percent(s, c, ValueRange::NonNegative);
+                            if (!w) return false;
+                            Maybe h = consume_ident_of(s, V::Auto);
+                            if (!h) h = consume_length_or_percent(s, c, ValueRange::NonNegative);
+                            if (h) w = Value::pair(std::move(*w), std::move(*h), true);
+                        }
+                        l.size = w;
+                    }
+                    continue;
+                }
+                s.restore(p0);
+            }
+            if (!l.color && (l.color = consume_color(s, c))) { any = true; continue; }
+            break;
+        }
+        if (!any)
+            return false;
+        layers.push_back(std::move(l));
+        if (!consume_comma(s))
+            break;
+    }
+    if (!s.at_end())
+        return false;
+    if (layers.back().color == std::nullopt) {
+        /* fine: the color is initial */
+    }
+    for (size_t i = 0; i + 1 < layers.size(); i++)
+        if (layers[i].color)
+            return false; /* the color only on the last layer */
+    auto collect = [&](auto member, Value initial) {
+        std::vector<Value> items;
+        for (Layer &l : layers) {
+            Maybe &m = l.*member;
+            items.push_back(m ? *m : initial);
+        }
+        return Value::list(ValueKind::CommaList, std::move(items));
+    };
+    add_longhand(out, P::BackgroundImage, sh, collect(&Layer::image, Value::keyword(V::None)));
+    add_longhand(out, P::BackgroundPositionX, sh, collect(&Layer::px, Value::numeric(0, Unit::Percentage)));
+    add_longhand(out, P::BackgroundPositionY, sh, collect(&Layer::py, Value::numeric(0, Unit::Percentage)));
+    add_longhand(out, P::BackgroundSize, sh, collect(&Layer::size, Value::keyword(V::Auto)));
+    add_longhand(out, P::BackgroundRepeat, sh, collect(&Layer::repeat, Value::keyword(V::Repeat)));
+    add_longhand(out, P::BackgroundAttachment, sh, collect(&Layer::attachment, Value::keyword(V::Scroll)));
+    add_longhand(out, P::BackgroundOrigin, sh, collect(&Layer::origin, Value::keyword(V::PaddingBox)));
+    add_longhand(out, P::BackgroundClip, sh, collect(&Layer::clip, Value::keyword(V::BorderBox)));
+    add_longhand(out, P::BackgroundColor, sh,
+                 layers.back().color ? *layers.back().color : Value::implicit_initial());
+    fill_initial(out, sh, first);
+    return true;
+}
+
+/* transition and animation: comma-separated layers of keyword/time/easing parts */
+bool layered(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    bool is_transition = sh == P::Transition;
+    struct Layer {
+        Maybe name, duration, timing, delay, count, direction, fill, state, behavior;
+    };
+    std::vector<Layer> layers;
+    size_t first = out.size();
+    for (;;) {
+        Layer l;
+        bool any = false;
+        while (!s.at_end() && s.peek().type != TokenType::Comma) {
+            if (!l.timing) {
+                if (Maybe e = consume_easing(s, c)) { l.timing = e; any = true; continue; }
+            }
+            if (Maybe t = consume_time(s, c, ValueRange::All)) {
+                if (!l.duration) {
+                    if (t->kind == ValueKind::Numeric && t->number < 0)
+                        return false;
+                    l.duration = t;
+                } else if (!l.delay) {
+                    l.delay = t;
+                } else {
+                    return false;
+                }
+                any = true;
+                continue;
+            }
+            if (is_transition) {
+                if (!l.behavior && (l.behavior = consume_ident_of(s, V::Normal, V::AllowDiscrete))) { any = true; continue; }
+                if (!l.name) {
+                    if (Maybe k = consume_ident_of(s, V::None, V::All)) { l.name = k; any = true; continue; }
+                    if (Maybe k = consume_ident(s)) { l.name = k; any = true; continue; }
+                }
+            } else {
+                if (!l.count) {
+                    if (Maybe k = consume_ident_of(s, V::Infinite)) { l.count = k; any = true; continue; }
+                    if (Maybe n = consume_number(s, c, ValueRange::NonNegative)) { l.count = n; any = true; continue; }
+                }
+                if (!l.direction && (l.direction = consume_ident_of(s, V::Normal, V::Reverse, V::Alternate, V::AlternateReverse))) { any = true; continue; }
+                if (!l.fill && (l.fill = consume_ident_of(s, V::None, V::Forwards, V::Backwards, V::Both))) { any = true; continue; }
+                if (!l.state && (l.state = consume_ident_of(s, V::Running, V::Paused))) { any = true; continue; }
+                if (!l.name) {
+                    if (Maybe str = consume_string(s)) { l.name = str; any = true; continue; }
+                    if (Maybe k = consume_ident(s)) { l.name = k; any = true; continue; }
+                }
+            }
+            break;
+        }
+        if (!any)
+            return false;
+        layers.push_back(std::move(l));
+        if (!consume_comma(s))
+            break;
+    }
+    if (!s.at_end())
+        return false;
+    auto col = [&](Maybe Layer::*m, Value initial) {
+        std::vector<Value> items;
+        for (Layer &l : layers)
+            items.push_back((l.*m) ? *(l.*m) : initial);
+        return Value::list(ValueKind::CommaList, std::move(items));
+    };
+    Value zero_s = Value::numeric(0, Unit::S);
+    if (is_transition) {
+        add_longhand(out, P::TransitionProperty, sh, col(&Layer::name, Value::keyword(V::All)));
+        add_longhand(out, P::TransitionDuration, sh, col(&Layer::duration, zero_s));
+        add_longhand(out, P::TransitionTimingFunction, sh, col(&Layer::timing, Value::keyword(V::Ease)));
+        add_longhand(out, P::TransitionDelay, sh, col(&Layer::delay, zero_s));
+        add_longhand(out, P::TransitionBehavior, sh, col(&Layer::behavior, Value::keyword(V::Normal)));
+    } else {
+        add_longhand(out, P::AnimationName, sh, col(&Layer::name, Value::keyword(V::None)));
+        add_longhand(out, P::AnimationDuration, sh, col(&Layer::duration, Value::keyword(V::Auto)));
+        add_longhand(out, P::AnimationTimingFunction, sh, col(&Layer::timing, Value::keyword(V::Ease)));
+        add_longhand(out, P::AnimationDelay, sh, col(&Layer::delay, zero_s));
+        add_longhand(out, P::AnimationIterationCount, sh, col(&Layer::count, Value::numeric(1, Unit::Number)));
+        add_longhand(out, P::AnimationDirection, sh, col(&Layer::direction, Value::keyword(V::Normal)));
+        add_longhand(out, P::AnimationFillMode, sh, col(&Layer::fill, Value::keyword(V::None)));
+        add_longhand(out, P::AnimationPlayState, sh, col(&Layer::state, Value::keyword(V::Running)));
+    }
+    fill_initial(out, sh, first);
+    return true;
+}
+
+bool white_space(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    static const struct { V kw, collapse, wrap; } kLegacy[] = {
+        { V::Normal, V::Collapse, V::Wrap }, { V::Pre, V::Preserve, V::Nowrap }, { V::Nowrap, V::Collapse, V::Nowrap },
+        { V::PreWrap, V::Preserve, V::Wrap }, { V::PreLine, V::PreserveBreaks, V::Wrap },
+        { V::BreakSpaces, V::BreakSpaces, V::Wrap },
+    };
+    size_t at = s.save();
+    if (Maybe k = consume_ident_of(s, V::Normal, V::Pre, V::Nowrap, V::PreWrap, V::PreLine, V::BreakSpaces)) {
+        if (s.at_end()) {
+            for (const auto &l : kLegacy)
+                if (l.kw == k->id) {
+                    add_longhand(out, P::WhiteSpaceCollapse, sh, Value::keyword(l.collapse));
+                    add_longhand(out, P::TextWrapMode, sh, Value::keyword(l.wrap));
+                    return true;
+                }
+        }
+        s.restore(at);
+    }
+    return any_order(sh, s, c, { { P::WhiteSpaceCollapse, { P::WhiteSpaceCollapse } }, { P::TextWrapMode, { P::TextWrapMode } } }, out);
+}
+
+/* <grid-line> [ / <grid-line> ]? ... up to n lines onto the longhands in order */
+bool grid_lines(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out, size_t n)
+{
+    std::vector<Value> lines;
+    for (;;) {
+        Maybe l = consume_grid_line(s, c);
+        if (!l)
+            return false;
+        lines.push_back(std::move(*l));
+        if (lines.size() >= n || !consume_slash(s))
+            break;
+    }
+    std::vector<PropertyId> t = longhands_of(sh);
+    if (t.size() != n)
+        return false;
+    /* left out: the opposite side takes a custom ident's, else auto */
+    auto fallback = [&]() -> Value {
+        const Value &src = lines[0];
+        if (src.kind == ValueKind::CustomIdent)
+            return src;
+        return Value::keyword(V::Auto);
+    };
+    if (n == 2) {
+        add_longhand(out, t[0], sh, lines[0]);
+        add_longhand(out, t[1], sh, lines.size() > 1 ? lines[1] : fallback());
+        return true;
+    }
+    /* grid-area: row-start / column-start / row-end / column-end */
+    Value rs = lines[0];
+    Value cs = lines.size() > 1 ? lines[1] : (rs.kind == ValueKind::CustomIdent ? rs : Value::keyword(V::Auto));
+    Value re = lines.size() > 2 ? lines[2] : (rs.kind == ValueKind::CustomIdent ? rs : Value::keyword(V::Auto));
+    Value ce = lines.size() > 3 ? lines[3] : (cs.kind == ValueKind::CustomIdent ? cs : Value::keyword(V::Auto));
+    add_longhand(out, t[0], sh, std::move(rs));
+    add_longhand(out, t[1], sh, std::move(cs));
+    add_longhand(out, t[2], sh, std::move(re));
+    add_longhand(out, t[3], sh, std::move(ce));
+    return true;
+}
+
+bool background_position(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    std::vector<Value> xs, ys;
+    for (;;) {
+        Value x, y;
+        if (!bg_position(s, c, x, y))
+            return false;
+        xs.push_back(std::move(x));
+        ys.push_back(std::move(y));
+        if (!consume_comma(s))
+            break;
+    }
+    add_longhand(out, P::BackgroundPositionX, sh, Value::list(ValueKind::CommaList, std::move(xs)));
+    add_longhand(out, P::BackgroundPositionY, sh, Value::list(ValueKind::CommaList, std::move(ys)));
+    return true;
+}
+
+} // namespace
+
+namespace {
+
+bool is_wide(V id) { return id == V::Initial || id == V::Inherit || id == V::Unset || id == V::Revert || id == V::RevertLayer; }
+
+bool has_var(const Token *t, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        if (t[i].type == TokenType::Function && t[i].id == V::Var)
+            return true;
+    return false;
+}
+
+std::string text_of(const Token *t, size_t n)
+{
+    size_t b = 0, e = n;
+    while (b < e && t[b].type == TokenType::Whitespace)
+        b++;
+    while (e > b && t[e - 1].type == TokenType::Whitespace)
+        e--;
+    std::string out;
+    for (size_t i = b; i < e; i++)
+        t[i].serialize(out);
+    return out;
+}
+
+/* the shorthand's own grammar; false: invalid (or not ours) */
+bool parse_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out, bool &known)
+{
+    known = true;
+    bool ported = true;
+    if (spec_only_shorthand(sh, s, c, out, ported))
+        return true;
+    if (ported)
+        return false; /* it was theirs, and invalid */
+    ported = true;
+    switch (sh) {
+    case P::Margin: case P::Padding: case P::Inset: case P::ScrollMargin: case P::ScrollPadding:
+    case P::BorderWidth: case P::BorderStyle: case P::BorderColor:
+        return four_sides(sh, s, c, out);
+    case P::MarginBlock: case P::MarginInline: case P::PaddingBlock: case P::PaddingInline: case P::InsetBlock:
+    case P::InsetInline: case P::ScrollMarginBlock: case P::ScrollMarginInline: case P::ScrollPaddingBlock:
+    case P::ScrollPaddingInline: case P::BorderBlockWidth: case P::BorderInlineWidth: case P::BorderBlockStyle:
+    case P::BorderInlineStyle: case P::BorderBlockColor: case P::BorderInlineColor: case P::Gap: case P::Overflow:
+    case P::OverscrollBehavior: case P::PlaceContent: case P::PlaceItems: case P::PlaceSelf: case P::BorderSpacing:
+        return two_values(sh, s, c, out);
+    case P::BorderRadius: return border_radius(sh, s, c, out);
+    case P::Border: return border_all(sh, s, c, out, with_suffix(sh, "-width"), with_suffix(sh, "-style"), with_suffix(sh, "-color"));
+    case P::BorderTop: case P::BorderRight: case P::BorderBottom: case P::BorderLeft: case P::BorderBlockStart:
+    case P::BorderBlockEnd: case P::BorderInlineStart: case P::BorderInlineEnd: case P::BorderBlock:
+    case P::BorderInline: case P::Outline: case P::ColumnRule:
+        return border_all(sh, s, c, out, with_suffix(sh, "-width"), with_suffix(sh, "-style"), with_suffix(sh, "-color"));
+    case P::Flex: return flex(sh, s, c, out);
+    case P::FlexFlow: return any_order(sh, s, c, { { P::FlexDirection, { P::FlexDirection } }, { P::FlexWrap, { P::FlexWrap } } }, out);
+    case P::Font: return font(sh, s, c, out);
+    case P::Background: return background(sh, s, c, out);
+    case P::Transition: case P::Animation: return layered(sh, s, c, out);
+    case P::WhiteSpace: return white_space(sh, s, c, out);
+    case P::TextWrap: return any_order(sh, s, c, { { P::TextWrapMode, { P::TextWrapMode } }, { P::TextWrapStyle, { P::TextWrapStyle } } }, out);
+    case P::GridRow: case P::GridColumn: return grid_lines(sh, s, c, out, 2);
+    case P::GridArea: return grid_lines(sh, s, c, out, 4);
+    case P::BackgroundPosition: return background_position(sh, s, c, out);
+    case P::TextDecoration:
+        return any_order(sh, s, c, { { P::TextDecorationLine, { P::TextDecorationLine } },
+                                     { P::TextDecorationStyle, { P::TextDecorationStyle } },
+                                     { P::TextDecorationColor, { P::TextDecorationColor } } }, out);
+    case P::ListStyle:
+        return any_order(sh, s, c, { { P::ListStyleType, { P::ListStyleType } }, { P::ListStylePosition, { P::ListStylePosition } },
+                                     { P::ListStyleImage, { P::ListStyleImage } } }, out);
+    default: known = false; return false;
+    }
+}
+
+} // namespace
+
+bool shorthand_supported(PropertyId id)
+{
+    static const PropertyId kList[] = {
+        P::Margin, P::Padding, P::Inset, P::ScrollMargin, P::ScrollPadding, P::BorderWidth, P::BorderStyle,
+        P::BorderColor, P::MarginBlock, P::MarginInline, P::PaddingBlock, P::PaddingInline, P::InsetBlock,
+        P::InsetInline, P::ScrollMarginBlock, P::ScrollMarginInline, P::ScrollPaddingBlock, P::ScrollPaddingInline,
+        P::BorderBlockWidth, P::BorderInlineWidth, P::BorderBlockStyle, P::BorderInlineStyle, P::BorderBlockColor,
+        P::BorderInlineColor, P::Gap, P::Overflow, P::OverscrollBehavior, P::PlaceContent, P::PlaceItems,
+        P::PlaceSelf, P::BorderSpacing, P::BorderRadius, P::Border, P::BorderTop, P::BorderRight, P::BorderBottom,
+        P::BorderLeft, P::BorderBlockStart, P::BorderBlockEnd, P::BorderInlineStart, P::BorderInlineEnd,
+        P::BorderBlock, P::BorderInline, P::Outline, P::ColumnRule, P::Flex, P::FlexFlow, P::Font, P::Background,
+        P::Transition, P::Animation, P::TextDecoration, P::ListStyle, P::BorderClip, P::BorderTopRadius,
+        P::BorderRightRadius, P::BorderBottomRadius, P::BorderLeftRadius, P::MinSize, P::MaxSize, P::TextSpacing,
+        P::WhiteSpace, P::TextWrap, P::GridRow, P::GridColumn, P::GridArea, P::BackgroundPosition,
+    };
+    return std::find(std::begin(kList), std::end(kList), id) != std::end(kList);
+}
+
+bool parse_declaration(PropertyId id, const Token *value, size_t count, const Context &ctx, std::vector<Longhand> &out)
+{
+    const PropertyInfo &info = property_info(id);
+    if (info.id == PropertyId::Invalid)
+        return false;
+    Stream s(value, count);
+    s.consume_ws();
+    size_t first = out.size();
+
+    auto targets = [&]() {
+        std::vector<PropertyId> t;
+        if (info.is_shorthand)
+            t.assign(info.longhands, info.longhands + info.n_longhands);
+        else
+            t.push_back(id);
+        return t;
+    };
+
+    /* a CSS-wide keyword alone */
+    if (s.peek().type == TokenType::Ident) {
+        V k = s.peek_id();
+        if (is_wide(k)) {
+            size_t at = s.save();
+            s.consume_including_ws();
+            if (s.at_end()) {
+                for (PropertyId t : targets())
+                    add_longhand(out, t, info.is_shorthand ? id : PropertyId::Invalid, Value::wide(k));
+                return true;
+            }
+            s.restore(at);
+        }
+    }
+
+    /* var(): can't be checked until it's substituted */
+    if (has_var(value, count)) {
+        std::string text = text_of(value, count);
+        for (PropertyId t : targets()) {
+            Value v;
+            if (info.is_shorthand) {
+                v.kind = ValueKind::Pending;
+                v.text = text;
+            } else {
+                v.kind = ValueKind::Unparsed;
+                v.text = text;
+            }
+            add_longhand(out, t, info.is_shorthand ? id : PropertyId::Invalid, std::move(v));
+        }
+        return true;
+    }
+
+    if (info.is_shorthand) {
+        bool known = true;
+        if (!parse_shorthand(id, s, ctx, out, known) || !s.at_end()) {
+            out.resize(first);
+            return false;
+        }
+        return true;
+    }
+    LocalContext local;
+    Maybe v = parse_longhand(id, s, ctx, local);
+    if (!v || !s.at_end())
+        return false;
+    add_longhand(out, id, PropertyId::Invalid, std::move(*v));
+    return true;
+}
+
+bool check_declaration(void *ctx, PropertyId id, const Token *value, size_t count)
+{
+    Context c;
+    if (ctx)
+        c = *static_cast<const Context *>(ctx);
+    std::vector<Longhand> scratch;
+    return parse_declaration(id, value, count, c, scratch);
+}
+
+} // namespace veyra::css

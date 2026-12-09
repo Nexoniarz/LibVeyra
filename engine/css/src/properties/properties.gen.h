@@ -613,9 +613,41 @@ enum class PropertyId : uint16_t {
     TimelineTriggerActivationRange,
     TimelineTriggerActiveRange,
     WebkitTextStroke,
+    HangingPunctuation,
+    TextAlignAll,
+    TextGroupAlign,
+    WordSpaceTransform,
+    HyphenateLimitLines,
+    MaxLines,
+    Continue,
+    BlockEllipsis,
+    FontSynthesisPosition,
+    ImageResolution,
+    FitTolerance,
+    BoxShadowColor,
+    BoxShadowOffset,
+    BoxShadowBlur,
+    BoxShadowSpread,
+    BoxShadowPosition,
+    BorderTopClip,
+    BorderRightClip,
+    BorderBottomClip,
+    BorderLeftClip,
+    BorderClip,
+    BorderTopRadius,
+    BorderRightRadius,
+    BorderBottomRadius,
+    BorderLeftRadius,
+    BorderBlockStartRadius,
+    BorderBlockEndRadius,
+    BorderInlineStartRadius,
+    BorderInlineEndRadius,
+    TextSpacing,
+    MinSize,
+    MaxSize,
 };
 
-constexpr unsigned kPropertyCount = 606;
+constexpr unsigned kPropertyCount = 638;
 
 /* ASCII case-insensitive; Invalid when not a property (custom properties are not looked up here) */
 PropertyId property_by_name(std::string_view name);
@@ -625,5 +657,8 @@ bool property_is_shorthand(PropertyId id);
 /* the longhands of a shorthand, in order; empty for a longhand */
 struct PropertyList { const PropertyId *data; unsigned size; const PropertyId *begin() const { return data; } const PropertyId *end() const { return data + size; } };
 PropertyList property_longhands(PropertyId id);
+/* the keywords a longhand takes besides its other grammar, as spelled in the spec */
+struct KeywordList { const char *const *data; unsigned size; const char *const *begin() const { return data; } const char *const *end() const { return data + size; } };
+KeywordList property_keywords(PropertyId id);
 
 } // namespace veyra::css

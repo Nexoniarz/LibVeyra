@@ -44,6 +44,17 @@ void Stream::consume_ws()
         pos_++;
 }
 
+std::string Stream::text_since(size_t at) const
+{
+    std::string out;
+    size_t end = pos_;
+    while (end > at && p_[end - 1].type == TokenType::Whitespace)
+        end--;
+    for (size_t i = at; i < end; i++)
+        p_[i].serialize(out);
+    return out;
+}
+
 Stream Stream::block()
 {
     size_t open = pos_;
@@ -99,6 +110,41 @@ Maybe consume_dashed_ident(Stream &s)
     Value v = Value::custom_ident(t.value);
     s.consume_including_ws();
     return v;
+}
+
+Maybe consume_string(Stream &s)
+{
+    const Token &t = s.peek();
+    if (t.type != TokenType::String)
+        return std::nullopt;
+    Value v = Value::string(t.value);
+    s.consume_including_ws();
+    return v;
+}
+
+Maybe consume_url(Stream &s)
+{
+    const Token &t = s.peek();
+    if (t.type == TokenType::Url) {
+        Value v = Value::url(t.value);
+        s.consume_including_ws();
+        return v;
+    }
+    if (t.is_function("url")) { /* url("...") */
+        size_t at = s.save();
+        Stream inner = s.block();
+        inner.consume_ws();
+        if (inner.peek().type == TokenType::String) {
+            Value v = Value::url(inner.peek().value);
+            inner.consume_including_ws();
+            if (inner.at_end()) {
+                s.consume_ws();
+                return v;
+            }
+        }
+        s.restore(at);
+    }
+    return std::nullopt;
 }
 
 Maybe consume_ident_of_list(Stream &s, std::span<const ValueId> ids)

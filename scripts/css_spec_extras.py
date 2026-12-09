@@ -48,6 +48,8 @@ PROPERTIES = {
     "border-block-end-radius": (False, ["border-end-start-radius", "border-end-end-radius"]),
     "border-inline-start-radius": (False, ["border-start-start-radius", "border-end-start-radius"]),
     "border-inline-end-radius": (False, ["border-start-end-radius", "border-end-end-radius"]),
+    # css-text-4: a shorthand of two Blink longhands
+    "text-spacing": (True, ["text-spacing-trim", "text-autospace"]),
     # css-sizing-4
     "min-size": (False, ["min-width", "min-height"]),
     "max-size": (False, ["max-width", "max-height"]),
@@ -65,6 +67,7 @@ KEYWORDS = [
     "discard",
     "insert",
     "punctuation",
+    "trim-all",
 ]
 
 

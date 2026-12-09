@@ -462,3 +462,37 @@ The score after each stage goes in `docs/conformance.md`.
       that change the page by script. The rest of the css-cascade
       differences are `@scope`, which we don't do yet; in css-conditional
       it's `@container`.
+
+## Value grammars: what is missing (generated 2026-12-09)
+
+Properties with no grammar yet (they accept nothing, so declarations of them are dropped when `check_declaration` is the parser check). The list is `longhand_supported()` / `shorthand_supported()` over every property; keyword-only longhands count as supported.
+
+animation-range-start animation-range-end timeline-trigger-activation-range-start 
+timeline-trigger-activation-range-end math-depth -webkit-writing-mode zoom border-image-outset 
+border-image-slice cx cy flex-line-count interest-delay interest-delay-start interest-delay-end margin-trim 
+offset-distance overflow-inline overflow-block overscroll-behavior-inline overscroll-behavior-block 
+page-orientation perspective-origin reading-order r scroll-timeline-axis shape-image-threshold shape-margin 
+stroke-dashoffset stroke-miterlimit stroke-width text-box view-timeline-axis x y app-region 
+-webkit-border-horizontal-spacing -webkit-border-image -webkit-border-vertical-spacing -webkit-box-flex 
+-webkit-box-ordinal-group -webkit-box-reflect -webkit-mask-box-image-outset -webkit-mask-box-image-slice 
+mask-clip mask-origin -webkit-mask-position-x -webkit-mask-position-y mask-repeat 
+-webkit-perspective-origin-x -webkit-perspective-origin-y text-emphasis-position text-emphasis-style 
+-webkit-text-stroke-width -webkit-transform-origin-x -webkit-transform-origin-y -webkit-transform-origin-z 
+corner-start-start-shape corner-start-end-shape corner-end-start-shape corner-end-end-shape all 
+animation-range border-image column-rule-inset-cap column-rule-inset-end column-rule-inset-start 
+column-rule-inset-junction contain-intrinsic-size container corner-top-shape corner-right-shape 
+corner-bottom-shape corner-left-shape corner-block-start-shape corner-block-end-shape 
+corner-inline-start-shape corner-inline-end-shape corner-shape font-variant font-synthesis grid grid-template 
+marker offset page-break-after page-break-before page-break-inside position-try row-rule-inset-cap 
+row-rule-inset-end row-rule-inset-start row-rule-inset-junction rule rule-break rule-color rule-inset-cap 
+rule-inset-junction rule-inset-end rule-inset-start column-rule-inset row-rule-inset rule-inset rule-width 
+rule-style rule-visibility-items scroll-timeline view-timeline -webkit-column-break-after 
+-webkit-column-break-before -webkit-column-break-inside row-rule columns mask -webkit-mask-box-image 
+mask-position text-emphasis timeline-trigger timeline-trigger-activation-range timeline-trigger-active-range 
+-webkit-text-stroke hanging-punctuation text-align-all text-group-align word-space-transform 
+hyphenate-limit-lines max-lines continue block-ellipsis font-synthesis-position image-resolution 
+fit-tolerance box-shadow-color box-shadow-offset box-shadow-blur box-shadow-spread box-shadow-position 
+border-top-clip border-right-clip border-bottom-clip border-left-clip border-block-start-radius 
+border-block-end-radius border-inline-start-radius border-inline-end-radius 
+
+Supported shorthands: margin/padding/inset and their block/inline forms, scroll-margin/padding, border and its sides, border-width/style/color, border-radius, outline, column-rule, flex, flex-flow, gap, overflow, overscroll-behavior, place-*, font, background, background-position, transition, animation, text-decoration, list-style, white-space, text-wrap, grid-row/column/area, text-spacing and the spec-only ones. Gradients are kept as source text until images.cc exists.

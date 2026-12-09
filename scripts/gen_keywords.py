@@ -14,6 +14,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import json5  # noqa: E402
+import css_spec_extras as extras  # noqa: E402
 
 PIN = '281b1cd8e528ca574a4449695d0c1068a71a98cc'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -84,6 +85,9 @@ def load():
     out = []
     for x in json5.load(SRC)['data']:
         out.append((x, 'any') if isinstance(x, str) else (x['name'], x.get('mode', 'any')))
+    # spec-only keywords go after Blink's, so Blink's ValueId ranges stay as they are
+    have = {n for n, _ in out}
+    out += [(k, 'any') for k in extras.KEYWORDS if k not in have]
     return out
 
 

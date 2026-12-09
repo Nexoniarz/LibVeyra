@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace veyra::css {
@@ -40,6 +41,9 @@ public:
 
     /* at a block opener: a stream of what is inside, and move past the whole block */
     Stream block();
+
+    /* the tokens from a saved position to here, written out as CSS */
+    std::string text_since(size_t at) const;
 
     size_t save() const { return pos_; }
     void restore(size_t at) { pos_ = at; }
@@ -79,6 +83,8 @@ template <typename... Ids> constexpr bool ident_matches(ValueId id, Ids... ids) 
 
 Maybe consume_ident(Stream &s); /* a keyword, or a custom ident when it isn't one */
 Maybe consume_dashed_ident(Stream &s);
+Maybe consume_string(Stream &s);
+Maybe consume_url(Stream &s); /* url(...) or url("..."), as a Url value */
 Maybe consume_ident_of_list(Stream &s, std::span<const ValueId> ids);
 template <typename... Ids> Maybe consume_ident_of(Stream &s, Ids... ids)
 {
