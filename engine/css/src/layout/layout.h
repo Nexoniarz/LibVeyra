@@ -1,0 +1,103 @@
+/* Block and inline layout (CSS 2.1 normal flow, css-sizing, css-text basics).
+ *
+ * Input: a LayoutHost (the MatchDom plus text nodes and font measurement) and the styles the
+ * StyleEngine computed. Output: a tree of boxes with absolute positions, and for every inline
+ * formatting context its line boxes with text runs placed. Painting reads this.
+ *
+ * Done: block flow with margin collapsing, auto/percent/px/calc sizes, min/max, box-sizing,
+ * auto-margin centering, inline text with greedy line breaking, white-space handling,
+ * text-align, text-indent, line-height, baseline alignment, inline-block, <br>, display:none,
+ * intrinsic widths (min/max-content, fit-content).
+ * Not yet: floats, positioning (relative offsets are not applied), flex, grid, tables,
+ * vertical-align other than baseline, bidi, hyphenation, CJK line breaking. flex/grid/table
+ * containers are laid out as blocks until their algorithms exist. */
+#pragma once
+
+#include "../style/style_engine.h"
+
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace veyra::css {
+
+struct Rect {
+    double x = 0, y = 0, w = 0, h = 0;
+    double right() const { return x + w; }
+    double bottom() const { return y + h; }
+};
+
+struct Edges {
+    double top = 0, right = 0, bottom = 0, left = 0;
+    double horizontal() const { return left + right; }
+    double vertical() const { return top + bottom; }
+};
+
+struct FontMetrics {
+    double ascent = 0, descent = 0; /* px, from the baseline */
+};
+
+/* The tree as layout sees it: elements and text nodes. Element handles are the MatchDom's;
+   text nodes are handles of the host's own (never passed to MatchDom functions). */
+class LayoutHost : public MatchDom {
+public:
+    virtual ElementHandle first_node(ElementHandle parent) const = 0; /* first child, element or text */
+    virtual ElementHandle next_node(ElementHandle node) const = 0;
+    virtual bool is_text(ElementHandle node) const = 0;
+    virtual std::string_view text(ElementHandle text_node) const = 0;
+    /* the width in px of the text set in the style's font (size, family, weight, letter-spacing) */
+    virtual double measure_text(std::string_view text, const ComputedStyle &style) const = 0;
+    virtual FontMetrics metrics(const ComputedStyle &style) const;
+};
+
+struct TextRun {
+    std::string text;
+    double x = 0, width = 0;
+    double baseline = 0;               /* y of the baseline, absolute */
+    double ascent = 0, descent = 0;
+    ElementHandle node = nullptr;      /* the text node's parent element */
+    const ComputedStyle *style = nullptr;
+};
+
+struct LayoutBox;
+
+struct LineBox {
+    Rect rect;                         /* absolute */
+    double baseline = 0;               /* absolute y */
+    std::vector<TextRun> runs;
+    std::vector<LayoutBox *> atoms;    /* inline-blocks on this line, already positioned */
+};
+
+struct LayoutBox {
+    ElementHandle node = nullptr;      /* null for an anonymous box */
+    const ComputedStyle *style = nullptr;
+    bool anonymous = false;
+    bool inline_block = false;         /* an atomic inline, owned by the line's context */
+    Rect border;                       /* the border box, absolute */
+    Edges margin, border_width, padding;
+    std::vector<std::unique_ptr<LayoutBox>> children; /* block-level children */
+    std::vector<std::unique_ptr<LayoutBox>> atoms;    /* inline-blocks in this box's inline content */
+    std::vector<LineBox> lines;        /* the inline formatting context, when the box has inline content */
+
+    Rect content() const
+    {
+        return { border.x + border_width.left + padding.left, border.y + border_width.top + padding.top,
+                 border.w - border_width.horizontal() - padding.horizontal(),
+                 border.h - border_width.vertical() - padding.vertical() };
+    }
+    Rect margin_box() const
+    {
+        return { border.x - margin.left, border.y - margin.top, border.w + margin.horizontal(), border.h + margin.vertical() };
+    }
+};
+
+/* Lays out the document under `root` at the given viewport width. The styles must be current
+   (StyleEngine::update) for the same tree. Returns null if the root is display:none. */
+std::unique_ptr<LayoutBox> layout_document(const LayoutHost &host, const StyleEngine &styles, ElementHandle root,
+                                           double viewport_width, double viewport_height = 0);
+
+/* a length-percentage value in px against `base`; false for auto and anything layout must decide */
+bool resolve_length(const Value &v, double base, double &out);
+
+} // namespace veyra::css
