@@ -123,7 +123,7 @@ void Token::serialize(std::string &out) const
         }
         break;
     case TokenType::Number:
-        if (numeric == NumericType::Integer) {
+        if (numeric_type == NumericType::Integer) {
             double c = std::fmax(-9.2e18, std::fmin(9.2e18, number)); /* clamp to int64 */
             out += std::to_string(static_cast<long long>(c));
         } else {

@@ -879,7 +879,7 @@ class MathParser {
             constexpr double kPi = 3.14159265358979323846, kE = 2.71828182845904523536;
             switch (id) {
             case ValueId::Infinity: out = number(HUGE_VAL); return true;
-            case ValueId::NegativeInfinity: out = number(-HUGE_VAL); return true;
+            case ValueId::MinusInfinity: out = number(-HUGE_VAL); return true;
             case ValueId::Nan: out = number(std::nan("")); return true;
             case ValueId::Pi: out = number(kPi); return true;
             case ValueId::E: out = number(kE); return true;

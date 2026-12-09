@@ -71,12 +71,12 @@ bool same(const E &e, const Token &t)
     case TokenType::Ident: case TokenType::Function: case TokenType::String: case TokenType::Url:
         return e.value == t.value;
     case TokenType::Dimension:
-        return e.value == t.value && e.nt == t.numeric && std::fabs(e.num - t.number) <= 1e-9 * std::fabs(e.num);
+        return e.value == t.value && e.nt == t.numeric_type && std::fabs(e.num - t.number) <= 1e-9 * std::fabs(e.num);
     case TokenType::Number:
         if (e.sign != t.sign) return false;
         [[fallthrough]];
     case TokenType::Percentage:
-        return e.nt == t.numeric && std::fabs(e.num - t.number) <= 1e-9 * std::fabs(e.num);
+        return e.nt == t.numeric_type && std::fabs(e.num - t.number) <= 1e-9 * std::fabs(e.num);
     case TokenType::UnicodeRange: return e.a == t.range.start && e.b == t.range.end;
     case TokenType::Hash: return e.value == t.value && e.hash == t.hash;
     case TokenType::AtKeyword: return e.value == t.value;

@@ -60,7 +60,7 @@ struct Token {
     TokenType type = TokenType::End;
     BlockType block = BlockType::None;
     HashType hash = HashType::Id;       /* Hash */
-    NumericType numeric = NumericType::Integer; /* Number, Percentage, Dimension */
+    NumericType numeric_type = NumericType::Integer; /* Number, Percentage, Dimension */
     Sign sign = Sign::None;             /* Number */
     ValueId id = ValueId::Invalid;      /* Function: the keyword id of its name, if it is one */
     /* Ident, Function, AtKeyword, Hash, String, Url: the text; Dimension: the unit */

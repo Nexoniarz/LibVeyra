@@ -410,7 +410,7 @@ Token Tokenizer::consume_number()
         value = -value;
     pos_ = p;
     Token t(TokenType::Number);
-    t.numeric = type;
+    t.numeric_type = type;
     t.sign = sign;
     t.number = value;
     return t;
