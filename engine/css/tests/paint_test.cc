@@ -41,6 +41,7 @@ std::string ops(const DisplayList &dl)
         case PaintItem::Kind::PushOpacity: o += "O("; break;
         case PaintItem::Kind::PopOpacity: o += "O)"; break;
         case PaintItem::Kind::Outline: o += "L"; break;
+        case PaintItem::Kind::Replaced: o += "R"; break;
         }
     }
     return o;
@@ -181,6 +182,13 @@ int main()
         Doc d("<div style=\"color:red\">x</div>", 800, nullptr);
         DisplayList dl = paint(d);
         is("UA canvas background of the root", ops(dl).substr(0, 8), "F:ffffff");
+    }
+    {
+        Doc d(B0 "<div><img iw=40 ih=20 style=\"padding:2px;border:1px solid red;background:blue\">hi</div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        is("replaced: decoration, then the content, then text", ops(dl), "F:0000ff B R T:hi");
+        near("replaced content box w", dl.items[2].rect.w, 40);
+        near("replaced content box x", dl.items[2].rect.x, 3);
     }
     /* colors in other spaces */
     {

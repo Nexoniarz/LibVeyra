@@ -39,6 +39,7 @@ struct PaintItem {
         PushOpacity,     /* opacity: until PopOpacity */
         PopOpacity,
         Outline,         /* like Border, around rect (already expanded by outline-offset) */
+        Replaced,        /* rect = the content box of an image or other replaced element, node, style (object-fit...) */
     };
     Kind kind = Kind::FillRect;
     Rect rect;

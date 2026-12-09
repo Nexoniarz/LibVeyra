@@ -52,7 +52,7 @@ void parse_html(Node &parent, const std::string &s, size_t &i)
             }
             i++;
             Node *np = add(parent, std::move(n));
-            if (np->tag != "br") parse_html(*np, s, i);
+            if (np->tag != "br" && np->tag != "img") parse_html(*np, s, i);
         } else {
             size_t e = s.find('<', i);
             if (e == std::string::npos) e = s.size();
@@ -107,6 +107,14 @@ struct Dom : LayoutHost {
     }
     bool is_text(ElementHandle h) const override { return n(h)->is_text; }
     std::string_view text(ElementHandle h) const override { return n(h)->text; }
+    bool replaced_size(ElementHandle h, ReplacedInfo &info) const override
+    {
+        if (n(h)->tag != "img") return false;
+        auto w = n(h)->attrs.find("iw"), hh = n(h)->attrs.find("ih");
+        if (w != n(h)->attrs.end()) { info.width = std::stod(w->second); info.has_width = true; }
+        if (hh != n(h)->attrs.end()) { info.height = std::stod(hh->second); info.has_height = true; }
+        return true;
+    }
     double measure_text(std::string_view t, const ComputedStyle &s) const override { return double(t.size()) * s.font_px() * 0.5; }
 };
 

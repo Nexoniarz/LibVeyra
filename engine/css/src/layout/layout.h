@@ -41,6 +41,13 @@ struct FontMetrics {
     double ascent = 0, descent = 0; /* px, from the baseline */
 };
 
+/* What the host knows about a replaced element's content (an image, a video, a canvas). */
+struct ReplacedInfo {
+    double width = 0, height = 0;  /* intrinsic size in px, valid where has_width/has_height */
+    bool has_width = false, has_height = false;
+    double ratio = 0;              /* width / height when it has one but no size; 0 if unknown */
+};
+
 /* The tree as layout sees it: elements and text nodes. Element handles are the MatchDom's;
    text nodes are handles of the host's own (never passed to MatchDom functions). */
 class LayoutHost : public MatchDom {
@@ -52,6 +59,13 @@ public:
     /* the width in px of the text set in the style's font (size, family, weight, letter-spacing) */
     virtual double measure_text(std::string_view text, const ComputedStyle &style) const = 0;
     virtual FontMetrics metrics(const ComputedStyle &style) const;
+    /* true for an element whose content the host draws itself: layout sizes it from `info`
+       (and CSS width/height/min/max) and gives it no children */
+    virtual bool replaced_size(ElementHandle element, ReplacedInfo &info) const
+    {
+        (void)element; (void)info;
+        return false;
+    }
 };
 
 struct TextRun {
@@ -82,6 +96,7 @@ struct LayoutBox {
     const ComputedStyle *style = nullptr;
     bool anonymous = false;
     bool inline_block = false;         /* an atomic inline, owned by the line's context */
+    bool replaced = false;             /* the host draws the content box (an image...) */
     Rect border;                       /* the border box, absolute */
     Edges margin, border_width, padding;
     std::vector<std::unique_ptr<LayoutBox>> children; /* block-level children */

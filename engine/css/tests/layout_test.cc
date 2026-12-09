@@ -357,6 +357,60 @@ int main()
         near("abs inside the border: x", d.get("c")->border.x, 5);
         near("abs inside the border: y", d.get("c")->border.y, 5);
     }
+
+    /* replaced elements */
+    {
+        Doc d(std::string(BODY0) + I("t", "", "<img id=i iw=100 ih=50>") + "</body>");
+        near("img intrinsic w", d.get("i")->border.w, 100);
+        near("img intrinsic h", d.get("i")->border.h, 50);
+        near("img line height", d.get("t")->border.h, 50 + 4.8);
+        near("img sits on baseline", d.get("i")->border.bottom(), d.get("t")->lines[0].baseline);
+        if (!d.get("i")->replaced) { fail++; std::printf("FAIL replaced flag\n"); }
+    }
+    {
+        Doc d(std::string(BODY0) + I("t", "", "<img id=i iw=100 ih=50 style=\"width:200px\">") + "</body>");
+        near("img width only keeps ratio", d.get("i")->border.h, 100);
+        Doc e(std::string(BODY0) + I("t", "", "<img id=i iw=100 ih=50 style=\"height:20px\">") + "</body>");
+        near("img height only keeps ratio", e.get("i")->border.w, 40);
+        Doc f(std::string(BODY0) + I("t", "", "<img id=i iw=100 ih=50 style=\"width:30px;height:40px\">") + "</body>");
+        near("img both", f.get("i")->border.w, 30);
+        near("img both h", f.get("i")->border.h, 40);
+    }
+    {
+        Doc d(std::string(BODY0) + "<img id=i iw=100 ih=50 style=\"display:block;margin:0 auto\"></body>");
+        near("block img centred", d.get("i")->border.x, 350);
+        near("block img height", d.get("i")->border.h, 50);
+    }
+    {
+        Doc d(std::string(BODY0) + I("c", "width:60px", "<img id=i iw=100 ih=50 style=\"max-width:100%;height:auto\">") + "</body>");
+        near("max-width:100% scales down", d.get("i")->border.w, 60);
+        near("and keeps the ratio", d.get("i")->border.h, 30);
+    }
+    {
+        Doc d(std::string(BODY0) + I("t", "", "<img id=i>") + "</body>");
+        near("no intrinsic size: 300 wide", d.get("i")->border.w, 300);
+        near("no intrinsic size: 150 high", d.get("i")->border.h, 150);
+    }
+    {
+        Doc d(std::string(BODY0) + I("t", "", "<img id=i iw=100 ih=50 style=\"padding:5px;border:1px solid\">") + "</body>");
+        near("replaced padding+border w", d.get("i")->border.w, 112);
+        near("replaced padding+border h", d.get("i")->border.h, 62);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:300px", "<img id=i iw=100 ih=50>" + I("b", "flex:1;height:10px")) + "</body>");
+        near("flex img width", d.get("i")->border.w, 100);
+        near("flex img height", d.get("i")->border.h, 50);
+        near("flex sibling grows", d.get("b")->border.w, 200);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:300px", "<img id=i iw=100 ih=50 style=\"flex:none;width:200px\">") + "</body>");
+        near("flex img keeps ratio at forced width", d.get("i")->border.h, 100);
+    }
+    {
+        Doc d(std::string(BODY0) + I("p", "position:relative;width:200px;height:100px", "<img id=i iw=30 ih=30 style=\"position:absolute;right:0;bottom:0\">") + "</body>");
+        near("abs img x", d.get("i")->border.x, 170);
+        near("abs img y", d.get("i")->border.y, 70);
+    }
     {
         /* 2,000 paragraphs of 60 words in a 600px column */
         std::string html = "<body><div id=col style=\"width:600px\">";

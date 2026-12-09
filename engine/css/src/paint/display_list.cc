@@ -269,11 +269,11 @@ struct Painter {
         }
     }
 
-    void text(const LayoutBox &b)
+    void text_run(const TextRun &r)
     {
-        for (const LineBox &l : b.lines) {
-            for (const TextRun &r : l.runs) {
-                if (!r.style || hidden(*r.style) || r.text.empty()) continue;
+        {
+            {
+                if (!r.style || hidden(*r.style) || r.text.empty()) return;
                 Rgba color = style_color(*r.style, P::Color);
                 Rect box { r.x, r.baseline - r.ascent, r.width, r.ascent + r.descent };
                 auto sh = shadows_of(r.style->get(P::TextShadow), color, false);
@@ -363,13 +363,27 @@ struct Painter {
     /* pass B: inline content (text, inline-blocks) of the box and the non-context descendants */
     void inline_content(const LayoutBox &b, std::vector<PaintItem> &outlines)
     {
-        text(b);
-        for (const LineBox &l : b.lines)
-            for (LayoutBox *a : l.atoms) {
+        if (b.replaced && b.style && !hidden(*b.style)) {
+            PaintItem p;
+            p.kind = Kind::Replaced;
+            p.rect = b.content();
+            p.radii = radii_of(b);
+            p.style = b.style; p.node = b.node;
+            push(p);
+        }
+        for (const LineBox &l : b.lines) {
+            struct Piece { double x; const TextRun *run; LayoutBox *atom; };
+            std::vector<Piece> pieces;
+            for (const TextRun &r : l.runs) pieces.push_back({ r.x, &r, nullptr });
+            for (LayoutBox *a : l.atoms) pieces.push_back({ a->border.x, nullptr, a });
+            std::stable_sort(pieces.begin(), pieces.end(), [](const Piece &p, const Piece &q) { return p.x < q.x; });
+            for (const Piece &p : pieces) {
+                if (p.run) { text_run(*p.run); continue; }
                 long z;
-                if (a->style && forms_context(*a->style, z)) continue; /* painted with the contexts */
-                context(*a, outlines, false);
+                if (p.atom->style && forms_context(*p.atom->style, z)) continue; /* painted with the contexts */
+                context(*p.atom, outlines, false);
             }
+        }
         for (const auto &c : b.children) {
             long z;
             if (c->style && !c->anonymous && forms_context(*c->style, z)) continue;

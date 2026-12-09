@@ -353,7 +353,8 @@ struct Layouter {
             c.last_space = true;
             return;
         }
-        if (d == Disp::Inline) {
+        bool repl = host.local_name(n) != "br" && is_replaced(n);
+        if (d == Disp::Inline && !repl) {
             double pw = std::max(0.0, px(cs->get(P::PaddingLeft), 0)), bw = std::max(0.0, px(cs->get(P::BorderLeftWidth), 0));
             double ml = px(cs->get(P::MarginLeft), 0);
             Item o; o.kind = Item::Open; o.width = pw + bw + ml; o.style = cs; o.node = n;
@@ -389,6 +390,45 @@ struct Layouter {
     }
 
     std::vector<std::unique_ptr<LayoutBox>> atom_store;
+
+    /* ---- replaced elements ---- */
+
+    bool is_replaced(ElementHandle el, ReplacedInfo *info = nullptr) const
+    {
+        ReplacedInfo tmp;
+        return host.replaced_size(el, info ? *info : tmp);
+    }
+
+    /* content-box width and height of a replaced element (css 2.1 10.3.2, 10.6.2) */
+    void replaced_dims(ElementHandle el, const ComputedStyle &st, const LayoutBox &b, double cbw, double cbh, double &w, double &h)
+    {
+        ReplacedInfo ri;
+        host.replaced_size(el, ri);
+        double pb_w = b.padding.horizontal() + b.border_width.horizontal();
+        double pb_v = b.padding.vertical() + b.border_width.vertical();
+        bool border_box = is_kw(st.get(P::BoxSizing), V::BorderBox);
+        double v;
+        bool has_w = eval_math(st.get(P::Width), cbw, v) && !std::isnan(v), has_h = false;
+        double sw = 0, sh = 0;
+        if (has_w) sw = std::max(0.0, border_box ? v - pb_w : v);
+        if (eval_math(st.get(P::Height), cbh, v) && !std::isnan(v)) { has_h = true; sh = std::max(0.0, border_box ? v - pb_v : v); }
+        double ratio = ri.ratio;
+        if (ratio <= 0 && ri.has_width && ri.has_height && ri.height > 0) ratio = ri.width / ri.height;
+        if (has_w && has_h) { w = sw; h = sh; }
+        else if (has_w) { w = sw; h = ratio > 0 ? sw / ratio : (ri.has_height ? ri.height : 150); }
+        else if (has_h) { h = sh; w = ratio > 0 ? sh * ratio : (ri.has_width ? ri.width : 300); }
+        else {
+            w = ri.has_width ? ri.width : (ratio > 0 && ri.has_height ? ri.height * ratio : 300);
+            h = ri.has_height ? ri.height : (ratio > 0 ? w / ratio : 150);
+        }
+        double mx, mn;
+        bool w_clamped = false;
+        if (eval_math(st.get(P::MaxWidth), cbw, mx) && !std::isnan(mx)) { mx = std::max(0.0, border_box ? mx - pb_w : mx); if (w > mx) { w = mx; w_clamped = true; } }
+        if (eval_math(st.get(P::MinWidth), cbw, mn) && !std::isnan(mn)) { mn = std::max(0.0, border_box ? mn - pb_w : mn); if (w < mn) { w = mn; w_clamped = true; } }
+        if (w_clamped && !has_h && ratio > 0) h = w / ratio;
+        if (eval_math(st.get(P::MaxHeight), cbh, mx) && !std::isnan(mx)) h = std::min(h, std::max(0.0, border_box ? mx - pb_v : mx));
+        if (eval_math(st.get(P::MinHeight), cbh, mn) && !std::isnan(mn)) h = std::max(h, std::max(0.0, border_box ? mn - pb_v : mn));
+    }
 
     /* ---- intrinsic sizes ---- */
 
@@ -426,6 +466,13 @@ struct Layouter {
     Intr intrinsic(ElementHandle el, const ComputedStyle &st)
     {
         Intr r;
+        if (is_replaced(el)) {
+            LayoutBox tmp;
+            edges(st, 0, tmp);
+            double w, h;
+            replaced_dims(el, st, tmp, 0, kNaN, w, h);
+            return { w, w };
+        }
         if (is_flex(st)) {
             const Value &dir = st.get(P::FlexDirection);
             bool row = !(is_kw(dir, V::Column) || is_kw(dir, V::ColumnReverse));
@@ -705,14 +752,43 @@ struct Layouter {
     {
         b.node = anonymous ? nullptr : el; b.style = &s; b.anonymous = anonymous;
         double content_w;
+        Force repl_force;
+        bool repl = !anonymous && el && is_replaced(el);
         if (anonymous) {
             content_w = force && !std::isnan(force->w) ? force->w : cbw;
+        } else if (repl && !(force && !std::isnan(force->w))) {
+            edges(s, cbw, b);
+            double rw, rh;
+            replaced_dims(el, s, b, cbw, cbh, rw, rh);
+            content_w = rw;
+            (void)rh;
+            /* margins: auto ones centre a block-level replaced element */
+            const Value &ml = s.get(P::MarginLeft), &mr = s.get(P::MarginRight);
+            bool ml_auto = is_kw(ml, V::Auto), mr_auto = is_kw(mr, V::Auto);
+            double mlv = ml_auto ? 0 : px(ml, cbw), mrv = mr_auto ? 0 : px(mr, cbw);
+            double pbw = b.padding.horizontal() + b.border_width.horizontal();
+            double rest = cbw - (content_w + pbw) - mlv - mrv;
+            if (shrink_to_fit) { b.margin.left = mlv; b.margin.right = mrv; }
+            else if (ml_auto && mr_auto) { b.margin.left = mlv + std::max(0.0, rest) / 2; b.margin.right = mrv + std::max(0.0, rest) / 2; }
+            else if (ml_auto) { b.margin.left = mlv + std::max(0.0, rest); b.margin.right = mrv; }
+            else if (mr_auto) { b.margin.left = mlv; b.margin.right = mrv + std::max(0.0, rest); }
+            else { b.margin.left = mlv; b.margin.right = mrv + rest; }
         } else {
             edges(s, cbw, b);
             if (force && !std::isnan(force->w))
                 content_w = std::max(0.0, force->w - (b.padding.horizontal() + b.border_width.horizontal()));
             else
                 used_width(s, el, cbw, b, shrink_to_fit, content_w);
+        }
+        if (repl && !(force && !std::isnan(force->h))) {
+            /* the height from the replaced element's own size and ratio, at the width we got */
+            double rw, rh, v;
+            replaced_dims(el, s, b, cbw, cbh, rw, rh);
+            bool h_auto = !(eval_math(s.get(P::Height), cbh, v) && !std::isnan(v));
+            double h = rh;
+            if (h_auto && rw > 0 && std::fabs(content_w - rw) > 1e-9) h = rh * content_w / rw;
+            repl_force.h = h + b.padding.vertical() + b.border_width.vertical();
+            force = &repl_force;
         }
         double pb_h = b.padding.horizontal() + b.border_width.horizontal();
         b.border.x = x + b.margin.left;
@@ -752,7 +828,8 @@ struct Layouter {
         double content_x = b.border.x + b.border_width.left + b.padding.left;
         double child_cbh = std::isnan(explicit_h) ? kNaN : explicit_h;
         bool had_content = false;
-        if (el) {
+        b.replaced = repl;
+        if (el && !repl) {
             if (anonymous && nodes) had_content = inline_content(b, el, s, content_x, content_w, flow, nodes);
             else if (is_flex(s)) had_content = flex_children(b, el, s, content_x, content_w, child_cbh, flow);
             else if (has_block_child(el)) had_content = block_children(b, el, s, content_x, content_w, child_cbh, flow);
