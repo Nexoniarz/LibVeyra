@@ -1218,12 +1218,7 @@ struct Layouter {
 
         if (!anonymous) pop_deco();
         if (!anonymous && el && is_kw(s.get(P::Display), V::ListItem) && !is_kw(s.get(P::ListStylePosition), V::Inside)) {
-            long n = 1;
-            for (ElementHandle p = host.previous_sibling(el); p; p = host.previous_sibling(p)) {
-                const ComputedStyle *ps = style_of(p);
-                if (ps && is_kw(ps->get(P::Display), V::ListItem)) n++;
-            }
-            std::string txt = marker_text(s.get(P::ListStyleType), n);
+            std::string txt = marker_text(s.get(P::ListStyleType), list_ordinal(el));
             double base;
             const ComputedStyle *fs = nullptr;
             ElementHandle fnode = nullptr;
@@ -1287,6 +1282,48 @@ struct Layouter {
         flow.acc.add(b.margin.bottom);
     }
 
+
+    /* the list item's number among its list-item siblings (or its value / the list's start and reversed, as hosts give them) */
+    long list_ordinal(ElementHandle el)
+    {
+        long n = 1;
+        ElementHandle parent = host.parent(el);
+        std::string_view v;
+        long start = 1;
+        bool reversed = false;
+        if (parent) {
+            if (host.attribute(parent, "reversed", v)) reversed = true;
+            if (host.attribute(parent, "start", v)) start = std::atol(std::string(v).c_str());
+            else if (reversed) {
+                start = 0;
+                for (ElementHandle k = host.first_child(parent); k; k = host.next_sibling(k)) {
+                    const ComputedStyle *ks = style_of(k);
+                    if (ks && is_kw(ks->get(P::Display), V::ListItem)) start++;
+                }
+            }
+        }
+        long step = reversed ? -1 : 1;
+        long cur = start;
+        for (ElementHandle p = host.previous_sibling(el); p; p = host.previous_sibling(p)) {
+            const ComputedStyle *ps = style_of(p);
+            if (ps && is_kw(ps->get(P::Display), V::ListItem)) n++;
+        }
+        cur = start + step * (n - 1);
+        if (host.attribute(el, "value", v)) {
+            /* an explicit value restarts the count for the items after it too: count from the nearest earlier one */
+            cur = std::atol(std::string(v).c_str());
+        } else {
+            long steps = 0;
+            for (ElementHandle p = host.previous_sibling(el); p; p = host.previous_sibling(p)) {
+                const ComputedStyle *ps = style_of(p);
+                if (!ps || !is_kw(ps->get(P::Display), V::ListItem)) continue;
+                steps++;
+                std::string_view pv;
+                if (host.attribute(p, "value", pv)) { cur = std::atol(std::string(pv).c_str()) + step * steps; break; }
+            }
+        }
+        return cur;
+    }
 
     /* ---- multi-column ---- */
     static bool is_multicol(const ComputedStyle &s)
@@ -1495,6 +1532,8 @@ struct Layouter {
         ElementHandle cap = nullptr;
         const ComputedStyle *cap_st = nullptr;
         std::vector<double> cmin, cmax, cw;
+        std::vector<double> colw;       /* <col> widths in px, NaN where none */
+        std::vector<double> firstw;     /* first-row cell widths per column (fixed layout), NaN where none */
         double sp_h = 0, sp_v = 0;
     };
 
@@ -1609,6 +1648,49 @@ struct Layouter {
             if (c.minw - inner > have_min) for (int k = 0; k < c.cs; k++) tb.cmin[c.col + k] += (c.minw - inner - have_min) / c.cs;
             if (c.maxw - inner > have_max) for (int k = 0; k < c.cs; k++) tb.cmax[c.col + k] += (c.maxw - inner - have_max) / c.cs;
         }
+        /* <col> widths: a column with a width wants it */
+        {
+            int k = 0;
+            auto take_col = [&](ElementHandle n, const ComputedStyle *c) {
+                long span = span_attr(n, "span");
+                double w;
+                bool has = eval_math(c->get(P::Width), base_w, w) && !std::isnan(w);
+                for (long i = 0; i < span; i++, k++) {
+                    if (size_t(k) >= tb.colw.size()) tb.colw.resize(k + 1, kNaN);
+                    if (has) tb.colw[k] = w;
+                }
+            };
+            each_node(el, [&](ElementHandle n) {
+                if (host.is_text(n)) return;
+                const ComputedStyle *c = style_of(n);
+                if (!c) return;
+                if (is_d(c, V::TableColumn)) take_col(n, c);
+                else if (is_d(c, V::TableColumnGroup)) {
+                    bool any = false;
+                    each_node(n, [&](ElementHandle ch) {
+                        if (host.is_text(ch)) return;
+                        const ComputedStyle *cc = style_of(ch);
+                        if (cc && is_d(cc, V::TableColumn)) { take_col(ch, cc); any = true; }
+                    });
+                    if (!any) take_col(n, c);
+                }
+            });
+            for (int i = 0; i < tb.ncols && size_t(i) < tb.colw.size(); i++)
+                if (!std::isnan(tb.colw[i])) tb.cmax[i] = std::max(tb.cmin[i], tb.colw[i]);
+        }
+        /* the first row's cell widths, for table-layout: fixed */
+        tb.firstw.assign(tb.ncols, kNaN);
+        for (TCell &c : tb.cells) {
+            if (c.row != 0) continue;
+            double w;
+            if (eval_math(c.st->get(P::Width), base_w, w) && !std::isnan(w)) {
+                LayoutBox tmp;
+                edges(*c.st, 0, tmp);
+                double pb = tmp.padding.horizontal() + tmp.border_width.horizontal();
+                double W = is_kw(c.st->get(P::BoxSizing), V::BorderBox) ? w : w + pb;
+                for (int i = 0; i < c.cs; i++) tb.firstw[c.col + i] = (W - tb.sp_h * (c.cs - 1)) / c.cs;
+            }
+        }
         for (int k = 0; k < tb.ncols; k++) tb.cmax[k] = std::max(tb.cmax[k], tb.cmin[k]);
     }
 
@@ -1645,6 +1727,27 @@ struct Layouter {
         double smin = 0, smax = 0;
         for (int k = 0; k < tb.ncols; k++) { smin += tb.cmin[k]; smax += tb.cmax[k]; }
         tb.cw.assign(tb.ncols, 0);
+        double table_w;
+        bool fixed = is_kw(s.get(P::TableLayout), V::Fixed) && eval_math(s.get(P::Width), kNaN, table_w) && !std::isnan(table_w);
+        if (!fixed && is_kw(s.get(P::TableLayout), V::Fixed)) {
+            /* fixed layout with an auto width behaves like auto layout */
+        }
+        if (fixed && tb.ncols > 0) {
+            double used = 0;
+            int unset = 0;
+            for (int k = 0; k < tb.ncols; k++) {
+                double w = size_t(k) < tb.colw.size() ? tb.colw[k] : kNaN;
+                if (std::isnan(w)) w = tb.firstw[k];
+                tb.cw[k] = std::isnan(w) ? -1 : w;
+                if (std::isnan(w)) unset++; else used += w;
+            }
+            if (unset) {
+                double each = std::max(0.0, avail - used) / unset;
+                for (int k = 0; k < tb.ncols; k++) if (tb.cw[k] < 0) tb.cw[k] = each;
+            } else if (used < avail) {
+                for (int k = 0; k < tb.ncols; k++) tb.cw[k] += (avail - used) / tb.ncols;
+            }
+        } else
         for (int k = 0; k < tb.ncols; k++) {
             if (avail >= smax) tb.cw[k] = smax > 0 ? tb.cmax[k] + (avail - smax) * tb.cmax[k] / smax : (tb.ncols ? avail / tb.ncols : 0);
             else if (avail <= smin) tb.cw[k] = tb.cmin[k];
@@ -2740,6 +2843,10 @@ struct Layouter {
         static_x = cx; static_y = flow.cursor + flow.acc.value();
         if (nodes) for (ElementHandle n : *nodes) collect_node(c, n, el, s);
         else {
+            if (el && !b.anonymous && is_kw(s.get(P::Display), V::ListItem) && is_kw(s.get(P::ListStylePosition), V::Inside)) {
+                std::string mt = marker_text(s.get(P::ListStyleType), list_ordinal(el));
+                if (!mt.empty()) add_text(c, mt, s, el);
+            }
             generated(c, el, StyledPseudo::Before);
             each_node(el, [&](ElementHandle n) { collect_node(c, n, el, s); });
             generated(c, el, StyledPseudo::After);

@@ -482,6 +482,24 @@ int main()
         if (!found) { fail++; std::printf("FAIL attr()\n"); }
     }
 
+
+    /* list-style-position: inside, start / reversed / value */
+    {
+        Doc d(std::string(BODY0) + "<ul><li id=a style=\"list-style-position:inside\">xy</li></ul></body>");
+        if (d.get("a")->has_marker) { fail++; std::printf("FAIL inside: no outside marker\n"); }
+        const LayoutBox *a = d.get("a");
+        if (a->lines.empty() || a->lines[0].runs.empty() || a->lines[0].runs[0].text.find("\xE2\x80\xA2") == std::string::npos) { fail++; std::printf("FAIL inside marker text\n"); }
+        if (a->lines[0].runs[0].text.find("xy") == std::string::npos) { fail++; std::printf("FAIL marker and text share the line\n"); }
+    }
+    {
+        Doc d(std::string(BODY0) + "<ol start=5><li id=a>x</li><li id=b>y</li><li id=c value=20>z</li><li id=e>w</li></ol><ol reversed=\"\"><li id=r1>a</li><li id=r2>b</li></ol></body>");
+        if (d.get("a")->marker.text != "5. ") { fail++; std::printf("FAIL start: '%s'\n", d.get("a")->marker.text.c_str()); }
+        if (d.get("b")->marker.text != "6. ") { fail++; std::printf("FAIL start next\n"); }
+        if (d.get("c")->marker.text != "20. ") { fail++; std::printf("FAIL value: '%s'\n", d.get("c")->marker.text.c_str()); }
+        if (d.get("e")->marker.text != "21. ") { fail++; std::printf("FAIL after value: '%s'\n", d.get("e")->marker.text.c_str()); }
+        if (d.get("r1")->marker.text != "2. " || d.get("r2")->marker.text != "1. ") { fail++; std::printf("FAIL reversed: '%s' '%s'\n", d.get("r1")->marker.text.c_str(), d.get("r2")->marker.text.c_str()); }
+    }
+
     /* list markers */
     {
         Doc d(std::string(BODY0) + "<ol><li id=a>x</li><li id=b>y</li><li id=c style=\"list-style-type:lower-roman\">z</li></ol><ul><li id=u>q</li></ul></body>");
@@ -529,6 +547,25 @@ int main()
         Doc d(std::string(BODY0) + "<p id=p style=\"width:200px;margin:0\">xx <img id=i iw=40 ih=30 style=\"float:right\"> yy zz</p></body>");
         near("inline float right edge", d.get("i")->border.right(), 200);
         near("inline float placed below the line it appeared on", d.get("i")->border.y, 19.2);
+    }
+
+
+    /* table-layout: fixed and <col> widths */
+    {
+        Doc d(std::string(BODY0) + "<table id=t style=\"border-spacing:0;width:300px;table-layout:fixed\"><tr><td id=a style=\"width:100px\">aaaaaaaaaaaaaaaaaaaaaaaa</td><td id=b>b</td><td id=c>c</td></tr></table></body>", 800, "td{padding:0}");
+        near("fixed: the first row's width", d.get("a")->border.w, 100);
+        near("fixed: the rest share equally", d.get("b")->border.w, 100);
+        near("fixed: third", d.get("c")->border.w, 100);
+        near("fixed: second column x", d.get("b")->border.x, d.get("a")->border.right());
+    }
+    {
+        Doc d(std::string(BODY0) + "<table id=t style=\"border-spacing:0;width:300px;table-layout:fixed\"><col style=\"width:50px\"><col><tr><td id=a>x</td><td id=b>y</td></tr></table></body>", 800, "td{padding:0}");
+        near("fixed with <col>", d.get("a")->border.w, 50);
+        near("fixed with <col> rest", d.get("b")->border.w, 250);
+    }
+    {
+        Doc d(std::string(BODY0) + "<table id=t style=\"border-spacing:0;width:400px\"><col style=\"width:300px\"><col><tr><td id=a>x</td><td id=b>yyyy</td></tr></table></body>", 800, "td{padding:0}");
+        if (d.get("a")->border.w <= d.get("b")->border.w * 2) { fail++; std::printf("FAIL auto layout with <col>: %f vs %f\n", d.get("a")->border.w, d.get("b")->border.w); }
     }
 
     /* tables */

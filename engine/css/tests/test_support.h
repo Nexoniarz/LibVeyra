@@ -52,7 +52,7 @@ void parse_html(Node &parent, const std::string &s, size_t &i)
             }
             i++;
             Node *np = add(parent, std::move(n));
-            if (np->tag != "br" && np->tag != "img") parse_html(*np, s, i);
+            if (np->tag != "br" && np->tag != "img" && np->tag != "col") parse_html(*np, s, i);
         } else {
             size_t e = s.find('<', i);
             if (e == std::string::npos) e = s.size();
