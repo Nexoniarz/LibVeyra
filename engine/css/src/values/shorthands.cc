@@ -189,27 +189,41 @@ bool flex(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out
         return true;
     }
     Maybe grow, shrink, basis;
+    bool adjacent = false; /* the last thing taken was the grow factor, so a number may be the shrink factor */
     while (!s.at_end()) {
-        size_t at = s.save();
-        if (!basis && (basis = consume_length_or_percent(s, c, ValueRange::NonNegative, UnitlessQuirk::Forbid,
-                                                       AllowCalcSize::WithAutoAndContent)))
-            continue;
-        s.restore(at);
-        if (!basis && (basis = consume_ident_of(s, V::Auto, V::Content, V::MinContent, V::MaxContent, V::FitContent)))
-            continue;
-        if (!grow) {
-            grow = consume_number(s, c, ValueRange::NonNegative);
-            if (grow) {
-                shrink = consume_number(s, c, ValueRange::NonNegative);
+        const Token &t = s.peek();
+        if (t.type == TokenType::Number) {
+            if (!grow) {
+                grow = consume_number(s, c, ValueRange::NonNegative);
+                if (!grow) return false;
+                adjacent = true;
                 continue;
             }
-        } else if (!shrink) {
-            shrink = consume_number(s, c, ValueRange::NonNegative);
-            if (shrink)
+            if (!shrink && adjacent) {
+                shrink = consume_number(s, c, ValueRange::NonNegative);
+                if (!shrink) return false;
+                adjacent = false;
                 continue;
+            }
+            if (!basis && t.number == 0) { /* a unitless zero is a length */
+                s.consume_including_ws();
+                basis = Value::numeric(0, Unit::Px);
+                adjacent = false;
+                continue;
+            }
+            break;
         }
+        adjacent = false;
+        if (basis)
+            break;
+        if ((basis = consume_length_or_percent(s, c, ValueRange::NonNegative, UnitlessQuirk::Forbid, AllowCalcSize::WithAutoAndContent)))
+            continue;
+        if ((basis = consume_ident_of(s, V::Auto, V::Content, V::MinContent, V::MaxContent, V::FitContent, V::Stretch)))
+            continue;
         break;
     }
+    if (!s.at_end())
+        return false;
     if (!grow && !basis)
         return false;
     /* a lone number is the grow factor, and the basis is then 0% */

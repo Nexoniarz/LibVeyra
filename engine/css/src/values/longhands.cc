@@ -638,6 +638,10 @@ Maybe line_names(Stream &s)
     inner.consume_ws();
     std::vector<Value> names;
     while (!inner.at_end()) {
+ std::string w;
+        for (char ch : inner.peek().value) w.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+        if (w == "span" || w == "auto" || reserved_ident(w))
+            return std::nullopt;
         Maybe n = consume_ident(inner);
         if (!n)
             return std::nullopt;
@@ -676,10 +680,41 @@ bool track_items(Stream &s, const Context &c, std::vector<Value> &out, bool in_r
     }
 }
 
+/* a <fixed-size>: what auto repeats may hold */
+bool fixed_size(const Value &v)
+{
+    if (v.kind == ValueKind::Numeric) return v.unit != Unit::Fr;
+    if (v.kind == ValueKind::Function && v.id == V::Minmax && v.items.size() == 2) {
+        auto fixed_breadth = [](const Value &b) { return b.kind != ValueKind::Keyword && !(b.kind == ValueKind::Numeric && b.unit == Unit::Fr); };
+        auto inflexible = [](const Value &b) { return !(b.kind == ValueKind::Numeric && b.unit == Unit::Fr); };
+        return (fixed_breadth(v.items[0])) || (inflexible(v.items[0]) && fixed_breadth(v.items[1]));
+    }
+    return v.kind == ValueKind::Math || v.kind == ValueKind::Function ? v.id != V::FitContent && v.id != V::Minmax : false;
+}
+
 Maybe track_list(Stream &s, const Context &c)
 {
     std::vector<Value> items;
     if (!track_items(s, c, items, false) || items.empty())
+        return std::nullopt;
+    int tracks = 0, auto_repeats = 0;
+    bool all_fixed = true;
+    for (const Value &v : items) {
+        if (v.kind == ValueKind::LineNames) continue;
+        tracks++;
+        if (v.kind == ValueKind::Function && v.id == V::Repeat && !v.items.empty()) {
+            bool is_auto = v.items[0].kind == ValueKind::Keyword;
+            if (is_auto) {
+                auto_repeats++;
+                for (const Value &b : v.items[1].items)
+                    if (b.kind != ValueKind::LineNames && !fixed_size(b)) return std::nullopt;
+            } else {
+                for (const Value &b : v.items[1].items)
+                    if (b.kind != ValueKind::LineNames && !fixed_size(b)) all_fixed = false;
+            }
+        } else if (!fixed_size(v)) all_fixed = false;
+    }
+    if (tracks == 0 || auto_repeats > 1 || (auto_repeats == 1 && !all_fixed))
         return std::nullopt;
     return Value::list(ValueKind::List, std::move(items));
 }
@@ -1638,8 +1673,11 @@ Maybe grid_template_areas(Stream &s)
     if (Maybe k = consume_ident_of(s, V::None))
         return k;
     std::vector<Value> rows;
-    while (Maybe str = consume_string(s))
+    while (Maybe str = consume_string(s)) {
+        if (str->text.find_first_not_of(" \t\n\r\f") == std::string::npos)
+            return std::nullopt; /* a row needs at least one cell */
         rows.push_back(std::move(*str));
+    }
     if (rows.empty())
         return std::nullopt;
     return Value::list(ValueKind::List, std::move(rows));
