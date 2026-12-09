@@ -1,4 +1,5 @@
 /* See computed.h */
+#include <cstring>
 #include "computed.h"
 
 #include "../cascade/substitute.h"
@@ -190,7 +191,13 @@ double font_keyword_px(V id, double medium, double parent)
 
 const Value &initial_value(PropertyId id) { return initials().v[static_cast<size_t>(id)]; }
 
-ComputedStyle::ComputedStyle() { ptr_.fill(nullptr); }
+static const std::shared_ptr<const std::map<std::string, std::string>> &empty_custom()
+{
+    static const auto e = std::make_shared<const std::map<std::string, std::string>>();
+    return e;
+}
+
+ComputedStyle::ComputedStyle() : custom_(empty_custom()) { ptr_.fill(nullptr); }
 
 namespace {
 
@@ -220,10 +227,14 @@ std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cas, std::shar
     auto st = std::make_shared<ComputedStyle>();
     st->parent_ = parent;
     const ComputedStyle *par = parent.get();
-    st->custom_ = resolve_custom_properties(cas.custom, par ? &par->custom_ : nullptr);
+    if (cas.custom.empty() && par)
+        st->custom_ = par->custom_; /* nothing of its own: the parent's, shared */
+    else if (!cas.custom.empty() || par)
+        st->custom_ = std::make_shared<const std::map<std::string, std::string>>(resolve_custom_properties(cas.custom, par ? &*par->custom_ : nullptr));
     VarLookup lookup = [&](std::string_view name) -> const std::string * {
-        auto it = st->custom_.find(std::string(name));
-        return it == st->custom_.end() ? nullptr : &it->second;
+        if (st->custom_->empty()) return nullptr;
+        auto it = st->custom_->find(std::string(name));
+        return it == st->custom_->end() ? nullptr : &it->second;
     };
     const std::vector<Value> &init = initials().v;
 
@@ -234,13 +245,19 @@ std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cas, std::shar
             t[i] = property_inherited(static_cast<PropertyId>(i));
         return t;
     }();
-    if (par) {
-        for (size_t i = 0; i < kPropertyCount; i++)
-            st->ptr_[i] = inherits[i] ? par->ptr_[i] : &init[i];
-    } else {
-        for (size_t i = 0; i < kPropertyCount; i++)
-            st->ptr_[i] = &init[i];
-    }
+    static const std::vector<const Value *> init_ptrs = [&] {
+        std::vector<const Value *> t(kPropertyCount);
+        for (size_t i = 0; i < kPropertyCount; i++) t[i] = &init[i];
+        return t;
+    }();
+    static const std::vector<uint16_t> inherited_ids = [&] {
+        std::vector<uint16_t> t;
+        for (size_t i = 0; i < kPropertyCount; i++) if (inherits[i]) t.push_back(static_cast<uint16_t>(i));
+        return t;
+    }();
+    std::memcpy(st->ptr_.data(), init_ptrs.data(), sizeof(const Value *) * kPropertyCount);
+    if (par)
+        for (uint16_t i : inherited_ids) st->ptr_[i] = par->ptr_[i];
     st->own_.reserve(cas.items.size() + 8); /* declared, + font size, color, border and outline widths */
 
     /* the declared values, with var() substituted and parsed again */

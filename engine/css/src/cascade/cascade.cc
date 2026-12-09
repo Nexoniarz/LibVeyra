@@ -72,16 +72,19 @@ void cascade(const RuleSet &rules, ElementHandle element, const MatchContext &co
 {
     out.items.clear();
     out.custom.clear();
-    std::vector<const RuleEntry *> cand;
-    rules.candidates(element, context.dom, cand);
+    thread_local std::vector<const RuleEntry *> cand, hit;
+    cand.clear();
+    hit.clear();
+    rules.candidates(element, context.dom, cand, pseudo);
     /* a rule with several selectors can be a candidate through more than one: the one that
        matches with the highest specificity counts, and each entry is its own selector, so a
        rule is applied once per matching selector; the strongest wins on key anyway */
-    std::vector<const RuleEntry *> hit;
     for (const RuleEntry *e : cand)
         if (matches(*e->selector, element, context, pseudo) &&
             (!e->chain || (rules.container_check && rules.container_check(*e->chain, element, pseudo != PseudoElement::None))))
             hit.push_back(e);
+    if (hit.empty() && !(inline_style && pseudo == PseudoElement::None))
+        return;
     std::stable_sort(hit.begin(), hit.end(), [](const RuleEntry *a, const RuleEntry *b) { return a->order < b->order; });
     Applier ap(out, writing);
     for (const RuleEntry *e : hit)

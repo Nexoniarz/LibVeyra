@@ -1,0 +1,1 @@
+/etc/profiles/per-user/nexoniarz/bin/c++ -pg -O2 -fno-omit-frame-pointer -O3 -DNDEBUG -pg -Wl,--dependency-file=CMakeFiles/colors_test.dir/link.d CMakeFiles/colors_test.dir/engine/css/tests/colors_test.cc.o -o colors_test  libveyra_css.a

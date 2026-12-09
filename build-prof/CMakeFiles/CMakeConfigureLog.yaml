@@ -1,0 +1,1725 @@
+
+---
+events:
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineSystem.cmake:12 (find_program)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_UNAME"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "uname"
+    candidate_directories:
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    searched_directories:
+      - "/home/nexoniarz/.local/bin/uname"
+      - "/run/wrappers/bin/uname"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/uname"
+      - "/var/lib/flatpak/exports/bin/uname"
+      - "/home/nexoniarz/.nix-profile/bin/uname"
+      - "/nix/profile/bin/uname"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/uname"
+      - "/etc/profiles/per-user/nexoniarz/bin/uname"
+      - "/nix/var/nix/profiles/default/bin/uname"
+    found: "/run/current-system/sw/bin/uname"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineSystem.cmake:220 (message)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      The system is: Linux - 7.2.9-ogc3.1.fc44.x86_64 - x86_64
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeUnixFindMake.cmake:5 (find_program)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_MAKE_PROGRAM"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "gmake"
+      - "make"
+      - "smake"
+    candidate_directories:
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    searched_directories:
+      - "/home/nexoniarz/.local/bin/gmake"
+      - "/run/wrappers/bin/gmake"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gmake"
+      - "/var/lib/flatpak/exports/bin/gmake"
+      - "/home/nexoniarz/.nix-profile/bin/gmake"
+      - "/nix/profile/bin/gmake"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gmake"
+      - "/etc/profiles/per-user/nexoniarz/bin/gmake"
+      - "/nix/var/nix/profiles/default/bin/gmake"
+      - "/run/current-system/sw/bin/gmake"
+      - "/home/nexoniarz/.lmstudio/bin/gmake"
+      - "/home/nexoniarz/.local/bin/make"
+      - "/run/wrappers/bin/make"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/make"
+      - "/var/lib/flatpak/exports/bin/make"
+      - "/home/nexoniarz/.nix-profile/bin/make"
+      - "/nix/profile/bin/make"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/make"
+    found: "/etc/profiles/per-user/nexoniarz/bin/make"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompiler.cmake:73 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:64 (_cmake_find_compiler)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_C_COMPILER"
+    description: "C compiler"
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "cc"
+      - "gcc"
+      - "cl"
+      - "bcc"
+      - "xlc"
+      - "icx"
+      - "clang"
+      - "dpclang"
+    candidate_directories:
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    searched_directories:
+      - "/home/nexoniarz/.local/bin/cc"
+      - "/run/wrappers/bin/cc"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/cc"
+      - "/var/lib/flatpak/exports/bin/cc"
+      - "/home/nexoniarz/.nix-profile/bin/cc"
+      - "/nix/profile/bin/cc"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/cc"
+    found: "/etc/profiles/per-user/nexoniarz/bin/cc"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:541 (find_file)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:583 (CMAKE_DETERMINE_COMPILER_ID_WRITE)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:8 (CMAKE_DETERMINE_COMPILER_ID_BUILD)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:122 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "file"
+    variable: "src_in"
+    description: "Path to a file."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "CMakeCCompilerId.c.in"
+    candidate_directories:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/"
+    found: "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeCCompilerId.c.in"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:17 (message)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:122 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      Compiling the C compiler identification source file "CMakeCCompilerId.c" succeeded.
+      Compiler: /etc/profiles/per-user/nexoniarz/bin/cc 
+      Build flags: 
+      Id flags:  
+      
+      The output was:
+      0
+      
+      
+      Compilation of the C compiler identification source "CMakeCCompilerId.c" produced "a.out"
+      
+      The C compiler identification is GNU, found in:
+        /home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/4.5.0/CompilerIdC/a.out
+      
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:201 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_AR"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "ar"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    found: "/etc/profiles/per-user/nexoniarz/bin/ar"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:201 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_RANLIB"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "ranlib"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    found: "/etc/profiles/per-user/nexoniarz/bin/ranlib"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:201 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_STRIP"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "strip"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    found: "/etc/profiles/per-user/nexoniarz/bin/strip"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:201 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_LINKER"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "ld"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    found: "/etc/profiles/per-user/nexoniarz/bin/ld"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:201 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_NM"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "nm"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    found: "/etc/profiles/per-user/nexoniarz/bin/nm"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:201 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_OBJDUMP"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "objdump"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    found: "/etc/profiles/per-user/nexoniarz/bin/objdump"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:201 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_OBJCOPY"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "objcopy"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    found: "/etc/profiles/per-user/nexoniarz/bin/objcopy"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:201 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_READELF"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "readelf"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    found: "/etc/profiles/per-user/nexoniarz/bin/readelf"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:201 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_DLLTOOL"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "dlltool"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    searched_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/dlltool"
+      - "/home/nexoniarz/.local/bin/dlltool"
+      - "/run/wrappers/bin/dlltool"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/dlltool"
+      - "/var/lib/flatpak/exports/bin/dlltool"
+      - "/home/nexoniarz/.nix-profile/bin/dlltool"
+      - "/nix/profile/bin/dlltool"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/dlltool"
+      - "/nix/var/nix/profiles/default/bin/dlltool"
+      - "/run/current-system/sw/bin/dlltool"
+      - "/home/nexoniarz/.lmstudio/bin/dlltool"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:201 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_ADDR2LINE"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "addr2line"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    found: "/etc/profiles/per-user/nexoniarz/bin/addr2line"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeFindBinUtils.cmake:249 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:201 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_TAPI"
+    description: "Path to a program."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "tapi"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    searched_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/tapi"
+      - "/home/nexoniarz/.local/bin/tapi"
+      - "/run/wrappers/bin/tapi"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/tapi"
+      - "/var/lib/flatpak/exports/bin/tapi"
+      - "/home/nexoniarz/.nix-profile/bin/tapi"
+      - "/nix/profile/bin/tapi"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/tapi"
+      - "/nix/var/nix/profiles/default/bin/tapi"
+      - "/run/current-system/sw/bin/tapi"
+      - "/home/nexoniarz/.lmstudio/bin/tapi"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/Compiler/GNU-FindBinUtils.cmake:18 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:202 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_C_COMPILER_AR"
+    description: "A wrapper around 'ar' adding the appropriate '--plugin' option for the GCC compiler"
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "gcc-ar-16.2"
+      - "gcc-ar-16"
+      - "gcc-ar16"
+      - "gcc-ar"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    searched_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ar-16.2"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ar-16"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ar16"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ar"
+      - "/home/nexoniarz/.local/bin/gcc-ar-16.2"
+      - "/home/nexoniarz/.local/bin/gcc-ar-16"
+      - "/home/nexoniarz/.local/bin/gcc-ar16"
+      - "/home/nexoniarz/.local/bin/gcc-ar"
+      - "/run/wrappers/bin/gcc-ar-16.2"
+      - "/run/wrappers/bin/gcc-ar-16"
+      - "/run/wrappers/bin/gcc-ar16"
+      - "/run/wrappers/bin/gcc-ar"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ar-16.2"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ar-16"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ar16"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ar"
+      - "/var/lib/flatpak/exports/bin/gcc-ar-16.2"
+      - "/var/lib/flatpak/exports/bin/gcc-ar-16"
+      - "/var/lib/flatpak/exports/bin/gcc-ar16"
+      - "/var/lib/flatpak/exports/bin/gcc-ar"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ar-16.2"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ar-16"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ar16"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ar"
+      - "/nix/profile/bin/gcc-ar-16.2"
+      - "/nix/profile/bin/gcc-ar-16"
+      - "/nix/profile/bin/gcc-ar16"
+      - "/nix/profile/bin/gcc-ar"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ar-16.2"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ar-16"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ar16"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ar"
+      - "/nix/var/nix/profiles/default/bin/gcc-ar-16.2"
+      - "/nix/var/nix/profiles/default/bin/gcc-ar-16"
+      - "/nix/var/nix/profiles/default/bin/gcc-ar16"
+      - "/nix/var/nix/profiles/default/bin/gcc-ar"
+      - "/run/current-system/sw/bin/gcc-ar-16.2"
+      - "/run/current-system/sw/bin/gcc-ar-16"
+      - "/run/current-system/sw/bin/gcc-ar16"
+      - "/run/current-system/sw/bin/gcc-ar"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ar-16.2"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ar-16"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ar16"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ar"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/Compiler/GNU-FindBinUtils.cmake:33 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCCompiler.cmake:202 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_C_COMPILER_RANLIB"
+    description: "A wrapper around 'ranlib' adding the appropriate '--plugin' option for the GCC compiler"
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "gcc-ranlib-16.2"
+      - "gcc-ranlib-16"
+      - "gcc-ranlib16"
+      - "gcc-ranlib"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    searched_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ranlib-16.2"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ranlib-16"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ranlib16"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ranlib"
+      - "/home/nexoniarz/.local/bin/gcc-ranlib-16.2"
+      - "/home/nexoniarz/.local/bin/gcc-ranlib-16"
+      - "/home/nexoniarz/.local/bin/gcc-ranlib16"
+      - "/home/nexoniarz/.local/bin/gcc-ranlib"
+      - "/run/wrappers/bin/gcc-ranlib-16.2"
+      - "/run/wrappers/bin/gcc-ranlib-16"
+      - "/run/wrappers/bin/gcc-ranlib16"
+      - "/run/wrappers/bin/gcc-ranlib"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ranlib-16.2"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ranlib-16"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ranlib16"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ranlib"
+      - "/var/lib/flatpak/exports/bin/gcc-ranlib-16.2"
+      - "/var/lib/flatpak/exports/bin/gcc-ranlib-16"
+      - "/var/lib/flatpak/exports/bin/gcc-ranlib16"
+      - "/var/lib/flatpak/exports/bin/gcc-ranlib"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ranlib-16.2"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ranlib-16"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ranlib16"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ranlib"
+      - "/nix/profile/bin/gcc-ranlib-16.2"
+      - "/nix/profile/bin/gcc-ranlib-16"
+      - "/nix/profile/bin/gcc-ranlib16"
+      - "/nix/profile/bin/gcc-ranlib"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ranlib-16.2"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ranlib-16"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ranlib16"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ranlib"
+      - "/nix/var/nix/profiles/default/bin/gcc-ranlib-16.2"
+      - "/nix/var/nix/profiles/default/bin/gcc-ranlib-16"
+      - "/nix/var/nix/profiles/default/bin/gcc-ranlib16"
+      - "/nix/var/nix/profiles/default/bin/gcc-ranlib"
+      - "/run/current-system/sw/bin/gcc-ranlib-16.2"
+      - "/run/current-system/sw/bin/gcc-ranlib-16"
+      - "/run/current-system/sw/bin/gcc-ranlib16"
+      - "/run/current-system/sw/bin/gcc-ranlib"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ranlib-16.2"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ranlib-16"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ranlib16"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ranlib"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompiler.cmake:54 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:69 (_cmake_find_compiler)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_CXX_COMPILER"
+    description: "CXX compiler"
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "c++"
+      - "CC"
+      - "g++"
+      - "aCC"
+      - "cl"
+      - "bcc"
+      - "xlC"
+      - "icpx"
+      - "icx"
+      - "clang++"
+      - "dpclang++"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+    found: "/etc/profiles/per-user/nexoniarz/bin/c++"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:541 (find_file)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:583 (CMAKE_DETERMINE_COMPILER_ID_WRITE)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:8 (CMAKE_DETERMINE_COMPILER_ID_BUILD)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:125 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "file"
+    variable: "src_in"
+    description: "Path to a file."
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: true
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "CMakeCXXCompilerId.cpp.in"
+    candidate_directories:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/"
+    found: "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeCXXCompilerId.cpp.in"
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:17 (message)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerId.cmake:64 (__determine_compiler_id_test)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:125 (CMAKE_DETERMINE_COMPILER_ID)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      Compiling the CXX compiler identification source file "CMakeCXXCompilerId.cpp" succeeded.
+      Compiler: /etc/profiles/per-user/nexoniarz/bin/c++ 
+      Build flags: -pg;-O2;-fno-omit-frame-pointer
+      Id flags:  
+      
+      The output was:
+      0
+      
+      
+      Compilation of the CXX compiler identification source "CMakeCXXCompilerId.cpp" produced "a.out"
+      
+      The CXX compiler identification is GNU, found in:
+        /home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/4.5.0/CompilerIdCXX/a.out
+      
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/Compiler/GNU-FindBinUtils.cmake:18 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:208 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_CXX_COMPILER_AR"
+    description: "A wrapper around 'ar' adding the appropriate '--plugin' option for the GCC compiler"
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "gcc-ar-16.2"
+      - "gcc-ar-16"
+      - "gcc-ar16"
+      - "gcc-ar"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    searched_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ar-16.2"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ar-16"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ar16"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ar"
+      - "/home/nexoniarz/.local/bin/gcc-ar-16.2"
+      - "/home/nexoniarz/.local/bin/gcc-ar-16"
+      - "/home/nexoniarz/.local/bin/gcc-ar16"
+      - "/home/nexoniarz/.local/bin/gcc-ar"
+      - "/run/wrappers/bin/gcc-ar-16.2"
+      - "/run/wrappers/bin/gcc-ar-16"
+      - "/run/wrappers/bin/gcc-ar16"
+      - "/run/wrappers/bin/gcc-ar"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ar-16.2"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ar-16"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ar16"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ar"
+      - "/var/lib/flatpak/exports/bin/gcc-ar-16.2"
+      - "/var/lib/flatpak/exports/bin/gcc-ar-16"
+      - "/var/lib/flatpak/exports/bin/gcc-ar16"
+      - "/var/lib/flatpak/exports/bin/gcc-ar"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ar-16.2"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ar-16"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ar16"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ar"
+      - "/nix/profile/bin/gcc-ar-16.2"
+      - "/nix/profile/bin/gcc-ar-16"
+      - "/nix/profile/bin/gcc-ar16"
+      - "/nix/profile/bin/gcc-ar"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ar-16.2"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ar-16"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ar16"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ar"
+      - "/nix/var/nix/profiles/default/bin/gcc-ar-16.2"
+      - "/nix/var/nix/profiles/default/bin/gcc-ar-16"
+      - "/nix/var/nix/profiles/default/bin/gcc-ar16"
+      - "/nix/var/nix/profiles/default/bin/gcc-ar"
+      - "/run/current-system/sw/bin/gcc-ar-16.2"
+      - "/run/current-system/sw/bin/gcc-ar-16"
+      - "/run/current-system/sw/bin/gcc-ar16"
+      - "/run/current-system/sw/bin/gcc-ar"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ar-16.2"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ar-16"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ar16"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ar"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "find-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/Compiler/GNU-FindBinUtils.cmake:33 (find_program)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCXXCompiler.cmake:208 (include)"
+      - "CMakeLists.txt:2 (project)"
+    mode: "program"
+    variable: "CMAKE_CXX_COMPILER_RANLIB"
+    description: "A wrapper around 'ranlib' adding the appropriate '--plugin' option for the GCC compiler"
+    settings:
+      SearchFramework: "NEVER"
+      SearchAppBundle: "NEVER"
+      CMAKE_FIND_USE_CMAKE_PATH: false
+      CMAKE_FIND_USE_CMAKE_ENVIRONMENT_PATH: false
+      CMAKE_FIND_USE_SYSTEM_ENVIRONMENT_PATH: true
+      CMAKE_FIND_USE_CMAKE_SYSTEM_PATH: true
+      CMAKE_FIND_USE_INSTALL_PREFIX: true
+    names:
+      - "gcc-ranlib-16.2"
+      - "gcc-ranlib-16"
+      - "gcc-ranlib16"
+      - "gcc-ranlib"
+    candidate_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/"
+      - "/home/nexoniarz/.local/bin/"
+      - "/run/wrappers/bin/"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/"
+      - "/var/lib/flatpak/exports/bin/"
+      - "/home/nexoniarz/.nix-profile/bin/"
+      - "/nix/profile/bin/"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/"
+      - "/nix/var/nix/profiles/default/bin/"
+      - "/run/current-system/sw/bin/"
+      - "/home/nexoniarz/.lmstudio/bin/"
+    searched_directories:
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ranlib-16.2"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ranlib-16"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ranlib16"
+      - "/etc/profiles/per-user/nexoniarz/bin/gcc-ranlib"
+      - "/home/nexoniarz/.local/bin/gcc-ranlib-16.2"
+      - "/home/nexoniarz/.local/bin/gcc-ranlib-16"
+      - "/home/nexoniarz/.local/bin/gcc-ranlib16"
+      - "/home/nexoniarz/.local/bin/gcc-ranlib"
+      - "/run/wrappers/bin/gcc-ranlib-16.2"
+      - "/run/wrappers/bin/gcc-ranlib-16"
+      - "/run/wrappers/bin/gcc-ranlib16"
+      - "/run/wrappers/bin/gcc-ranlib"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ranlib-16.2"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ranlib-16"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ranlib16"
+      - "/home/nexoniarz/.local/share/flatpak/exports/bin/gcc-ranlib"
+      - "/var/lib/flatpak/exports/bin/gcc-ranlib-16.2"
+      - "/var/lib/flatpak/exports/bin/gcc-ranlib-16"
+      - "/var/lib/flatpak/exports/bin/gcc-ranlib16"
+      - "/var/lib/flatpak/exports/bin/gcc-ranlib"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ranlib-16.2"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ranlib-16"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ranlib16"
+      - "/home/nexoniarz/.nix-profile/bin/gcc-ranlib"
+      - "/nix/profile/bin/gcc-ranlib-16.2"
+      - "/nix/profile/bin/gcc-ranlib-16"
+      - "/nix/profile/bin/gcc-ranlib16"
+      - "/nix/profile/bin/gcc-ranlib"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ranlib-16.2"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ranlib-16"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ranlib16"
+      - "/home/nexoniarz/.local/state/nix/profile/bin/gcc-ranlib"
+      - "/nix/var/nix/profiles/default/bin/gcc-ranlib-16.2"
+      - "/nix/var/nix/profiles/default/bin/gcc-ranlib-16"
+      - "/nix/var/nix/profiles/default/bin/gcc-ranlib16"
+      - "/nix/var/nix/profiles/default/bin/gcc-ranlib"
+      - "/run/current-system/sw/bin/gcc-ranlib-16.2"
+      - "/run/current-system/sw/bin/gcc-ranlib-16"
+      - "/run/current-system/sw/bin/gcc-ranlib16"
+      - "/run/current-system/sw/bin/gcc-ranlib"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ranlib-16.2"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ranlib-16"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ranlib16"
+      - "/home/nexoniarz/.lmstudio/bin/gcc-ranlib"
+    found: false
+    search_context:
+      ENV{PATH}:
+        - "/home/nexoniarz/.local/bin"
+        - "/run/wrappers/bin"
+        - "/home/nexoniarz/.local/share/flatpak/exports/bin"
+        - "/var/lib/flatpak/exports/bin"
+        - "/home/nexoniarz/.nix-profile/bin"
+        - "/nix/profile/bin"
+        - "/home/nexoniarz/.local/state/nix/profile/bin"
+        - "/etc/profiles/per-user/nexoniarz/bin"
+        - "/nix/var/nix/profiles/default/bin"
+        - "/run/current-system/sw/bin"
+        - "/home/nexoniarz/.lmstudio/bin"
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerABI.cmake:123 (try_compile)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:2 (project)"
+    checks:
+      - "Detecting C compiler ABI info"
+    directories:
+      source: "/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-ThLQhE"
+      binary: "/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-ThLQhE"
+    cmakeVariables:
+      CMAKE_CXX_STDLIB_MODULES_JSON: ""
+      CMAKE_C_FLAGS: ""
+      CMAKE_C_FLAGS_DEBUG: "-g"
+      CMAKE_EXE_LINKER_FLAGS: "-pg"
+    buildResult:
+      variable: "CMAKE_C_ABI_COMPILED"
+      cached: false
+      stdout: |
+        Change Dir: '/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-ThLQhE'
+        
+        Run Build Command(s): /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/bin/cmake -E env VERBOSE=1 /etc/profiles/per-user/nexoniarz/bin/make -f Makefile cmTC_94712/fast
+        /etc/profiles/per-user/nexoniarz/bin/make  -f CMakeFiles/cmTC_94712.dir/build.make CMakeFiles/cmTC_94712.dir/build
+        make[1]: Entering directory '/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-ThLQhE'
+        Building C object CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o
+        /etc/profiles/per-user/nexoniarz/bin/cc   -v -o CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o -c /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeCCompilerABI.c
+        Using built-in specs.
+        COLLECT_GCC=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/bin/gcc
+        Target: x86_64-unknown-linux-gnu
+        Configured with: ../gcc-16.2.0/configure --prefix=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0 --with-gmp-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0-dev/include --with-gmp-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0/lib --with-mpfr-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2-dev/include --with-mpfr-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2/lib --with-mpc=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-libmpc-1.4.1 --with-native-system-header-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-glibc-2.44-57-dev/include --with-build-sysroot=/ --with-gxx-include-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0/include/c++/16.2.0/ --program-prefix= --enable-lto --disable-libstdcxx-pch --without-included-gettext --with-system-zlib --enable-static --enable-languages=c,c++ --disable-multilib --enable-plugin --disable-libcc1 --with-isl=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-isl-0.20 --disable-bootstrap --enable-default-pie --build=x86_64-unknown-linux-gnu --host=x86_64-unknown-linux-gnu --target=x86_64-unknown-linux-gnu
+        Thread model: posix
+        Supported LTO compression algorithms: zlib
+        gcc version 16.2.0 (GCC) 
+        COLLECT_GCC_OPTIONS='-fno-omit-frame-pointer' '-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-v' '-o' 'CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_94712.dir/'
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/cc1 -quiet -v -idirafter /nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include -idirafter /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeCCompilerABI.c -quiet -dumpdir CMakeFiles/cmTC_94712.dir/ -dumpbase CMakeCCompilerABI.c.c -dumpbase-ext .c -mno-omit-leaf-frame-pointer -mtls-dialect=gnu2 -mtune=generic -march=x86-64 -version -fno-omit-frame-pointer -o /tmp/ccLdDkue.s
+        GNU C23 (GCC) version 16.2.0 (x86_64-unknown-linux-gnu)
+        	compiled by GNU C version 16.2.0, GMP version 6.3.0, MPFR version 4.2.2, MPC version 1.4.1, isl version isl-0.20-GMP
+        
+        GGC heuristics: --param ggc-min-expand=100 --param ggc-min-heapsize=131072
+        ignoring nonexistent directory "/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../../x86_64-unknown-linux-gnu/include"
+        ignoring duplicate directory "/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include"
+        ignoring duplicate directory "/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed"
+        #include "..." search starts here:
+        #include <...> search starts here:
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed
+         /nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include
+        End of search list.
+        Compiler executable checksum: a280a32689ad2bac1a2f4580b17e075a
+        COLLECT_GCC_OPTIONS='-fno-omit-frame-pointer' '-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-v' '-o' 'CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_94712.dir/'
+         as -v --64 -o CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o /tmp/ccLdDkue.s
+        GNU assembler version 2.46 (x86_64-unknown-linux-gnu) using BFD version (GNU Binutils) 2.46
+        COMPILER_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/
+        LIBRARY_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../
+        COLLECT_GCC_OPTIONS='-fno-omit-frame-pointer' '-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-v' '-o' 'CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.'
+        Linking C executable cmTC_94712
+        /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/bin/cmake -E cmake_link_script CMakeFiles/cmTC_94712.dir/link.txt --verbose=1
+        Using built-in specs.
+        COLLECT_GCC=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/bin/gcc
+        COLLECT_LTO_WRAPPER=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper
+        Target: x86_64-unknown-linux-gnu
+        Configured with: ../gcc-16.2.0/configure --prefix=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0 --with-gmp-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0-dev/include --with-gmp-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0/lib --with-mpfr-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2-dev/include --with-mpfr-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2/lib --with-mpc=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-libmpc-1.4.1 --with-native-system-header-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-glibc-2.44-57-dev/include --with-build-sysroot=/ --with-gxx-include-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0/include/c++/16.2.0/ --program-prefix= --enable-lto --disable-libstdcxx-pch --without-included-gettext --with-system-zlib --enable-static --enable-languages=c,c++ --disable-multilib --enable-plugin --disable-libcc1 --with-isl=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-isl-0.20 --disable-bootstrap --enable-default-pie --build=x86_64-unknown-linux-gnu --host=x86_64-unknown-linux-gnu --target=x86_64-unknown-linux-gnu
+        Thread model: posix
+        Supported LTO compression algorithms: zlib
+        gcc version 16.2.0 (GCC) 
+        COMPILER_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/
+        LIBRARY_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../
+        COLLECT_GCC_OPTIONS='-fno-omit-frame-pointer' '-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-v' '-o' 'cmTC_94712' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib' '-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_94712.'
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/collect2 -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccuBJZOg.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_94712 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o -lgcc -lgcc_s_asneeded -latomic_asneeded -lc -lgcc -lgcc_s_asneeded /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o
+        collect2 version 16.2.0
+        /nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccuBJZOg.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_94712 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o -lgcc -lgcc_s_asneeded -latomic_asneeded -lc -lgcc -lgcc_s_asneeded /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o
+        GNU ld (GNU Binutils) 2.46
+        COLLECT_GCC_OPTIONS='-fno-omit-frame-pointer' '-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-v' '-o' 'cmTC_94712' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib' '-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_94712.'
+        /etc/profiles/per-user/nexoniarz/bin/cc -pg -v -Wl,-v CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o -o cmTC_94712
+        make[1]: Leaving directory '/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-ThLQhE'
+        
+      exitCode: 0
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerABI.cmake:255 (message)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      Parsed C implicit include dir info: rv=done
+        found start of include info
+        found start of implicit include info
+          add: [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include]
+          add: [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include]
+          add: [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed]
+          add: [/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include]
+        end of search list found
+        collapse include dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include]
+        collapse include dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include]
+        collapse include dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed]
+        collapse include dir [/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include] ==> [/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include]
+        implicit include dirs: [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed;/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include]
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerABI.cmake:291 (message)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      Parsed C implicit link information:
+        link line regex: [^( *|.*[/\\])(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|wild|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)(\\.exe)?"?( |$)]
+        linker tool regex: [^[ 	]*(->|"|[0-9]+>[ 	-]*Build:[ 	0-9]+ ms[ 	]*)?[ 	]*(([^"]*[/\\])?(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|wild))("|,| |$)]
+        ignore line: [Change Dir: '/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-ThLQhE']
+        ignore line: []
+        ignore line: [Run Build Command(s): /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/bin/cmake -E env VERBOSE=1 /etc/profiles/per-user/nexoniarz/bin/make -f Makefile cmTC_94712/fast]
+        ignore line: [/etc/profiles/per-user/nexoniarz/bin/make  -f CMakeFiles/cmTC_94712.dir/build.make CMakeFiles/cmTC_94712.dir/build]
+        ignore line: [make[1]: Entering directory '/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-ThLQhE']
+        ignore line: [Building C object CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o]
+        ignore line: [/etc/profiles/per-user/nexoniarz/bin/cc   -v -o CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o -c /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeCCompilerABI.c]
+        ignore line: [Using built-in specs.]
+        ignore line: [COLLECT_GCC=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/bin/gcc]
+        ignore line: [Target: x86_64-unknown-linux-gnu]
+        ignore line: [Configured with: ../gcc-16.2.0/configure --prefix=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0 --with-gmp-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0-dev/include --with-gmp-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0/lib --with-mpfr-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2-dev/include --with-mpfr-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2/lib --with-mpc=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-libmpc-1.4.1 --with-native-system-header-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-glibc-2.44-57-dev/include --with-build-sysroot=/ --with-gxx-include-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0/include/c++/16.2.0/ --program-prefix= --enable-lto --disable-libstdcxx-pch --without-included-gettext --with-system-zlib --enable-static --enable-languages=c c++ --disable-multilib --enable-plugin --disable-libcc1 --with-isl=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-isl-0.20 --disable-bootstrap --enable-default-pie --build=x86_64-unknown-linux-gnu --host=x86_64-unknown-linux-gnu --target=x86_64-unknown-linux-gnu]
+        ignore line: [Thread model: posix]
+        ignore line: [Supported LTO compression algorithms: zlib]
+        ignore line: [gcc version 16.2.0 (GCC) ]
+        ignore line: [COLLECT_GCC_OPTIONS='-fno-omit-frame-pointer' '-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-v' '-o' 'CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_94712.dir/']
+        ignore line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/cc1 -quiet -v -idirafter /nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include -idirafter /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeCCompilerABI.c -quiet -dumpdir CMakeFiles/cmTC_94712.dir/ -dumpbase CMakeCCompilerABI.c.c -dumpbase-ext .c -mno-omit-leaf-frame-pointer -mtls-dialect=gnu2 -mtune=generic -march=x86-64 -version -fno-omit-frame-pointer -o /tmp/ccLdDkue.s]
+        ignore line: [GNU C23 (GCC) version 16.2.0 (x86_64-unknown-linux-gnu)]
+        ignore line: [	compiled by GNU C version 16.2.0  GMP version 6.3.0  MPFR version 4.2.2  MPC version 1.4.1  isl version isl-0.20-GMP]
+        ignore line: []
+        ignore line: [GGC heuristics: --param ggc-min-expand=100 --param ggc-min-heapsize=131072]
+        ignore line: [ignoring nonexistent directory "/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../../x86_64-unknown-linux-gnu/include"]
+        ignore line: [ignoring duplicate directory "/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include"]
+        ignore line: [ignoring duplicate directory "/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed"]
+        ignore line: [#include "..." search starts here:]
+        ignore line: [#include <...> search starts here:]
+        ignore line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include]
+        ignore line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include]
+        ignore line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed]
+        ignore line: [ /nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include]
+        ignore line: [End of search list.]
+        ignore line: [Compiler executable checksum: a280a32689ad2bac1a2f4580b17e075a]
+        ignore line: [COLLECT_GCC_OPTIONS='-fno-omit-frame-pointer' '-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-v' '-o' 'CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_94712.dir/']
+        ignore line: [ as -v --64 -o CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o /tmp/ccLdDkue.s]
+        ignore line: [GNU assembler version 2.46 (x86_64-unknown-linux-gnu) using BFD version (GNU Binutils) 2.46]
+        ignore line: [COMPILER_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/]
+        ignore line: [LIBRARY_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../]
+        ignore line: [COLLECT_GCC_OPTIONS='-fno-omit-frame-pointer' '-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-v' '-o' 'CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.']
+        ignore line: [Linking C executable cmTC_94712]
+        ignore line: [/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/bin/cmake -E cmake_link_script CMakeFiles/cmTC_94712.dir/link.txt --verbose=1]
+        ignore line: [Using built-in specs.]
+        ignore line: [COLLECT_GCC=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/bin/gcc]
+        ignore line: [COLLECT_LTO_WRAPPER=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper]
+        ignore line: [Target: x86_64-unknown-linux-gnu]
+        ignore line: [Configured with: ../gcc-16.2.0/configure --prefix=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0 --with-gmp-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0-dev/include --with-gmp-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0/lib --with-mpfr-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2-dev/include --with-mpfr-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2/lib --with-mpc=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-libmpc-1.4.1 --with-native-system-header-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-glibc-2.44-57-dev/include --with-build-sysroot=/ --with-gxx-include-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0/include/c++/16.2.0/ --program-prefix= --enable-lto --disable-libstdcxx-pch --without-included-gettext --with-system-zlib --enable-static --enable-languages=c c++ --disable-multilib --enable-plugin --disable-libcc1 --with-isl=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-isl-0.20 --disable-bootstrap --enable-default-pie --build=x86_64-unknown-linux-gnu --host=x86_64-unknown-linux-gnu --target=x86_64-unknown-linux-gnu]
+        ignore line: [Thread model: posix]
+        ignore line: [Supported LTO compression algorithms: zlib]
+        ignore line: [gcc version 16.2.0 (GCC) ]
+        ignore line: [COMPILER_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/]
+        ignore line: [LIBRARY_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../]
+        ignore line: [COLLECT_GCC_OPTIONS='-fno-omit-frame-pointer' '-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-v' '-o' 'cmTC_94712' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib' '-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_94712.']
+        link line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/collect2 -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccuBJZOg.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_94712 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o -lgcc -lgcc_s_asneeded -latomic_asneeded -lc -lgcc -lgcc_s_asneeded /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o]
+          arg [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/collect2] ==> ignore
+          arg [-plugin] ==> ignore, skip following value
+          arg [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so] ==> skip value of -plugin
+          arg [-plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper] ==> ignore
+          arg [-plugin-opt=-fresolution=/tmp/ccuBJZOg.res] ==> ignore
+          arg [-plugin-opt=-pass-through=-lgcc] ==> ignore
+          arg [-plugin-opt=-pass-through=-lgcc_s_asneeded] ==> ignore
+          arg [-plugin-opt=-pass-through=-latomic_asneeded] ==> ignore
+          arg [-plugin-opt=-pass-through=-lc] ==> ignore
+          arg [-plugin-opt=-pass-through=-lgcc] ==> ignore
+          arg [-plugin-opt=-pass-through=-lgcc_s_asneeded] ==> ignore
+          arg [--eh-frame-hdr] ==> ignore
+          arg [-m] ==> ignore
+          arg [elf_x86_64] ==> ignore
+          arg [-dynamic-linker] ==> ignore, skip following value
+          arg [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2] ==> skip value of -dynamic-linker
+          arg [-pie] ==> ignore
+          arg [-o] ==> ignore, skip following value
+          arg [cmTC_94712] ==> skip value of -o
+          arg [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o] ==> obj [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o]
+          arg [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o] ==> obj [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o]
+          arg [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o] ==> obj [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o]
+          arg [-L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib] ==> dir [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib]
+          arg [-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0] ==> dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0]
+          arg [-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+          arg [-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+          arg [-L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib] ==> dir [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib]
+          arg [-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+          arg [-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0] ==> dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0]
+          arg [-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../..] ==> dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../..]
+          arg [-dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2] ==> ignore
+          arg [-v] ==> ignore
+          arg [CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o] ==> ignore
+          arg [-lgcc] ==> lib [gcc]
+          arg [-lgcc_s_asneeded] ==> lib [gcc_s_asneeded]
+          arg [-latomic_asneeded] ==> lib [atomic_asneeded]
+          arg [-lc] ==> lib [c]
+          arg [-lgcc] ==> lib [gcc]
+          arg [-lgcc_s_asneeded] ==> lib [gcc_s_asneeded]
+          arg [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o] ==> obj [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o]
+          arg [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o] ==> obj [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o]
+        ignore line: [collect2 version 16.2.0]
+        link line: [/nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccuBJZOg.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_94712 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o -lgcc -lgcc_s_asneeded -latomic_asneeded -lc -lgcc -lgcc_s_asneeded /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o] ==> linker [/nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld]
+        link line: [/nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccuBJZOg.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_94712 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o -lgcc -lgcc_s_asneeded -latomic_asneeded -lc -lgcc -lgcc_s_asneeded /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o] ==> linker architecture flags [-m;elf_x86_64]
+        ignore line: [/nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccuBJZOg.res -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lgcc_s_asneeded --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_94712 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_94712.dir/CMakeCCompilerABI.c.o -lgcc -lgcc_s_asneeded -latomic_asneeded -lc -lgcc -lgcc_s_asneeded /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o]
+        linker tool for 'C': /nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld -m;elf_x86_64
+        collapse library dir [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib] ==> [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib]
+        collapse library dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0]
+        collapse library dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+        collapse library dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+        collapse library dir [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib] ==> [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib]
+        collapse library dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+        collapse library dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0]
+        collapse library dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../..] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib]
+        implicit libs: [gcc;gcc_s_asneeded;atomic_asneeded;c;gcc;gcc_s_asneeded]
+        implicit objs: [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o;/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o;/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o]
+        implicit dirs: [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0;/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib]
+        implicit fwks: []
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/Internal/CMakeDetermineLinkerId.cmake:41 (message)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerABI.cmake:337 (cmake_determine_linker_id)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeTestCCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      Running the C compiler's linker: "/nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld" "-v"
+      GNU ld (GNU Binutils) 2.46
+  -
+    kind: "try_compile-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerABI.cmake:123 (try_compile)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:2 (project)"
+    checks:
+      - "Detecting CXX compiler ABI info"
+    directories:
+      source: "/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-6UQHJA"
+      binary: "/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-6UQHJA"
+    cmakeVariables:
+      CMAKE_CXX_FLAGS: "-pg -O2 -fno-omit-frame-pointer"
+      CMAKE_CXX_FLAGS_DEBUG: "-g"
+      CMAKE_CXX_SCAN_FOR_MODULES: "OFF"
+      CMAKE_CXX_STDLIB_MODULES_JSON: ""
+      CMAKE_EXE_LINKER_FLAGS: "-pg"
+    buildResult:
+      variable: "CMAKE_CXX_ABI_COMPILED"
+      cached: false
+      stdout: |
+        Change Dir: '/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-6UQHJA'
+        
+        Run Build Command(s): /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/bin/cmake -E env VERBOSE=1 /etc/profiles/per-user/nexoniarz/bin/make -f Makefile cmTC_1e6f4/fast
+        /etc/profiles/per-user/nexoniarz/bin/make  -f CMakeFiles/cmTC_1e6f4.dir/build.make CMakeFiles/cmTC_1e6f4.dir/build
+        make[1]: Entering directory '/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-6UQHJA'
+        Building CXX object CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o
+        /etc/profiles/per-user/nexoniarz/bin/c++   -pg -O2 -fno-omit-frame-pointer    -v -o CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o -c /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeCXXCompilerABI.cpp
+        Using built-in specs.
+        COLLECT_GCC=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/bin/g++
+        Target: x86_64-unknown-linux-gnu
+        Configured with: ../gcc-16.2.0/configure --prefix=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0 --with-gmp-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0-dev/include --with-gmp-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0/lib --with-mpfr-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2-dev/include --with-mpfr-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2/lib --with-mpc=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-libmpc-1.4.1 --with-native-system-header-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-glibc-2.44-57-dev/include --with-build-sysroot=/ --with-gxx-include-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0/include/c++/16.2.0/ --program-prefix= --enable-lto --disable-libstdcxx-pch --without-included-gettext --with-system-zlib --enable-static --enable-languages=c,c++ --disable-multilib --enable-plugin --disable-libcc1 --with-isl=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-isl-0.20 --disable-bootstrap --enable-default-pie --build=x86_64-unknown-linux-gnu --host=x86_64-unknown-linux-gnu --target=x86_64-unknown-linux-gnu
+        Thread model: posix
+        Supported LTO compression algorithms: zlib
+        gcc version 16.2.0 (GCC) 
+        COLLECT_GCC_OPTIONS='-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-O2' '-fno-omit-frame-pointer' '-v' '-o' 'CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1e6f4.dir/'
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/cc1plus -quiet -v -D_GNU_SOURCE -idirafter /nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include -idirafter /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpdir CMakeFiles/cmTC_1e6f4.dir/ -dumpbase CMakeCXXCompilerABI.cpp.cpp -dumpbase-ext .cpp -mno-omit-leaf-frame-pointer -mtls-dialect=gnu2 -mtune=generic -march=x86-64 -O2 -version -p -fno-omit-frame-pointer -o /tmp/ccKTPrZN.s
+        GNU C++20 (GCC) version 16.2.0 (x86_64-unknown-linux-gnu)
+        	compiled by GNU C version 16.2.0, GMP version 6.3.0, MPFR version 4.2.2, MPC version 1.4.1, isl version isl-0.20-GMP
+        
+        GGC heuristics: --param ggc-min-expand=100 --param ggc-min-heapsize=131072
+        ignoring nonexistent directory "/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../../x86_64-unknown-linux-gnu/include"
+        ignoring duplicate directory "/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include"
+        ignoring duplicate directory "/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed"
+        #include "..." search starts here:
+        #include <...> search starts here:
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0/
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0//x86_64-unknown-linux-gnu
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0//backward
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed
+         /nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include
+        End of search list.
+        Compiler executable checksum: fbe2c5d236186fc6eb3690ac7835445d
+        COLLECT_GCC_OPTIONS='-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-O2' '-fno-omit-frame-pointer' '-v' '-o' 'CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1e6f4.dir/'
+         as -v --64 -o CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccKTPrZN.s
+        GNU assembler version 2.46 (x86_64-unknown-linux-gnu) using BFD version (GNU Binutils) 2.46
+        COMPILER_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/
+        LIBRARY_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../
+        COLLECT_GCC_OPTIONS='-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-O2' '-fno-omit-frame-pointer' '-v' '-o' 'CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.'
+        Linking CXX executable cmTC_1e6f4
+        /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/bin/cmake -E cmake_link_script CMakeFiles/cmTC_1e6f4.dir/link.txt --verbose=1
+        Using built-in specs.
+        COLLECT_GCC=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/bin/g++
+        COLLECT_LTO_WRAPPER=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper
+        Target: x86_64-unknown-linux-gnu
+        Configured with: ../gcc-16.2.0/configure --prefix=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0 --with-gmp-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0-dev/include --with-gmp-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0/lib --with-mpfr-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2-dev/include --with-mpfr-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2/lib --with-mpc=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-libmpc-1.4.1 --with-native-system-header-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-glibc-2.44-57-dev/include --with-build-sysroot=/ --with-gxx-include-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0/include/c++/16.2.0/ --program-prefix= --enable-lto --disable-libstdcxx-pch --without-included-gettext --with-system-zlib --enable-static --enable-languages=c,c++ --disable-multilib --enable-plugin --disable-libcc1 --with-isl=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-isl-0.20 --disable-bootstrap --enable-default-pie --build=x86_64-unknown-linux-gnu --host=x86_64-unknown-linux-gnu --target=x86_64-unknown-linux-gnu
+        Thread model: posix
+        Supported LTO compression algorithms: zlib
+        gcc version 16.2.0 (GCC) 
+        COMPILER_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/
+        LIBRARY_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../
+        COLLECT_GCC_OPTIONS='-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-O2' '-fno-omit-frame-pointer' '-pg' '-v' '-o' 'cmTC_1e6f4' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib' '-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_1e6f4.'
+         /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/collect2 -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccObOdUW.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_1e6f4 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -latomic_asneeded -lc -lgcc_s -lgcc /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o
+        collect2 version 16.2.0
+        /nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccObOdUW.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_1e6f4 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -latomic_asneeded -lc -lgcc_s -lgcc /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o
+        GNU ld (GNU Binutils) 2.46
+        COLLECT_GCC_OPTIONS='-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-O2' '-fno-omit-frame-pointer' '-pg' '-v' '-o' 'cmTC_1e6f4' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib' '-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_1e6f4.'
+        /etc/profiles/per-user/nexoniarz/bin/c++ -pg -O2 -fno-omit-frame-pointer  -pg -v -Wl,-v CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_1e6f4
+        make[1]: Leaving directory '/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-6UQHJA'
+        
+      exitCode: 0
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerABI.cmake:255 (message)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      Parsed CXX implicit include dir info: rv=done
+        found start of include info
+        found start of implicit include info
+          add: [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0/]
+          add: [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0//x86_64-unknown-linux-gnu]
+          add: [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0//backward]
+          add: [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include]
+          add: [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include]
+          add: [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed]
+          add: [/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include]
+        end of search list found
+        collapse include dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0/] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0]
+        collapse include dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0//x86_64-unknown-linux-gnu] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0/x86_64-unknown-linux-gnu]
+        collapse include dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0//backward] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0/backward]
+        collapse include dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include]
+        collapse include dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include]
+        collapse include dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed]
+        collapse include dir [/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include] ==> [/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include]
+        implicit include dirs: [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0/x86_64-unknown-linux-gnu;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0/backward;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed;/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include]
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerABI.cmake:291 (message)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      Parsed CXX implicit link information:
+        link line regex: [^( *|.*[/\\])(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|wild|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)(\\.exe)?"?( |$)]
+        linker tool regex: [^[ 	]*(->|"|[0-9]+>[ 	-]*Build:[ 	0-9]+ ms[ 	]*)?[ 	]*(([^"]*[/\\])?(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|wild))("|,| |$)]
+        ignore line: [Change Dir: '/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-6UQHJA']
+        ignore line: []
+        ignore line: [Run Build Command(s): /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/bin/cmake -E env VERBOSE=1 /etc/profiles/per-user/nexoniarz/bin/make -f Makefile cmTC_1e6f4/fast]
+        ignore line: [/etc/profiles/per-user/nexoniarz/bin/make  -f CMakeFiles/cmTC_1e6f4.dir/build.make CMakeFiles/cmTC_1e6f4.dir/build]
+        ignore line: [make[1]: Entering directory '/home/nexoniarz/Dokumenty/Projects/LibVeyra/build-prof/CMakeFiles/CMakeScratch/TryCompile-6UQHJA']
+        ignore line: [Building CXX object CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o]
+        ignore line: [/etc/profiles/per-user/nexoniarz/bin/c++   -pg -O2 -fno-omit-frame-pointer    -v -o CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o -c /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeCXXCompilerABI.cpp]
+        ignore line: [Using built-in specs.]
+        ignore line: [COLLECT_GCC=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/bin/g++]
+        ignore line: [Target: x86_64-unknown-linux-gnu]
+        ignore line: [Configured with: ../gcc-16.2.0/configure --prefix=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0 --with-gmp-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0-dev/include --with-gmp-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0/lib --with-mpfr-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2-dev/include --with-mpfr-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2/lib --with-mpc=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-libmpc-1.4.1 --with-native-system-header-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-glibc-2.44-57-dev/include --with-build-sysroot=/ --with-gxx-include-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0/include/c++/16.2.0/ --program-prefix= --enable-lto --disable-libstdcxx-pch --without-included-gettext --with-system-zlib --enable-static --enable-languages=c c++ --disable-multilib --enable-plugin --disable-libcc1 --with-isl=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-isl-0.20 --disable-bootstrap --enable-default-pie --build=x86_64-unknown-linux-gnu --host=x86_64-unknown-linux-gnu --target=x86_64-unknown-linux-gnu]
+        ignore line: [Thread model: posix]
+        ignore line: [Supported LTO compression algorithms: zlib]
+        ignore line: [gcc version 16.2.0 (GCC) ]
+        ignore line: [COLLECT_GCC_OPTIONS='-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-O2' '-fno-omit-frame-pointer' '-v' '-o' 'CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1e6f4.dir/']
+        ignore line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/cc1plus -quiet -v -D_GNU_SOURCE -idirafter /nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include -idirafter /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed /nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpdir CMakeFiles/cmTC_1e6f4.dir/ -dumpbase CMakeCXXCompilerABI.cpp.cpp -dumpbase-ext .cpp -mno-omit-leaf-frame-pointer -mtls-dialect=gnu2 -mtune=generic -march=x86-64 -O2 -version -p -fno-omit-frame-pointer -o /tmp/ccKTPrZN.s]
+        ignore line: [GNU C++20 (GCC) version 16.2.0 (x86_64-unknown-linux-gnu)]
+        ignore line: [	compiled by GNU C version 16.2.0  GMP version 6.3.0  MPFR version 4.2.2  MPC version 1.4.1  isl version isl-0.20-GMP]
+        ignore line: []
+        ignore line: [GGC heuristics: --param ggc-min-expand=100 --param ggc-min-heapsize=131072]
+        ignore line: [ignoring nonexistent directory "/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../../x86_64-unknown-linux-gnu/include"]
+        ignore line: [ignoring duplicate directory "/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include"]
+        ignore line: [ignoring duplicate directory "/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed"]
+        ignore line: [#include "..." search starts here:]
+        ignore line: [#include <...> search starts here:]
+        ignore line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0/]
+        ignore line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0//x86_64-unknown-linux-gnu]
+        ignore line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include/c++/16.2.0//backward]
+        ignore line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include]
+        ignore line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/include]
+        ignore line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed]
+        ignore line: [ /nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include]
+        ignore line: [End of search list.]
+        ignore line: [Compiler executable checksum: fbe2c5d236186fc6eb3690ac7835445d]
+        ignore line: [COLLECT_GCC_OPTIONS='-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-O2' '-fno-omit-frame-pointer' '-v' '-o' 'CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1e6f4.dir/']
+        ignore line: [ as -v --64 -o CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccKTPrZN.s]
+        ignore line: [GNU assembler version 2.46 (x86_64-unknown-linux-gnu) using BFD version (GNU Binutils) 2.46]
+        ignore line: [COMPILER_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/]
+        ignore line: [LIBRARY_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../]
+        ignore line: [COLLECT_GCC_OPTIONS='-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-O2' '-fno-omit-frame-pointer' '-v' '-o' 'CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.']
+        ignore line: [Linking CXX executable cmTC_1e6f4]
+        ignore line: [/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/bin/cmake -E cmake_link_script CMakeFiles/cmTC_1e6f4.dir/link.txt --verbose=1]
+        ignore line: [Using built-in specs.]
+        ignore line: [COLLECT_GCC=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/bin/g++]
+        ignore line: [COLLECT_LTO_WRAPPER=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper]
+        ignore line: [Target: x86_64-unknown-linux-gnu]
+        ignore line: [Configured with: ../gcc-16.2.0/configure --prefix=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0 --with-gmp-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0-dev/include --with-gmp-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gmp-6.3.0/lib --with-mpfr-include=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2-dev/include --with-mpfr-lib=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-mpfr-4.2.2/lib --with-mpc=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-libmpc-1.4.1 --with-native-system-header-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-glibc-2.44-57-dev/include --with-build-sysroot=/ --with-gxx-include-dir=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-gcc-16.2.0/include/c++/16.2.0/ --program-prefix= --enable-lto --disable-libstdcxx-pch --without-included-gettext --with-system-zlib --enable-static --enable-languages=c c++ --disable-multilib --enable-plugin --disable-libcc1 --with-isl=/nix/store/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee-isl-0.20 --disable-bootstrap --enable-default-pie --build=x86_64-unknown-linux-gnu --host=x86_64-unknown-linux-gnu --target=x86_64-unknown-linux-gnu]
+        ignore line: [Thread model: posix]
+        ignore line: [Supported LTO compression algorithms: zlib]
+        ignore line: [gcc version 16.2.0 (GCC) ]
+        ignore line: [COMPILER_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/]
+        ignore line: [LIBRARY_PATH=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/:/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/:/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../../]
+        ignore line: [COLLECT_GCC_OPTIONS='-mno-omit-leaf-frame-pointer' '-mtls-dialect=gnu2' '-pg' '-O2' '-fno-omit-frame-pointer' '-pg' '-v' '-o' 'cmTC_1e6f4' '-B' '/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/' '-idirafter' '/nix/store/7669nqi1z4wx0srfysq2zfwbk99rz7m4-glibc-2.44-57-dev/include' '-idirafter' '/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/include-fixed' '-B' '/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib' '-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib' '-shared-libgcc' '-mtune=generic' '-march=x86-64' '-dumpdir' 'cmTC_1e6f4.']
+        link line: [ /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/collect2 -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccObOdUW.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_1e6f4 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -latomic_asneeded -lc -lgcc_s -lgcc /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o]
+          arg [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/collect2] ==> ignore
+          arg [-plugin] ==> ignore, skip following value
+          arg [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so] ==> skip value of -plugin
+          arg [-plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper] ==> ignore
+          arg [-plugin-opt=-fresolution=/tmp/ccObOdUW.res] ==> ignore
+          arg [-plugin-opt=-pass-through=-lgcc_s] ==> ignore
+          arg [-plugin-opt=-pass-through=-lgcc] ==> ignore
+          arg [-plugin-opt=-pass-through=-latomic_asneeded] ==> ignore
+          arg [-plugin-opt=-pass-through=-lc] ==> ignore
+          arg [-plugin-opt=-pass-through=-lgcc_s] ==> ignore
+          arg [-plugin-opt=-pass-through=-lgcc] ==> ignore
+          arg [--eh-frame-hdr] ==> ignore
+          arg [-m] ==> ignore
+          arg [elf_x86_64] ==> ignore
+          arg [-dynamic-linker] ==> ignore, skip following value
+          arg [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2] ==> skip value of -dynamic-linker
+          arg [-pie] ==> ignore
+          arg [-o] ==> ignore, skip following value
+          arg [cmTC_1e6f4] ==> skip value of -o
+          arg [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o] ==> obj [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o]
+          arg [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o] ==> obj [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o]
+          arg [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o] ==> obj [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o]
+          arg [-L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib] ==> dir [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib]
+          arg [-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0] ==> dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0]
+          arg [-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+          arg [-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+          arg [-L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib] ==> dir [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib]
+          arg [-L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+          arg [-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0] ==> dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0]
+          arg [-L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../..] ==> dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../..]
+          arg [-dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2] ==> ignore
+          arg [-v] ==> ignore
+          arg [CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
+          arg [-lstdc++] ==> lib [stdc++]
+          arg [-lm] ==> lib [m]
+          arg [-lgcc_s] ==> lib [gcc_s]
+          arg [-lgcc] ==> lib [gcc]
+          arg [-latomic_asneeded] ==> lib [atomic_asneeded]
+          arg [-lc] ==> lib [c]
+          arg [-lgcc_s] ==> lib [gcc_s]
+          arg [-lgcc] ==> lib [gcc]
+          arg [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o] ==> obj [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o]
+          arg [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o] ==> obj [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o]
+        ignore line: [collect2 version 16.2.0]
+        link line: [/nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccObOdUW.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_1e6f4 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -latomic_asneeded -lc -lgcc_s -lgcc /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o] ==> linker [/nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld]
+        link line: [/nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccObOdUW.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_1e6f4 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -latomic_asneeded -lc -lgcc_s -lgcc /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o] ==> linker architecture flags [-m;elf_x86_64]
+        ignore line: [/nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld -plugin /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/liblto_plugin.so -plugin-opt=/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/libexec/gcc/x86_64-unknown-linux-gnu/16.2.0/lto-wrapper -plugin-opt=-fresolution=/tmp/ccObOdUW.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-latomic_asneeded -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --eh-frame-hdr -m elf_x86_64 -dynamic-linker /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib64/ld-linux-x86-64.so.2 -pie -o cmTC_1e6f4 /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib -L/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0 -L/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../.. -dynamic-linker=/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/ld-linux-x86-64.so.2 -v CMakeFiles/cmTC_1e6f4.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -latomic_asneeded -lc -lgcc_s -lgcc /nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o /nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o]
+        linker tool for 'CXX': /nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld -m;elf_x86_64
+        collapse library dir [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib] ==> [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib]
+        collapse library dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0]
+        collapse library dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+        collapse library dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+        collapse library dir [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib] ==> [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib]
+        collapse library dir [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib] ==> [/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib]
+        collapse library dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0]
+        collapse library dir [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/../../..] ==> [/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib]
+        implicit libs: [stdc++;m;gcc_s;gcc;atomic_asneeded;c;gcc_s;gcc]
+        implicit objs: [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/gcrt1.o;/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crti.o;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtbeginS.o;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0/crtendS.o;/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib/crtn.o]
+        implicit dirs: [/nix/store/754mnxiiif3q5jm5qvczm0a0d50bp9zf-glibc-2.44-57/lib;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib/gcc/x86_64-unknown-linux-gnu/16.2.0;/nix/store/4xqn7w1bzyqq6sbdwsa2kq6718vj9f6g-gcc-16.2.0-lib/lib;/nix/store/rad3vm43l3zqnyzz9szga2gf0i09f2px-gcc-16.2.0/lib]
+        implicit fwks: []
+      
+      
+  -
+    kind: "message-v1"
+    backtrace:
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/Internal/CMakeDetermineLinkerId.cmake:41 (message)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeDetermineCompilerABI.cmake:337 (cmake_determine_linker_id)"
+      - "/nix/store/alba1v6yhnp6j9r61vi1cvvqd613l5xk-cmake-4.5.0/share/cmake-4.5/Modules/CMakeTestCXXCompiler.cmake:26 (CMAKE_DETERMINE_COMPILER_ABI)"
+      - "CMakeLists.txt:2 (project)"
+    message: |
+      Running the CXX compiler's linker: "/nix/store/xp6bgs9fzbdy5xxqp6dfxnpv89rgald7-binutils-wrapper-2.46/bin/ld" "-v"
+      GNU ld (GNU Binutils) 2.46
+...

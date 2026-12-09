@@ -1,0 +1,1 @@
+/etc/profiles/per-user/nexoniarz/bin/c++ -pg -O2 -fno-omit-frame-pointer -O3 -DNDEBUG -pg -Wl,--dependency-file=CMakeFiles/cascade_test.dir/link.d CMakeFiles/cascade_test.dir/engine/css/tests/cascade_test.cc.o -o cascade_test  libveyra_css.a

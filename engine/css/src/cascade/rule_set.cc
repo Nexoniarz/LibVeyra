@@ -59,8 +59,11 @@ uint16_t RuleSet::layer_index(const std::string &path, bool anonymous)
 void RuleSet::index(const RuleEntry &e)
 {
     uint32_t at = static_cast<uint32_t>(entries_.size() - 1);
-    if (e.selector->pseudo_element != PseudoElement::None)
+    if (e.selector->pseudo_element != PseudoElement::None) {
         pseudos_.set(static_cast<size_t>(e.selector->pseudo_element));
+        by_pseudo_[static_cast<size_t>(e.selector->pseudo_element) & 63].push_back(at);
+        return; /* an element's own cascade never looks at these */
+    }
     const Compound &c = e.selector->rightmost();
     const Component *id = nullptr, *cls = nullptr, *tag = nullptr;
     for (const Component &p : c.parts) {
@@ -178,14 +181,19 @@ void RuleSet::build(const std::vector<SheetInput> &sheets, const RuleConditions 
 {
     owned_.clear(); chains_.clear(); entries_.clear(); layer_names_.clear(); layer_ids_.clear();
     by_id_.clear(); by_class_.clear(); by_tag_.clear(); universal_.clear(); pseudos_.reset();
+    for (auto &v : by_pseudo_) v.clear();
     next_order_ = 0; anon_ = 0;
     owned_.reserve(1024);
     for (const SheetInput &s : sheets)
         add_sheet(s, conditions);
 }
 
-void RuleSet::candidates(ElementHandle e, const MatchDom &dom, std::vector<const RuleEntry *> &out) const
+void RuleSet::candidates(ElementHandle e, const MatchDom &dom, std::vector<const RuleEntry *> &out, PseudoElement pseudo) const
 {
+    if (pseudo != PseudoElement::None) {
+        for (uint32_t i : by_pseudo_[static_cast<size_t>(pseudo) & 63]) out.push_back(&entries_[i]);
+        return;
+    }
     auto take = [&](const std::vector<uint32_t> &v) {
         for (uint32_t i : v)
             out.push_back(&entries_[i]);

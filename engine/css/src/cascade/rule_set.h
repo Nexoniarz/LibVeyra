@@ -80,7 +80,8 @@ public:
     void build(const std::vector<SheetInput> &sheets, const RuleConditions &conditions = {});
 
     /* the entries that might match: callers still run matches() on each */
-    void candidates(ElementHandle e, const MatchDom &dom, std::vector<const RuleEntry *> &out) const;
+    void candidates(ElementHandle e, const MatchDom &dom, std::vector<const RuleEntry *> &out,
+                    PseudoElement pseudo = PseudoElement::None) const;
 
     size_t size() const { return entries_.size(); }
     /* does an element satisfy a rule's @container queries? (the style engine sets this; without
@@ -110,6 +111,7 @@ private:
     std::unordered_map<std::string, uint16_t> layer_ids_;
     Buckets by_id_, by_class_, by_tag_;
     std::bitset<64> pseudos_;
+    std::vector<uint32_t> by_pseudo_[64]; /* entries that style a pseudo-element, by which one */
     std::vector<uint32_t> universal_;
     uint32_t next_order_ = 0;
     uint32_t anon_ = 0;

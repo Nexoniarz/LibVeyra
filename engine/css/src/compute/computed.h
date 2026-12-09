@@ -31,7 +31,7 @@ class ComputedStyle {
 public:
     ComputedStyle();
     const Value &get(PropertyId id) const { return *ptr_[static_cast<size_t>(id)]; }
-    const std::map<std::string, std::string> &custom() const { return custom_; }
+    const std::map<std::string, std::string> &custom() const { return *custom_; }
     double font_px() const { return font_px_; }
     double root_font_px() const { return root_font_px_; }
     size_t own_count() const { return own_.size(); }
@@ -41,7 +41,7 @@ private:
                                                         const ComputeContext &, const WritingContext &);
     std::array<const Value *, kPropertyCount> ptr_;
     std::vector<Value> own_; /* reserved up front: ptr_ points into it */
-    std::map<std::string, std::string> custom_;
+    std::shared_ptr<const std::map<std::string, std::string>> custom_; /* shared with the parent when the element sets none */
     std::shared_ptr<const ComputedStyle> parent_;
     double font_px_ = 16, root_font_px_ = 16;
 };
