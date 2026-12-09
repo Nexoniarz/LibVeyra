@@ -612,6 +612,37 @@ int main()
         near("abs box is placed against the rotated parent", d.get("a")->border.x, 50);
         near("y", d.get("a")->border.y, 50);
     }
+
+    /* aspect-ratio, vertical-align, fit-content() */
+    {
+        Doc d(std::string(BODY0) + "<div id=a style=\"width:160px;aspect-ratio:16/9\"></div><div id=b style=\"width:100px;aspect-ratio:2;box-sizing:border-box;padding:10px\"></div><div id=c style=\"width:100px;height:10px;aspect-ratio:1\"></div></body>");
+        near("16:9", d.get("a")->border.h, 90);
+        near("border-box ratio applies to the border box", d.get("b")->border.h, 50);
+        near("explicit height wins", d.get("c")->border.h, 10);
+    }
+    {
+        Doc d(std::string(BODY0) + "<p id=p style=\"margin:0\">x<sup id=u style=\"vertical-align:super\">y</sup>z</p></body>");
+        const LayoutBox *p = d.get("p");
+        double base0 = p->lines[0].runs[0].baseline, base1 = p->lines[0].runs[1].baseline;
+        near("super raises the text", base0 - base1, 16.0 / 3 + 1);
+        if (p->lines[0].rect.h < 19.2 + 2) { fail++; std::printf("FAIL line grows for the raised text: %f\n", p->lines[0].rect.h); }
+    }
+    {
+        Doc d(std::string(BODY0) + "<p id=p style=\"margin:0\">x<span style=\"vertical-align:-5px\">y</span></p></body>");
+        const LayoutBox *p = d.get("p");
+        near("negative length lowers", p->lines[0].runs[1].baseline - p->lines[0].runs[0].baseline, 5);
+    }
+    {
+        Doc d(std::string(BODY0) + "<p id=p style=\"margin:0\">x<span style=\"vertical-align:sub\">y<b>z</b></span></p></body>");
+        const LayoutBox *p = d.get("p");
+        near("descendants move with the shifted box", p->lines[0].runs[2].baseline - p->lines[0].runs[0].baseline, 16.0 / 5 + 1);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div id=a style=\"width:fit-content(100px)\">aaaa</div><div id=b style=\"width:fit-content(20px)\">aaaa bbbb</div><div id=c style=\"width:fit-content(500px)\">aa</div></body>");
+        near("fit-content(100px) with small content: the content", d.get("a")->border.w, 32);
+        near("limit below max but above min: the limit", d.get("b")->border.w, 32);
+        near("limit above max: the max", d.get("c")->border.w, 16);
+    }
     {
         /* 2,000 paragraphs of 60 words in a 600px column */
         std::string html = "<body><div id=col style=\"width:600px\">";

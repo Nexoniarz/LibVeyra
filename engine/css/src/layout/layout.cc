@@ -166,6 +166,18 @@ bool establishes_bfc(const ComputedStyle &s)
     return false;
 }
 
+/* width / height from aspect-ratio (auto alone, or none, gives 0) */
+double aspect_of(const ComputedStyle &s)
+{
+    const Value &v = s.get(P::AspectRatio);
+    const Value *r = nullptr;
+    if (v.kind == ValueKind::Pair) r = &v;
+    else if (v.kind == ValueKind::List && v.items.size() == 2 && v.items[1].kind == ValueKind::Pair) r = &v.items[1];
+    if (!r || r->items.size() != 2) return 0;
+    double w = r->items[0].number, h = r->items[1].number;
+    return w > 0 && h > 0 ? w / h : 0;
+}
+
 bool is_table_box(const ComputedStyle &s)
 {
     const Value &d = s.get(P::Display);
@@ -294,6 +306,7 @@ struct Item {
     const ComputedStyle *style = nullptr;
     ElementHandle node = nullptr;
     LayoutBox *box = nullptr;  /* Atom, in layout mode */
+    double shift = 0;          /* vertical-align: how far up the item's baseline sits from the line's */
     uint8_t deco = 0;
     const ComputedStyle *deco_style = nullptr;
     double min_w = 0;          /* Atom: its min-content outer width, in intrinsic mode */
@@ -478,10 +491,12 @@ struct Layouter {
             Item o; o.kind = Item::Open; o.width = pw + bw + ml; o.style = cs; o.node = n;
             c.items.push_back(o);
             push_deco(*cs);
+            shift_stack.push_back((shift_stack.empty() ? 0.0 : shift_stack.back()) + own_shift(*cs, parent_style));
             generated(c, n, StyledPseudo::Before);
             for (ElementHandle k = host.first_node(n); k; k = host.next_node(k))
                 collect_node(c, k, n, *cs);
             generated(c, n, StyledPseudo::After);
+            shift_stack.pop_back();
             pop_deco();
             double pr = std::max(0.0, px(cs->get(P::PaddingRight), 0)), br = std::max(0.0, px(cs->get(P::BorderRightWidth), 0));
             double mr = px(cs->get(P::MarginRight), 0);
@@ -492,6 +507,7 @@ struct Layouter {
         /* an atomic inline: inline-block, or a block inside inline content */
         Item a;
         a.kind = Item::Atom; a.style = cs; a.node = n;
+        a.shift = (shift_stack.empty() ? 0.0 : shift_stack.back()) + own_shift(*cs, parent_style);
         if (c.intrinsic) {
             Intr in = outer_intrinsic(n, *cs);
             a.width = in.max; a.min_w = in.min;
@@ -701,6 +717,12 @@ struct Layouter {
             double avail = std::max(0.0, cbw - mlv - mrv - pb);
             w = is_kw(wv, V::MinContent) ? in.min : is_kw(wv, V::MaxContent) ? in.max : std::min(std::max(in.min, avail), in.max);
             have = true;
+        } else if (wv.kind == ValueKind::Function && wv.id == V::FitContent && !wv.items.empty()) {
+            Intr in = intrinsic(el, s);
+            double lim = 0;
+            eval_math(wv.items[0], cbw, lim);
+            w = std::min(in.max, std::max(in.min, adjust(lim + (border_box ? 0 : 0))));
+            have = true;
         } else if (eval_math(wv, cbw, w)) {
             w = adjust(w);
             have = true;
@@ -841,9 +863,28 @@ struct Layouter {
         deco_stack.push_back({ all, &s });
     }
     void pop_deco() { deco_stack.pop_back(); }
+    std::vector<double> shift_stack;
     void stamp(Item &it) const
     {
         if (!deco_stack.empty()) { it.deco = deco_stack.back().mask; it.deco_style = deco_stack.back().style; }
+        if (!shift_stack.empty()) it.shift = shift_stack.back();
+    }
+    /* the baseline shift (px, up) an element's own vertical-align gives its box */
+    double own_shift(const ComputedStyle &cs, const ComputedStyle &parent)
+    {
+        const Value &v = cs.get(P::VerticalAlign);
+        double f = parent.font_px();
+        if (v.kind == ValueKind::Numeric) {
+            if (v.unit == Unit::Percentage) return v.number / 100 * line_height_px(cs, metrics(cs));
+            return v.number;
+        }
+        if (v.kind != ValueKind::Keyword) return 0;
+        switch (v.id) {
+        case V::Sub: return -(f / 5 + 1);
+        case V::Super: return f / 3 + 1;
+        case V::Middle: { FontMetrics m = metrics(cs); return 0.25 * f - (m.ascent - m.descent) / 2; }
+        default: return 0;
+        }
     }
     double static_x = 0, static_y = 0; /* for out-of-flow boxes met inside inline content */
 
@@ -997,6 +1038,10 @@ struct Layouter {
             if (eval_math(s.get(P::Height), cbh, h) && !std::isnan(h)) explicit_h = std::max(0.0, border_box ? h - pb_v : h);
         }
         if (force && !std::isnan(force->h)) explicit_h = std::max(0.0, force->h - pb_v);
+        else if (!anonymous && !repl && std::isnan(explicit_h)) {
+            double r = aspect_of(s);
+            if (r > 0) explicit_h = std::max(0.0, border_box ? (content_w + pb_h) / r - pb_v : content_w / r);
+        }
         double min_h = 0, max_h = kInf;
         if (!anonymous) {
             double v;
@@ -2474,10 +2519,11 @@ struct Layouter {
                     FontMetrics m = metrics(*i.style);
                     double l = line_height_px(*i.style, m);
                     double half = (l - (m.ascent + m.descent)) / 2;
-                    above = std::max(above, m.ascent + half);
-                    below = std::max(below, m.descent + half);
+                    above = std::max(above, m.ascent + half + i.shift);
+                    below = std::max(below, m.descent + half - i.shift);
                 } else if (i.kind == Item::Atom) {
-                    above = std::max(above, i.box->margin_box().h);
+                    above = std::max(above, i.box->margin_box().h + i.shift);
+                    below = std::max(below, -i.shift);
                 }
             }
             flow.resolve();
@@ -2493,9 +2539,10 @@ struct Layouter {
                 const Item &i = p.item;
                 double px_ = cx + lx + off + p.x;
                 if (i.kind == Item::Word || i.kind == Item::Space) {
-                    if (!cur || cur->style != i.style || cur->node != i.node || cur->deco != i.deco || cur->deco_style != i.deco_style) {
+                    if (!cur || cur->style != i.style || cur->node != i.node || cur->deco != i.deco || cur->deco_style != i.deco_style ||
+                        std::fabs(cur->baseline - (lb.baseline - i.shift)) > 1e-9) {
                         TextRun r;
-                        r.x = px_; r.style = i.style; r.node = i.node; r.baseline = lb.baseline;
+                        r.x = px_; r.style = i.style; r.node = i.node; r.baseline = lb.baseline - i.shift;
                         r.deco = i.deco; r.deco_style = i.deco_style;
                         FontMetrics m = metrics(*i.style);
                         r.ascent = m.ascent; r.descent = m.descent;
@@ -2509,7 +2556,7 @@ struct Layouter {
                     if (i.kind == Item::Atom) {
                         LayoutBox *a = i.box;
                         Rect mb = a->margin_box();
-                        translate(*a, px_ - mb.x, lb.baseline - mb.bottom());
+                        translate(*a, px_ - mb.x, lb.baseline - i.shift - mb.bottom());
                         lb.atoms.push_back(a);
                     }
                 }
