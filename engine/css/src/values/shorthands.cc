@@ -700,6 +700,7 @@ bool parse_declaration(PropertyId id, const Token *value, size_t count, const Co
             Value v;
             if (info.is_shorthand) {
                 v.kind = ValueKind::Pending;
+                v.number = static_cast<double>(static_cast<int>(id)); /* the shorthand, to reparse after substitution */
                 v.text = text;
             } else {
                 v.kind = ValueKind::Unparsed;
