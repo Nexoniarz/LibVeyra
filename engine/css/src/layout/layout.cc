@@ -159,6 +159,7 @@ bool establishes_bfc(const ComputedStyle &s)
 {
     const Value &d = s.get(P::Display);
     if (is_kw(d, V::FlowRoot) || is_kw(d, V::Flex) || is_kw(d, V::Grid) || is_kw(d, V::Table)) return true;
+    if (s.get(P::ColumnCount).kind != ValueKind::Keyword || s.get(P::ColumnWidth).kind != ValueKind::Keyword) return true;
     for (P p : { P::OverflowX, P::OverflowY }) {
         const Value &o = s.get(p);
         if (o.kind == ValueKind::Keyword && o.id != V::Visible && o.id != V::Clip) return true;
@@ -1076,6 +1077,7 @@ struct Layouter {
         b.replaced = repl;
         if (el && !repl) {
             if (anonymous && nodes) had_content = inline_content(b, el, s, content_x, content_w, flow, nodes);
+            else if (is_multicol(s) && !is_table_box(s)) had_content = multicol_children(b, el, s, content_x, content_w, child_cbh, flow, explicit_h);
             else if (is_table_box(s)) had_content = table_children(b, el, s, content_x, content_w, flow);
             else if (is_grid(s)) had_content = grid_children(b, el, s, content_x, content_w, child_cbh, flow);
             else if (is_flex(s)) had_content = flex_children(b, el, s, content_x, content_w, child_cbh, flow);
@@ -1145,6 +1147,142 @@ struct Layouter {
             if (dx != 0 || dy != 0) translate(b, dx, dy);
         }
         flow.acc.add(b.margin.bottom);
+    }
+
+
+    /* ---- multi-column ---- */
+    static bool is_multicol(const ComputedStyle &s)
+    {
+        return s.get(P::ColumnCount).kind != ValueKind::Keyword || s.get(P::ColumnWidth).kind != ValueKind::Keyword;
+    }
+
+    struct ColUnit { LayoutBox *box; int line; double top, bottom; };
+
+    void col_units(LayoutBox &b, std::vector<ColUnit> &out)
+    {
+        if (!b.children.empty()) {
+            for (auto &c : b.children) col_units(*c, out);
+            return;
+        }
+        if (b.lines.size() > 1 && b.floats.empty() && !b.has_marker && !b.replaced) {
+            for (size_t i = 0; i < b.lines.size(); i++)
+                out.push_back({ &b, static_cast<int>(i), b.lines[i].rect.y, b.lines[i].rect.bottom() });
+            return;
+        }
+        out.push_back({ &b, -1, b.border.y, b.border.bottom() });
+    }
+
+    static void move_unit(ColUnit &u, double dx, double dy)
+    {
+        if (u.line < 0) { translate(*u.box, dx, dy); return; }
+        if (u.line == 0) { u.box->border.x += dx; u.box->border.y += dy; }
+        LineBox &l = u.box->lines[static_cast<size_t>(u.line)];
+        l.rect.x += dx; l.rect.y += dy; l.baseline += dy;
+        for (TextRun &r : l.runs) { r.x += dx; r.baseline += dy; }
+        for (LayoutBox *a : l.atoms) translate(*a, dx, dy);
+    }
+
+    /* the containers' own rects follow the columns their content landed in */
+    static bool refit(LayoutBox &b, double colw, double &minx, double &miny, double &maxy)
+    {
+        bool any = false;
+        double x0 = 1e30, y0 = 1e30, y1 = -1e30;
+        for (auto &c : b.children) {
+            double a, bb, cc;
+            if (c->children.empty()) { a = c->border.x; bb = c->border.y; cc = c->border.bottom(); }
+            else if (!refit(*c, colw, a, bb, cc)) continue;
+            x0 = std::min(x0, a); y0 = std::min(y0, bb); y1 = std::max(y1, cc); any = true;
+        }
+        if (any) {
+            /* a box whose children sit in several columns keeps the first column's part */
+            if (y1 - y0 > 0) { b.border.y = std::min(b.border.y, y0); }
+        }
+        minx = x0; miny = y0; maxy = y1;
+        return any;
+    }
+
+    bool multicol_children(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cx, double cw, double, Flow &flow,
+                           double explicit_h)
+    {
+        double gap = 0;
+        const Value &gv = s.get(P::ColumnGap);
+        if (gv.kind == ValueKind::Keyword) gap = s.font_px(); /* normal: 1em */
+        else px_gap(gv, gap);
+        const Value &cc = s.get(P::ColumnCount), &cwv = s.get(P::ColumnWidth);
+        double want_w = 0, want_n = 0;
+        if (cwv.kind != ValueKind::Keyword) eval_math(cwv, kNaN, want_w);
+        if (cc.kind == ValueKind::Numeric) want_n = cc.number;
+        int n;
+        if (want_w > 0 && want_n > 0) n = static_cast<int>(std::min(want_n, std::floor((cw + gap) / (want_w + gap))));
+        else if (want_w > 0) n = static_cast<int>(std::floor((cw + gap) / (want_w + gap)));
+        else n = static_cast<int>(want_n);
+        n = std::max(1, n);
+        double colw = std::max(0.0, (cw - (n - 1) * gap) / n);
+
+        double top = flow.cursor;
+        bool had;
+        if (has_block_child(el)) had = block_children(b, el, s, cx, colw, kNaN, flow);
+        else had = inline_content(b, el, s, cx, colw, flow, nullptr);
+        flow.resolve();
+        double total = flow.cursor - top;
+
+        std::vector<ColUnit> units;
+        col_units(b, units);
+        if (units.empty() || n == 1) {
+            if (n > 1) { /* nothing to split */ }
+            return had;
+        }
+        double tallest = 0;
+        for (const ColUnit &u : units) tallest = std::max(tallest, u.bottom - u.top);
+        /* columns for a given height: greedy at unit boundaries */
+        auto columns_for = [&](double h) {
+            int cols = 1;
+            double start = units[0].top;
+            for (const ColUnit &u : units) {
+                if (u.bottom - start > h + 1e-6 && u.top > start + 1e-9) { cols++; start = u.top; }
+            }
+            return cols;
+        };
+        double h;
+        if (!std::isnan(explicit_h)) {
+            h = explicit_h;
+        } else {
+            double lo = tallest, hi = std::max(total, tallest);
+            for (int i = 0; i < 40 && hi - lo > 0.01; i++) {
+                double mid = (lo + hi) / 2;
+                if (columns_for(mid) <= n) hi = mid; else lo = mid;
+            }
+            h = hi;
+        }
+        double start = units[0].top;
+        int col = 0;
+        double col_h_used = 0;
+        for (ColUnit &u : units) {
+            if (u.bottom - start > h + 1e-6 && u.top > start + 1e-9) { col++; start = u.top; }
+            double ut = u.top;
+            double dx = col * (colw + gap);
+            double dy = top - start;
+            move_unit(u, dx, dy);
+            col_h_used = std::max(col_h_used, ut + dy + (u.bottom - u.top) - top);
+        }
+        int used = col + 1;
+        double minx, miny, maxy;
+        refit(b, colw, minx, miny, maxy);
+        flow.cursor = top + (std::isnan(explicit_h) ? std::max(h, col_h_used) : col_h_used);
+        if (std::isnan(explicit_h)) flow.cursor = top + std::min(h, std::max(col_h_used, tallest));
+
+        /* column rules */
+        const Value &rs = s.get(P::ColumnRuleStyle);
+        double rw = 0;
+        if (rs.kind == ValueKind::Keyword && rs.id != V::None && rs.id != V::Hidden) px_gap(s.get(P::ColumnRuleWidth), rw);
+        if (rw > 0) {
+            double rh = flow.cursor - top;
+            for (int i = 1; i < used; i++) {
+                double x = cx + i * (colw + gap) - gap / 2 - rw / 2;
+                b.column_rules.push_back({ x, top, rw, rh });
+            }
+        }
+        return had;
     }
 
     /* block-level children, with anonymous boxes around the inline runs between them */

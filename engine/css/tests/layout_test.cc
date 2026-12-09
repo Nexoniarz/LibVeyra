@@ -643,6 +643,33 @@ int main()
         near("limit below max but above min: the limit", d.get("b")->border.w, 32);
         near("limit above max: the max", d.get("c")->border.w, 16);
     }
+
+    /* multi-column */
+    {
+        std::string ps;
+        for (int i = 0; i < 6; i++) ps += "<p style=\"margin:0;height:20px\">p</p>";
+        Doc d(std::string(BODY0) + "<div id=m style=\"width:320px;column-count:3;column-gap:20px;column-rule:2px solid red\">" + ps + "</div></body>");
+        const LayoutBox *m = d.get("m");
+        near("balanced into 3 columns of 2", m->border.h, 40);
+        near("column 1 x", m->children[0]->border.x, m->border.x);
+        near("column 2 x", m->children[2]->border.x, m->border.x + 280.0 / 3 + 20 - 0.0 + 0 * 0);
+        near("column 3 x", m->children[4]->border.x, m->border.x + 2 * (280.0 / 3 + 20));
+        near("column 3 y", m->children[4]->border.y, m->border.y);
+        near("column width", m->children[0]->border.w, 280.0 / 3);
+        if (m->column_rules.size() != 2) { fail++; std::printf("FAIL rules: %zu\n", m->column_rules.size()); }
+    }
+    {
+        Doc d(std::string(BODY0) + "<div id=m style=\"width:400px;column-width:150px;column-gap:0\"><p style=\"margin:0;height:10px\">a</p><p style=\"margin:0;height:10px\">b</p></div></body>");
+        const LayoutBox *m = d.get("m");
+        near("column-width gives 2 columns", m->children[1]->border.x, m->border.x + 200);
+        near("one row high", m->border.h, 10);
+    }
+    {
+        Doc d(std::string(BODY0) + "<div id=m style=\"width:200px;column-count:2;column-gap:0;height:100px\"><p style=\"margin:0;height:60px\">a</p><p style=\"margin:0;height:60px\">b</p></div></body>");
+        const LayoutBox *m = d.get("m");
+        near("fixed height fills the first column first", m->children[1]->border.x, m->border.x + 100);
+        near("fixed height kept", m->border.h, 100);
+    }
     {
         /* 2,000 paragraphs of 60 words in a 600px column */
         std::string html = "<body><div id=col style=\"width:600px\">";

@@ -502,6 +502,11 @@ struct Painter {
             if (any) push(p);
         }
 
+        for (const Rect &r : b.column_rules) {
+            PaintItem p;
+            p.kind = Kind::FillRect; p.rect = r; p.color = style_color(s, P::ColumnRuleColor);
+            if (p.color.a) push(p);
+        }
         /* outline: drawn above everything else of the context */
         if (outlines) {
             double ow = px_of(s.get(P::OutlineWidth));
