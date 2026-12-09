@@ -363,6 +363,7 @@ struct Painter {
     /* pass B: inline content (text, inline-blocks) of the box and the non-context descendants */
     void inline_content(const LayoutBox &b, std::vector<PaintItem> &outlines)
     {
+        if (b.has_marker) text_run(b.marker);
         if (b.replaced && b.style && !hidden(*b.style)) {
             PaintItem p;
             p.kind = Kind::Replaced;

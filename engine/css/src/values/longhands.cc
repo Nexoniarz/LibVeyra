@@ -796,8 +796,35 @@ Maybe text_decoration_line(Stream &s)
     return Value::list(ValueKind::List, std::move(items));
 }
 
+/* list-style-type: the keywords of the table, a string, or one of the common counter styles (as a CustomIdent) */
+Maybe list_style_type(Stream &s)
+{
+    size_t at = s.save();
+    if (Maybe k = keyword_of(P::ListStyleType, s))
+        return k;
+    s.restore(at);
+    if (Maybe str = consume_string(s))
+        return str;
+    static const char *const styles[] = { "lower-alpha", "lower-latin", "upper-alpha", "upper-latin", "lower-roman",
+                                          "upper-roman", "lower-greek", "decimal-leading-zero", "disc", "armenian",
+                                          "georgian", "hiragana", "katakana", "cjk-decimal" };
+    if (s.peek().type == TokenType::Ident) {
+        std::string_view w = s.peek().value;
+        for (const char *n : styles)
+            if (equal_ignoring_ascii_case(w, n)) {
+                std::string lower(w);
+                for (char &c : lower) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                s.consume_including_ws();
+                return Value::custom_ident(lower);
+            }
+    }
+    return std::nullopt;
+}
+
 Maybe parse_longhand(PropertyId id, Stream &s, const Context &ctx, LocalContext &)
 {
+    if (id == P::ListStyleType)
+        return list_style_type(s);
     if (id == P::TextDecorationLine)
         return text_decoration_line(s);
     bool ported = true;

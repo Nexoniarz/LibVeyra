@@ -417,6 +417,17 @@ int main()
         Doc d(std::string(BODY0) + "<p id=p style=\"margin:0\">ab</p></body>", 800, "p::before{content:\"xx\"} p::after{content:\"yyy\"}");
         near("before+after widen the line", d.get("p")->lines[0].runs.back().x + d.get("p")->lines[0].runs.back().width, 7 * 8);
     }
+
+    /* list markers */
+    {
+        Doc d(std::string(BODY0) + "<ol><li id=a>x</li><li id=b>y</li><li id=c style=\"list-style-type:lower-roman\">z</li></ol><ul><li id=u>q</li></ul></body>");
+        if (!d.get("a")->has_marker || d.get("a")->marker.text != "1. ") { fail++; std::printf("FAIL marker 1: '%s'\n", d.get("a")->marker.text.c_str()); }
+        if (d.get("b")->marker.text != "2. ") { fail++; std::printf("FAIL marker 2\n"); }
+        if (d.get("c")->marker.text != "iii. ") { fail++; std::printf("FAIL marker roman: '%s'\n", d.get("c")->marker.text.c_str()); }
+        if (d.get("u")->marker.text != "\xE2\x80\xA2 ") { fail++; std::printf("FAIL bullet\n"); }
+        near("marker ends at the content edge", d.get("a")->marker.x + d.get("a")->marker.width, d.get("a")->content().x);
+        near("marker on first baseline", d.get("a")->marker.baseline, d.get("a")->lines[0].baseline);
+    }
     {
         /* 2,000 paragraphs of 60 words in a 600px column */
         std::string html = "<body><div id=col style=\"width:600px\">";

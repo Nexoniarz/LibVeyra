@@ -189,6 +189,67 @@ void translate(LayoutBox &b, double dx, double dy)
         l.rect.x += dx; l.rect.y += dy; l.baseline += dy;
         for (TextRun &r : l.runs) { r.x += dx; r.baseline += dy; }
     }
+    if (b.has_marker) { b.marker.x += dx; b.marker.baseline += dy; }
+}
+
+std::string roman(long n, bool upper)
+{
+    static const struct { int v; const char *s; } t[] = { { 1000, "m" }, { 900, "cm" }, { 500, "d" }, { 400, "cd" }, { 100, "c" }, { 90, "xc" },
+                                                        { 50, "l" }, { 40, "xl" }, { 10, "x" }, { 9, "ix" }, { 5, "v" }, { 4, "iv" }, { 1, "i" } };
+    if (n <= 0 || n >= 4000) return std::to_string(n);
+    std::string r;
+    for (auto &e : t) while (n >= e.v) { r += e.s; n -= e.v; }
+    if (upper) for (char &c : r) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    return r;
+}
+
+std::string alpha(long n, bool upper)
+{
+    if (n <= 0) return std::to_string(n);
+    std::string r;
+    while (n > 0) { n--; r.insert(r.begin(), static_cast<char>((upper ? 'A' : 'a') + n % 26)); }
+    return r;
+}
+
+/* the marker's text for item number n, or empty for list-style-type none */
+std::string marker_text(const Value &type, long n)
+{
+    if (type.kind == ValueKind::String) return type.text;
+    std::string name;
+    if (type.kind == ValueKind::CustomIdent) name = type.text;
+    else if (type.kind == ValueKind::Keyword) {
+        switch (type.id) {
+        case V::None: return "";
+        case V::Disc: return "\xE2\x80\xA2 ";
+        case V::Circle: return "\xE2\x97\xA6 ";
+        case V::Square: return "\xE2\x96\xAA ";
+        case V::DisclosureOpen: return "\xE2\x96\xBE ";
+        case V::DisclosureClosed: return "\xE2\x96\xB8 ";
+        default: return std::to_string(n) + ". ";
+        }
+    }
+    if (name == "lower-alpha" || name == "lower-latin") return alpha(n, false) + ". ";
+    if (name == "upper-alpha" || name == "upper-latin") return alpha(n, true) + ". ";
+    if (name == "lower-roman") return roman(n, false) + ". ";
+    if (name == "upper-roman") return roman(n, true) + ". ";
+    if (name == "decimal-leading-zero") return (n >= 0 && n < 10 ? "0" : "") + std::to_string(n) + ". ";
+    if (name == "disc") return "\xE2\x80\xA2 ";
+    return std::to_string(n) + ". ";
+}
+
+/* baseline of the first line in the box (descending into children), false if there is none */
+bool first_baseline(const LayoutBox &b, double &out, const ComputedStyle *&st, ElementHandle &node)
+{
+    if (!b.lines.empty()) {
+        const LineBox &l = b.lines[0];
+        out = l.baseline;
+        st = l.runs.empty() ? b.style : l.runs[0].style;
+        node = b.node;
+        return true;
+    }
+    for (const auto &c : b.children)
+        if (first_baseline(*c, out, st, node)) return true;
+    return false;
 }
 
 /* ---- inline items ---- */
@@ -862,6 +923,28 @@ struct Layouter {
         (void)had_content;
 
         if (!anonymous) pop_deco();
+        if (!anonymous && el && is_kw(s.get(P::Display), V::ListItem) && !is_kw(s.get(P::ListStylePosition), V::Inside)) {
+            long n = 1;
+            for (ElementHandle p = host.previous_sibling(el); p; p = host.previous_sibling(p)) {
+                const ComputedStyle *ps = style_of(p);
+                if (ps && is_kw(ps->get(P::Display), V::ListItem)) n++;
+            }
+            std::string txt = marker_text(s.get(P::ListStyleType), n);
+            double base;
+            const ComputedStyle *fs = nullptr;
+            ElementHandle fnode = nullptr;
+            if (!txt.empty() && first_baseline(b, base, fs, fnode)) {
+                b.has_marker = true;
+                b.marker.text = txt;
+                b.marker.style = &s;
+                b.marker.node = el;
+                b.marker.width = host.measure_text(txt, s);
+                b.marker.x = content_x - b.marker.width;
+                b.marker.baseline = base;
+                FontMetrics fm = metrics(s);
+                b.marker.ascent = fm.ascent; b.marker.descent = fm.descent;
+            }
+        }
         if (!bottom_open)
             flow.resolve();
         double content_top = b.border.y + b.border_width.top + b.padding.top;

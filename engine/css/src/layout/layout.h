@@ -96,6 +96,8 @@ struct LayoutBox {
     const ComputedStyle *style = nullptr;
     bool anonymous = false;
     bool inline_block = false;         /* an atomic inline, owned by the line's context */
+    bool has_marker = false;           /* a list item with an outside marker */
+    TextRun marker;                    /* its text, placed left of the first line */
     bool replaced = false;             /* the host draws the content box (an image...) */
     Rect border;                       /* the border box, absolute */
     Edges margin, border_width, padding;
