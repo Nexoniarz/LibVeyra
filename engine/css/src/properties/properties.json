@@ -1,0 +1,6493 @@
+{
+ "blink_revision": "281b1cd8e528ca574a4449695d0c1068a71a98cc",
+ "counts": {
+  "properties": 605,
+  "shorthands": 120,
+  "aliases": 119
+ },
+ "properties": [
+  {
+   "name": "animation-composition",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "replace",
+    "add",
+    "accumulate"
+   ]
+  },
+  {
+   "name": "animation-delay",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "animation-direction",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal",
+    "reverse",
+    "alternate",
+    "alternate-reverse"
+   ]
+  },
+  {
+   "name": "animation-duration",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "animation-fill-mode",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "forwards",
+    "backwards",
+    "both"
+   ]
+  },
+  {
+   "name": "animation-iteration-count",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "infinite"
+   ]
+  },
+  {
+   "name": "animation-name",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "animation-play-state",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "running",
+    "paused"
+   ]
+  },
+  {
+   "name": "animation-range-start",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "animation-range-end",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "animation-timeline",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "auto"
+   ]
+  },
+  {
+   "name": "animation-timing-function",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "linear",
+    "ease",
+    "ease-in",
+    "ease-out",
+    "ease-in-out",
+    "jump-both",
+    "jump-end",
+    "jump-none",
+    "jump-start",
+    "step-start",
+    "step-end"
+   ]
+  },
+  {
+   "name": "animation-trigger",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "AnimationTrigger",
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "timeline-trigger-name",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "TimelineTrigger",
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "timeline-trigger-activation-range-start",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "TimelineTrigger"
+  },
+  {
+   "name": "timeline-trigger-activation-range-end",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "TimelineTrigger"
+  },
+  {
+   "name": "timeline-trigger-active-range-start",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "TimelineTrigger",
+   "keywords": [
+    "auto",
+    "normal"
+   ]
+  },
+  {
+   "name": "timeline-trigger-active-range-end",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "TimelineTrigger",
+   "keywords": [
+    "auto",
+    "normal"
+   ]
+  },
+  {
+   "name": "timeline-trigger-source",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "TimelineTrigger",
+   "keywords": [
+    "none",
+    "auto"
+   ]
+  },
+  {
+   "name": "transition-delay",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "transition-duration",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "transition-property",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "transition-behavior",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal",
+    "allow-discrete"
+   ]
+  },
+  {
+   "name": "transition-timing-function",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "linear",
+    "ease",
+    "ease-in",
+    "ease-out",
+    "ease-in-out",
+    "jump-both",
+    "jump-end",
+    "jump-none",
+    "jump-start",
+    "step-start",
+    "step-end"
+   ]
+  },
+  {
+   "name": "trigger-scope",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "AnimationTrigger",
+   "keywords": [
+    "none",
+    "all"
+   ]
+  },
+  {
+   "name": "color",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "direction",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "ltr",
+    "rtl"
+   ]
+  },
+  {
+   "name": "font-family",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "font-kerning",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "normal",
+    "none"
+   ]
+  },
+  {
+   "name": "font-optical-sizing",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "none"
+   ]
+  },
+  {
+   "name": "font-palette",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "light",
+    "dark"
+   ]
+  },
+  {
+   "name": "font-size",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "xx-small",
+    "x-small",
+    "small",
+    "medium",
+    "large",
+    "x-large",
+    "xx-large",
+    "xxx-large",
+    "larger",
+    "smaller",
+    "-webkit-xxx-large"
+   ]
+  },
+  {
+   "name": "font-size-adjust",
+   "kind": "longhand",
+   "inherited": true,
+   "runtime_flag": "CSSFontSizeAdjust",
+   "keywords": [
+    "none",
+    "ex-height",
+    "cap-height",
+    "ch-width",
+    "ic-width",
+    "ic-height",
+    "from-font"
+   ]
+  },
+  {
+   "name": "font-stretch",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "ultra-condensed",
+    "extra-condensed",
+    "condensed",
+    "semi-condensed",
+    "semi-expanded",
+    "expanded",
+    "extra-expanded",
+    "ultra-expanded"
+   ]
+  },
+  {
+   "name": "font-style",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "italic",
+    "oblique"
+   ]
+  },
+  {
+   "name": "font-variant-ligatures",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "none",
+    "common-ligatures",
+    "no-common-ligatures",
+    "discretionary-ligatures",
+    "no-discretionary-ligatures",
+    "historical-ligatures",
+    "no-historical-ligatures",
+    "contextual",
+    "no-contextual"
+   ]
+  },
+  {
+   "name": "font-variant-caps",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "small-caps",
+    "all-small-caps",
+    "petite-caps",
+    "all-petite-caps",
+    "unicase",
+    "titling-caps"
+   ]
+  },
+  {
+   "name": "font-variant-east-asian",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "jis78",
+    "jis83",
+    "jis90",
+    "jis04",
+    "simplified",
+    "traditional",
+    "full-width",
+    "proportional-width",
+    "ruby"
+   ]
+  },
+  {
+   "name": "font-variant-numeric",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "lining-nums",
+    "oldstyle-nums",
+    "proportional-nums",
+    "tabular-nums",
+    "diagonal-fractions",
+    "stacked-fractions",
+    "ordinal",
+    "slashed-zero"
+   ]
+  },
+  {
+   "name": "font-variant-alternates",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal"
+   ]
+  },
+  {
+   "name": "font-weight",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "bold",
+    "bolder",
+    "lighter"
+   ]
+  },
+  {
+   "name": "font-synthesis-weight",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "none"
+   ]
+  },
+  {
+   "name": "font-synthesis-style",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "none"
+   ]
+  },
+  {
+   "name": "font-synthesis-small-caps",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "none"
+   ]
+  },
+  {
+   "name": "font-feature-settings",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal"
+   ]
+  },
+  {
+   "name": "font-variation-settings",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal"
+   ]
+  },
+  {
+   "name": "font-language-override",
+   "kind": "longhand",
+   "inherited": true,
+   "runtime_flag": "FontLanguageOverride",
+   "keywords": [
+    "normal"
+   ]
+  },
+  {
+   "name": "font-variant-emoji",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "text",
+    "emoji",
+    "unicode"
+   ]
+  },
+  {
+   "name": "font-variant-position",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "sub",
+    "super"
+   ]
+  },
+  {
+   "name": "-webkit-font-smoothing",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "none",
+    "antialiased",
+    "subpixel-antialiased"
+   ]
+  },
+  {
+   "name": "forced-color-adjust",
+   "kind": "longhand",
+   "inherited": true,
+   "runtime_flag": "ForcedColors",
+   "keywords": [
+    "auto",
+    "none",
+    "preserve-parent-color"
+   ]
+  },
+  {
+   "name": "field-sizing",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "fixed",
+    "content"
+   ]
+  },
+  {
+   "name": "-webkit-locale",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "math-depth",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "text-orientation",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "sideways",
+    "mixed",
+    "upright",
+    "sideways-right"
+   ]
+  },
+  {
+   "name": "-webkit-text-orientation",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "sideways",
+    "upright",
+    "sideways-right",
+    "vertical-right"
+   ]
+  },
+  {
+   "name": "writing-mode",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "horizontal-tb",
+    "vertical-rl",
+    "vertical-lr",
+    "sideways-rl",
+    "sideways-lr"
+   ]
+  },
+  {
+   "name": "-webkit-writing-mode",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "text-rendering",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "optimizespeed",
+    "optimizelegibility",
+    "geometricprecision"
+   ]
+  },
+  {
+   "name": "zoom",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "accent-color",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "align-content",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "align-items",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "alignment-baseline",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "baseline",
+    "alphabetic",
+    "ideographic",
+    "middle",
+    "central",
+    "mathematical",
+    "before-edge",
+    "text-before-edge",
+    "after-edge",
+    "text-after-edge",
+    "hanging"
+   ]
+  },
+  {
+   "name": "align-self",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "normal",
+    "stretch",
+    "baseline",
+    "center",
+    "start",
+    "end",
+    "flow-start",
+    "flow-end",
+    "self-start",
+    "self-end",
+    "flex-start",
+    "flex-end",
+    "anchor-center"
+   ]
+  },
+  {
+   "name": "anchor-name",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "anchor-scope",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "all"
+   ]
+  },
+  {
+   "name": "aspect-ratio",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "backdrop-filter",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "backface-visibility",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "visible",
+    "hidden"
+   ]
+  },
+  {
+   "name": "background-attachment",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "scroll",
+    "fixed",
+    "local"
+   ]
+  },
+  {
+   "name": "background-blend-mode",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal",
+    "multiply",
+    "screen",
+    "overlay",
+    "darken",
+    "lighten",
+    "color-dodge",
+    "color-burn",
+    "hard-light",
+    "soft-light",
+    "difference",
+    "exclusion",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity"
+   ]
+  },
+  {
+   "name": "background-clip",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "border-box",
+    "padding-box",
+    "content-box",
+    "text",
+    "border-area"
+   ]
+  },
+  {
+   "name": "background-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "background-image",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "background-origin",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "border-box",
+    "padding-box",
+    "content-box"
+   ]
+  },
+  {
+   "name": "background-position-x",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "background-position-y",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "background-repeat",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "background-size",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "cover",
+    "contain"
+   ]
+  },
+  {
+   "name": "baseline-shift",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "baseline",
+    "sub",
+    "super"
+   ]
+  },
+  {
+   "name": "baseline-source",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "first",
+    "last"
+   ]
+  },
+  {
+   "name": "border-bottom-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "border-bottom-left-radius",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "border-bottom-right-radius",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "border-bottom-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "hidden",
+    "inset",
+    "groove",
+    "outset",
+    "ridge",
+    "dotted",
+    "dashed",
+    "solid",
+    "double"
+   ]
+  },
+  {
+   "name": "border-bottom-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "thin",
+    "medium",
+    "thick"
+   ]
+  },
+  {
+   "name": "border-collapse",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "separate",
+    "collapse"
+   ]
+  },
+  {
+   "name": "border-image-outset",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "border-image-repeat",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "stretch",
+    "repeat",
+    "round",
+    "space"
+   ]
+  },
+  {
+   "name": "border-image-slice",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "border-image-source",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "border-image-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "border-left-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "border-left-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "hidden",
+    "inset",
+    "groove",
+    "outset",
+    "ridge",
+    "dotted",
+    "dashed",
+    "solid",
+    "double"
+   ]
+  },
+  {
+   "name": "border-left-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "thin",
+    "medium",
+    "thick"
+   ]
+  },
+  {
+   "name": "border-right-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "border-right-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "hidden",
+    "inset",
+    "groove",
+    "outset",
+    "ridge",
+    "dotted",
+    "dashed",
+    "solid",
+    "double"
+   ]
+  },
+  {
+   "name": "border-right-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "thin",
+    "medium",
+    "thick"
+   ]
+  },
+  {
+   "name": "border-top-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "border-top-left-radius",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "border-top-right-radius",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "border-top-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "hidden",
+    "inset",
+    "groove",
+    "outset",
+    "ridge",
+    "dotted",
+    "dashed",
+    "solid",
+    "double"
+   ]
+  },
+  {
+   "name": "border-top-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "thin",
+    "medium",
+    "thick"
+   ]
+  },
+  {
+   "name": "border-shape",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "CSSBorderShape",
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "bottom",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "box-decoration-break",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "slice",
+    "clone"
+   ]
+  },
+  {
+   "name": "box-shadow",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "box-sizing",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "content-box",
+    "border-box"
+   ]
+  },
+  {
+   "name": "break-after",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "avoid",
+    "avoid-column",
+    "avoid-page",
+    "column",
+    "left",
+    "page",
+    "recto",
+    "right",
+    "verso"
+   ]
+  },
+  {
+   "name": "break-before",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "avoid",
+    "avoid-column",
+    "avoid-page",
+    "column",
+    "left",
+    "page",
+    "recto",
+    "right",
+    "verso"
+   ]
+  },
+  {
+   "name": "break-inside",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "avoid",
+    "avoid-column",
+    "avoid-page"
+   ]
+  },
+  {
+   "name": "buffered-rendering",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "dynamic",
+    "static"
+   ]
+  },
+  {
+   "name": "caption-side",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "top",
+    "bottom"
+   ]
+  },
+  {
+   "name": "caret-animation",
+   "kind": "longhand",
+   "inherited": true,
+   "runtime_flag": "CSSCaretAnimation",
+   "keywords": [
+    "auto",
+    "manual"
+   ]
+  },
+  {
+   "name": "caret-color",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "caret-shape",
+   "kind": "longhand",
+   "inherited": true,
+   "runtime_flag": "CSSCaretShape",
+   "keywords": [
+    "auto",
+    "bar",
+    "block",
+    "underscore"
+   ]
+  },
+  {
+   "name": "clear",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "left",
+    "right",
+    "both",
+    "inline-start",
+    "inline-end"
+   ]
+  },
+  {
+   "name": "clip",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "clip-path",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "border-box",
+    "padding-box",
+    "content-box",
+    "margin-box",
+    "fill-box",
+    "stroke-box",
+    "view-box",
+    "none"
+   ]
+  },
+  {
+   "name": "clip-rule",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "nonzero",
+    "evenodd"
+   ]
+  },
+  {
+   "name": "color-interpolation",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "srgb",
+    "linearrgb"
+   ]
+  },
+  {
+   "name": "color-interpolation-filters",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "srgb",
+    "linearrgb"
+   ]
+  },
+  {
+   "name": "color-rendering",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "optimizespeed",
+    "optimizequality"
+   ]
+  },
+  {
+   "name": "color-scheme",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "light",
+    "dark"
+   ]
+  },
+  {
+   "name": "column-fill",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "balance",
+    "auto"
+   ]
+  },
+  {
+   "name": "contain",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "strict",
+    "content",
+    "size",
+    "layout",
+    "style",
+    "paint",
+    "inline-size"
+   ]
+  },
+  {
+   "name": "contain-intrinsic-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "contain-intrinsic-height",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "container-name",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "container-type",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal",
+    "inline-size",
+    "size",
+    "scroll-state",
+    "anchored"
+   ]
+  },
+  {
+   "name": "content",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "normal",
+    "close-quote",
+    "no-close-quote",
+    "no-open-quote",
+    "open-quote"
+   ]
+  },
+  {
+   "name": "corner-bottom-left-shape",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "notch",
+    "scoop",
+    "bevel",
+    "round",
+    "squircle",
+    "square"
+   ]
+  },
+  {
+   "name": "corner-bottom-right-shape",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "notch",
+    "scoop",
+    "bevel",
+    "round",
+    "squircle",
+    "square"
+   ]
+  },
+  {
+   "name": "corner-top-left-shape",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "notch",
+    "scoop",
+    "bevel",
+    "round",
+    "squircle",
+    "square"
+   ]
+  },
+  {
+   "name": "corner-top-right-shape",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "notch",
+    "scoop",
+    "bevel",
+    "round",
+    "squircle",
+    "square"
+   ]
+  },
+  {
+   "name": "counter-increment",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "counter-reset",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "counter-set",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "cursor",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "default",
+    "none",
+    "context-menu",
+    "help",
+    "pointer",
+    "progress",
+    "wait",
+    "cell",
+    "crosshair",
+    "text",
+    "vertical-text",
+    "alias",
+    "copy",
+    "move",
+    "no-drop",
+    "not-allowed",
+    "e-resize",
+    "n-resize",
+    "ne-resize",
+    "nw-resize",
+    "s-resize",
+    "se-resize",
+    "sw-resize",
+    "w-resize",
+    "ew-resize",
+    "ns-resize",
+    "nesw-resize",
+    "nwse-resize",
+    "col-resize",
+    "row-resize",
+    "all-scroll",
+    "zoom-in",
+    "zoom-out",
+    "grab",
+    "grabbing"
+   ]
+  },
+  {
+   "name": "cx",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "cy",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "d",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "display",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "inline",
+    "block",
+    "list-item",
+    "inline-block",
+    "table",
+    "inline-table",
+    "table-row-group",
+    "table-header-group",
+    "table-footer-group",
+    "table-row",
+    "table-column-group",
+    "table-column",
+    "table-cell",
+    "table-caption",
+    "-webkit-box",
+    "-webkit-inline-box",
+    "flex",
+    "inline-flex",
+    "grid",
+    "inline-grid",
+    "contents",
+    "flow-root",
+    "none",
+    "flow",
+    "math",
+    "ruby",
+    "ruby-text",
+    "grid-lanes",
+    "inline-grid-lanes"
+   ]
+  },
+  {
+   "name": "dominant-baseline",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "alphabetic",
+    "ideographic",
+    "middle",
+    "central",
+    "mathematical",
+    "hanging",
+    "use-script",
+    "no-change",
+    "reset-size",
+    "text-after-edge",
+    "text-before-edge"
+   ]
+  },
+  {
+   "name": "empty-cells",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "show",
+    "hide"
+   ]
+  },
+  {
+   "name": "fill",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "fill-opacity",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "fill-rule",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "nonzero",
+    "evenodd"
+   ]
+  },
+  {
+   "name": "filter",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "flex-basis",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "fit-content",
+    "min-content",
+    "max-content",
+    "content"
+   ]
+  },
+  {
+   "name": "flex-direction",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "row",
+    "row-reverse",
+    "column",
+    "column-reverse"
+   ]
+  },
+  {
+   "name": "flex-grow",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "flex-shrink",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "flex-wrap",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "nowrap",
+    "wrap",
+    "wrap-reverse",
+    "balance"
+   ]
+  },
+  {
+   "name": "flex-line-count",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "FlexWrapBalance"
+  },
+  {
+   "name": "float",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "left",
+    "right",
+    "inline-start",
+    "inline-end"
+   ]
+  },
+  {
+   "name": "flood-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "flood-opacity",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "frame-sizing",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "ResponsiveIframes",
+   "keywords": [
+    "auto",
+    "content-width",
+    "content-height",
+    "content-block-size",
+    "content-inline-size"
+   ]
+  },
+  {
+   "name": "grid-auto-columns",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "min-content",
+    "max-content"
+   ]
+  },
+  {
+   "name": "grid-auto-flow",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "row",
+    "column"
+   ]
+  },
+  {
+   "name": "grid-auto-rows",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "min-content",
+    "max-content"
+   ]
+  },
+  {
+   "name": "grid-column-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "grid-column-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "grid-row-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "grid-row-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "grid-template-areas",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "grid-template-columns",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "none",
+    "min-content",
+    "max-content"
+   ]
+  },
+  {
+   "name": "grid-template-rows",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "none",
+    "min-content",
+    "max-content"
+   ]
+  },
+  {
+   "name": "height",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "fit-content",
+    "min-content",
+    "max-content"
+   ]
+  },
+  {
+   "name": "hyphenate-limit-chars",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "interest-delay",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "interest-delay-start",
+    "interest-delay-end"
+   ]
+  },
+  {
+   "name": "interest-delay-start",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "interest-delay-end",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "hyphens",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "manual",
+    "auto"
+   ]
+  },
+  {
+   "name": "image-rendering",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "-webkit-optimize-contrast",
+    "pixelated",
+    "crisp-edges"
+   ]
+  },
+  {
+   "name": "image-orientation",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "from-image"
+   ]
+  },
+  {
+   "name": "dynamic-range-limit",
+   "kind": "longhand",
+   "inherited": true,
+   "runtime_flag": "CSSDynamicRangeLimit",
+   "keywords": [
+    "standard",
+    "no-limit",
+    "constrained"
+   ]
+  },
+  {
+   "name": "initial-letter",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "drop",
+    "normal",
+    "raise"
+   ]
+  },
+  {
+   "name": "interactivity",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "inert"
+   ]
+  },
+  {
+   "name": "interpolate-size",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "numeric-only",
+    "allow-keywords"
+   ]
+  },
+  {
+   "name": "isolation",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "isolate"
+   ]
+  },
+  {
+   "name": "justify-content",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "justify-items",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "justify-self",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "normal",
+    "stretch",
+    "baseline",
+    "center",
+    "start",
+    "end",
+    "flow-start",
+    "flow-end",
+    "self-start",
+    "self-end",
+    "flex-start",
+    "flex-end",
+    "left",
+    "right",
+    "anchor-center"
+   ]
+  },
+  {
+   "name": "left",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "letter-spacing",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal"
+   ]
+  },
+  {
+   "name": "lighting-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "line-height",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal"
+   ]
+  },
+  {
+   "name": "list-style-image",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "list-style-position",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "outside",
+    "inside"
+   ]
+  },
+  {
+   "name": "list-style-type",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "disc",
+    "circle",
+    "square",
+    "disclosure-open",
+    "disclosure-closed",
+    "decimal",
+    "none"
+   ]
+  },
+  {
+   "name": "margin-bottom",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "margin-left",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "margin-right",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "margin-top",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "margin-trim",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "MarginTrim"
+  },
+  {
+   "name": "marker-end",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "marker-mid",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "marker-start",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "mask-type",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "luminance",
+    "alpha"
+   ]
+  },
+  {
+   "name": "math-shift",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "compact"
+   ]
+  },
+  {
+   "name": "math-style",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "compact"
+   ]
+  },
+  {
+   "name": "max-height",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "max-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "min-height",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "min-content",
+    "max-content",
+    "fit-content",
+    "stretch"
+   ]
+  },
+  {
+   "name": "min-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "min-content",
+    "max-content",
+    "fit-content",
+    "stretch"
+   ]
+  },
+  {
+   "name": "mix-blend-mode",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal",
+    "multiply",
+    "screen",
+    "overlay",
+    "darken",
+    "lighten",
+    "color-dodge",
+    "color-burn",
+    "hard-light",
+    "soft-light",
+    "difference",
+    "exclusion",
+    "hue",
+    "saturation",
+    "color",
+    "luminosity",
+    "plus-lighter"
+   ]
+  },
+  {
+   "name": "object-fit",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "fill",
+    "contain",
+    "cover",
+    "none",
+    "scale-down"
+   ]
+  },
+  {
+   "name": "object-position",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "object-view-box",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "offset-anchor",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "offset-distance",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "offset-path",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "offset-position",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "normal"
+   ]
+  },
+  {
+   "name": "offset-rotate",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "reverse"
+   ]
+  },
+  {
+   "name": "opacity",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "order",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "orphans",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "outline-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "outline-offset",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "outline-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "hidden",
+    "inset",
+    "groove",
+    "outset",
+    "ridge",
+    "dotted",
+    "dashed",
+    "solid",
+    "double"
+   ]
+  },
+  {
+   "name": "outline-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "thin",
+    "medium",
+    "thick"
+   ]
+  },
+  {
+   "name": "overflow-anchor",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "visible",
+    "none",
+    "auto"
+   ]
+  },
+  {
+   "name": "overflow-wrap",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "break-word",
+    "anywhere"
+   ]
+  },
+  {
+   "name": "overflow-inline",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "overflow-block",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "overflow-clip-margin",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "border-box",
+    "content-box",
+    "padding-box"
+   ]
+  },
+  {
+   "name": "overflow-x",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "visible",
+    "hidden",
+    "scroll",
+    "auto",
+    "overlay",
+    "clip"
+   ]
+  },
+  {
+   "name": "overflow-y",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "visible",
+    "hidden",
+    "scroll",
+    "auto",
+    "overlay",
+    "clip"
+   ]
+  },
+  {
+   "name": "overscroll-behavior-inline",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "overscroll-behavior-block",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "overscroll-behavior-x",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "chain",
+    "contain",
+    "none"
+   ]
+  },
+  {
+   "name": "overscroll-behavior-y",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "chain",
+    "contain",
+    "none"
+   ]
+  },
+  {
+   "name": "padding-bottom",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "padding-left",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "padding-right",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "padding-top",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "page",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "page-margin-safety",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "CSSSafePrintableInset",
+   "keywords": [
+    "none",
+    "clamp",
+    "add"
+   ]
+  },
+  {
+   "name": "page-orientation",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "paint-order",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "fill",
+    "stroke",
+    "markers"
+   ]
+  },
+  {
+   "name": "perspective",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "perspective-origin",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "pointer-events",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "auto",
+    "stroke",
+    "fill",
+    "painted",
+    "visible",
+    "visiblestroke",
+    "visiblefill",
+    "visiblepainted",
+    "bounding-box",
+    "all"
+   ]
+  },
+  {
+   "name": "position",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "static",
+    "relative",
+    "absolute",
+    "fixed",
+    "sticky"
+   ]
+  },
+  {
+   "name": "position-anchor",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "none",
+    "normal"
+   ]
+  },
+  {
+   "name": "position-try-fallbacks",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "flip-block",
+    "flip-inline",
+    "flip-start",
+    "flip-x",
+    "flip-y"
+   ]
+  },
+  {
+   "name": "position-try-order",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal",
+    "most-width",
+    "most-height",
+    "most-block-size",
+    "most-inline-size"
+   ]
+  },
+  {
+   "name": "position-visibility",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "always",
+    "anchor-visible",
+    "anchors-visible",
+    "no-overflow"
+   ]
+  },
+  {
+   "name": "print-color-adjust",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "economy",
+    "exact"
+   ]
+  },
+  {
+   "name": "quotes",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "none"
+   ]
+  },
+  {
+   "name": "content-visibility",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "visible",
+    "auto",
+    "hidden"
+   ]
+  },
+  {
+   "name": "reading-flow",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal",
+    "flex-visual",
+    "flex-flow",
+    "grid-rows",
+    "grid-columns",
+    "grid-order",
+    "source-order"
+   ]
+  },
+  {
+   "name": "reading-order",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "resize",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "both",
+    "horizontal",
+    "vertical",
+    "block",
+    "inline"
+   ]
+  },
+  {
+   "name": "right",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "r",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "rx",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "ry",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "scroll-axis-lock",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "ScrollAxisLock",
+   "keywords": [
+    "auto",
+    "none"
+   ]
+  },
+  {
+   "name": "scroll-target-group",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "CSSScrollTargetGroup",
+   "keywords": [
+    "none",
+    "auto"
+   ]
+  },
+  {
+   "name": "scroll-marker-group",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "CSSPseudoScrollMarkers",
+   "keywords": [
+    "none",
+    "after",
+    "before"
+   ]
+  },
+  {
+   "name": "scrollbar-color",
+   "kind": "longhand",
+   "inherited": true,
+   "runtime_flag": "ScrollbarColor",
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "scrollbar-gutter",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "stable",
+    "both-edges"
+   ]
+  },
+  {
+   "name": "scrollbar-width",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "ScrollbarWidth",
+   "keywords": [
+    "auto",
+    "thin",
+    "none"
+   ]
+  },
+  {
+   "name": "scroll-behavior",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "smooth"
+   ]
+  },
+  {
+   "name": "scroll-initial-target",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "CSSScrollInitialTarget",
+   "keywords": [
+    "none",
+    "nearest"
+   ]
+  },
+  {
+   "name": "scroll-margin-block-end",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "scroll-margin-block-start",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "scroll-margin-bottom",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "scroll-margin-inline-end",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "scroll-margin-inline-start",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "scroll-margin-left",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "scroll-margin-right",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "scroll-margin-top",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "scroll-padding-block-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "scroll-padding-block-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "scroll-padding-bottom",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "scroll-padding-inline-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "scroll-padding-inline-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "scroll-padding-left",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "scroll-padding-right",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "scroll-padding-top",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "scroll-snap-align",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "start",
+    "end",
+    "center"
+   ]
+  },
+  {
+   "name": "scroll-snap-stop",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal",
+    "always",
+    "before"
+   ]
+  },
+  {
+   "name": "scroll-snap-type",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "x",
+    "y",
+    "block",
+    "inline",
+    "both",
+    "mandatory",
+    "proximity",
+    "pair"
+   ]
+  },
+  {
+   "name": "scroll-timeline-axis",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "scroll-timeline-name",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "shape-image-threshold",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "shape-margin",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "shape-outside",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "shape-rendering",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "optimizespeed",
+    "crispedges",
+    "geometricprecision"
+   ]
+  },
+  {
+   "name": "size",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "portrait",
+    "landscape"
+   ]
+  },
+  {
+   "name": "speak",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "normal",
+    "spell-out",
+    "digits",
+    "literal-punctuation",
+    "no-punctuation"
+   ]
+  },
+  {
+   "name": "stop-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "stop-opacity",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "stroke",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "context-stroke"
+   ]
+  },
+  {
+   "name": "stroke-dasharray",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "stroke-dashoffset",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "stroke-linecap",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "butt",
+    "round",
+    "square"
+   ]
+  },
+  {
+   "name": "stroke-linejoin",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "miter",
+    "bevel",
+    "round"
+   ]
+  },
+  {
+   "name": "stroke-miterlimit",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "stroke-opacity",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "stroke-width",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "table-layout",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "fixed"
+   ]
+  },
+  {
+   "name": "tab-size",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "text-align",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "left",
+    "right",
+    "center",
+    "justify",
+    "-webkit-left",
+    "-webkit-right",
+    "-webkit-center",
+    "start",
+    "end",
+    "match-parent"
+   ]
+  },
+  {
+   "name": "text-align-last",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "start",
+    "end",
+    "left",
+    "right",
+    "center",
+    "justify",
+    "match-parent"
+   ]
+  },
+  {
+   "name": "text-anchor",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "start",
+    "middle",
+    "end"
+   ]
+  },
+  {
+   "name": "text-autospace",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "no-autospace",
+    "normal"
+   ]
+  },
+  {
+   "name": "text-box",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "text-box-trim",
+    "text-box-edge"
+   ]
+  },
+  {
+   "name": "text-box-edge",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "text",
+    "cap",
+    "ex"
+   ]
+  },
+  {
+   "name": "text-box-trim",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "trim-start",
+    "trim-end",
+    "trim-both"
+   ]
+  },
+  {
+   "name": "text-combine-upright",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "all"
+   ]
+  },
+  {
+   "name": "text-decoration-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "text-decoration-line",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "underline",
+    "overline",
+    "line-through",
+    "blink",
+    "spelling-error",
+    "grammar-error"
+   ]
+  },
+  {
+   "name": "text-decoration-skip-ink",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "auto",
+    "all"
+   ]
+  },
+  {
+   "name": "text-decoration-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "solid",
+    "double",
+    "dotted",
+    "dashed",
+    "wavy"
+   ]
+  },
+  {
+   "name": "text-decoration-thickness",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "from-font"
+   ]
+  },
+  {
+   "name": "text-indent",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "text-justify",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "none",
+    "inter-word",
+    "inter-character"
+   ]
+  },
+  {
+   "name": "text-overflow",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "clip",
+    "ellipsis"
+   ]
+  },
+  {
+   "name": "text-shadow",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "text-size-adjust",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "auto"
+   ]
+  },
+  {
+   "name": "text-spacing-trim",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "space-all",
+    "space-first",
+    "trim-start"
+   ]
+  },
+  {
+   "name": "text-transform",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "capitalize",
+    "uppercase",
+    "lowercase",
+    "full-width",
+    "full-size-kana",
+    "math-auto"
+   ]
+  },
+  {
+   "name": "text-underline-offset",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "text-underline-position",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "from-font",
+    "under",
+    "left",
+    "right"
+   ]
+  },
+  {
+   "name": "timeline-scope",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "all"
+   ]
+  },
+  {
+   "name": "top",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "overlay",
+   "kind": "longhand",
+   "inherited": false,
+   "runtime_flag": "OverlayProperty",
+   "keywords": [
+    "none",
+    "auto"
+   ]
+  },
+  {
+   "name": "touch-action",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "none",
+    "pan-x",
+    "pan-left",
+    "pan-right",
+    "pan-y",
+    "pan-up",
+    "pan-down",
+    "pinch-zoom",
+    "manipulation"
+   ]
+  },
+  {
+   "name": "transform",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "transform-box",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "content-box",
+    "border-box",
+    "fill-box",
+    "stroke-box",
+    "view-box"
+   ]
+  },
+  {
+   "name": "transform-origin",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "transform-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "flat",
+    "preserve-3d"
+   ]
+  },
+  {
+   "name": "translate",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "rotate",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "scale",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "unicode-bidi",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal",
+    "embed",
+    "bidi-override",
+    "isolate",
+    "plaintext",
+    "isolate-override"
+   ]
+  },
+  {
+   "name": "vector-effect",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "non-scaling-stroke"
+   ]
+  },
+  {
+   "name": "vertical-align",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "baseline",
+    "sub",
+    "super",
+    "text-top",
+    "text-bottom",
+    "middle"
+   ]
+  },
+  {
+   "name": "view-timeline-axis",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "view-timeline-inset",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "view-timeline-name",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "view-transition-class",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "view-transition-group",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal",
+    "contain",
+    "nearest"
+   ]
+  },
+  {
+   "name": "view-transition-name",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "auto"
+   ]
+  },
+  {
+   "name": "view-transition-scope",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "all"
+   ]
+  },
+  {
+   "name": "visibility",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "visible",
+    "hidden",
+    "collapse"
+   ]
+  },
+  {
+   "name": "x",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "y",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "appearance",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "none",
+    "checkbox",
+    "radio",
+    "button",
+    "listbox",
+    "menulist",
+    "menulist-button",
+    "meter",
+    "progress-bar",
+    "searchfield",
+    "textfield",
+    "textarea",
+    "base-select"
+   ]
+  },
+  {
+   "name": "-webkit-appearance",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "appearance"
+  },
+  {
+   "name": "app-region",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-app-region",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "app-region"
+  },
+  {
+   "name": "window-drag",
+   "kind": "longhand",
+   "inherited": true,
+   "runtime_flag": "CSSWindowDrag",
+   "keywords": [
+    "none",
+    "move",
+    "no-drag"
+   ]
+  },
+  {
+   "name": "-webkit-border-horizontal-spacing",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "-webkit-border-image",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-border-vertical-spacing",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "-webkit-box-align",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "stretch",
+    "start",
+    "center",
+    "end",
+    "baseline"
+   ]
+  },
+  {
+   "name": "-webkit-box-decoration-break",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "slice",
+    "clone"
+   ]
+  },
+  {
+   "name": "-webkit-box-direction",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal",
+    "reverse"
+   ]
+  },
+  {
+   "name": "-webkit-box-flex",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-box-ordinal-group",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-box-orient",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "horizontal",
+    "vertical"
+   ]
+  },
+  {
+   "name": "-webkit-box-pack",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "start",
+    "center",
+    "end",
+    "justify"
+   ]
+  },
+  {
+   "name": "-webkit-box-reflect",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "column-count",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "column-gap",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal"
+   ]
+  },
+  {
+   "name": "row-gap",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "normal"
+   ]
+  },
+  {
+   "name": "rule-overlap",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "row-over-column",
+    "column-over-row"
+   ]
+  },
+  {
+   "name": "column-rule-break",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "normal",
+    "intersection"
+   ]
+  },
+  {
+   "name": "row-rule-break",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "normal",
+    "intersection"
+   ]
+  },
+  {
+   "name": "column-rule-inset-cap-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "overlap-join"
+   ]
+  },
+  {
+   "name": "row-rule-inset-cap-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "overlap-join"
+   ]
+  },
+  {
+   "name": "column-rule-inset-cap-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "overlap-join"
+   ]
+  },
+  {
+   "name": "row-rule-inset-cap-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "overlap-join"
+   ]
+  },
+  {
+   "name": "column-rule-inset-junction-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "overlap-join"
+   ]
+  },
+  {
+   "name": "row-rule-inset-junction-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "overlap-join"
+   ]
+  },
+  {
+   "name": "column-rule-inset-junction-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "overlap-join"
+   ]
+  },
+  {
+   "name": "row-rule-inset-junction-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "overlap-join"
+   ]
+  },
+  {
+   "name": "column-rule-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "row-rule-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "column-rule-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "hidden",
+    "inset",
+    "groove",
+    "outset",
+    "ridge",
+    "dotted",
+    "dashed",
+    "solid",
+    "double"
+   ]
+  },
+  {
+   "name": "row-rule-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "hidden",
+    "inset",
+    "groove",
+    "outset",
+    "ridge",
+    "dotted",
+    "dashed",
+    "solid",
+    "double"
+   ]
+  },
+  {
+   "name": "column-rule-visibility-items",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "all",
+    "normal",
+    "around",
+    "between"
+   ]
+  },
+  {
+   "name": "row-rule-visibility-items",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "all",
+    "normal",
+    "around",
+    "between"
+   ]
+  },
+  {
+   "name": "column-rule-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "thin",
+    "medium",
+    "thick"
+   ]
+  },
+  {
+   "name": "row-rule-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "thin",
+    "medium",
+    "thick"
+   ]
+  },
+  {
+   "name": "column-span",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "all"
+   ]
+  },
+  {
+   "name": "column-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "column-height",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "column-wrap",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "nowrap",
+    "wrap"
+   ]
+  },
+  {
+   "name": "hyphenate-character",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "-webkit-line-break",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "loose",
+    "normal",
+    "strict",
+    "after-white-space"
+   ]
+  },
+  {
+   "name": "line-break",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "loose",
+    "normal",
+    "strict",
+    "anywhere",
+    "after-white-space"
+   ]
+  },
+  {
+   "name": "-webkit-line-clamp",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "-webkit-mask-box-image-outset",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-mask-box-image-repeat",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "repeat",
+    "stretch",
+    "space",
+    "round"
+   ]
+  },
+  {
+   "name": "-webkit-mask-box-image-slice",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-mask-box-image-source",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "-webkit-mask-box-image-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "mask-mode",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "alpha",
+    "luminance",
+    "match-source"
+   ]
+  },
+  {
+   "name": "mask-clip",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-mask-clip",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "mask-clip"
+  },
+  {
+   "name": "mask-composite",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "add",
+    "subtract",
+    "intersect",
+    "exclude"
+   ]
+  },
+  {
+   "name": "-webkit-mask-composite",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "mask-composite"
+  },
+  {
+   "name": "mask-image",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "-webkit-mask-image",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "mask-image"
+  },
+  {
+   "name": "mask-origin",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-mask-origin",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "mask-origin"
+  },
+  {
+   "name": "-webkit-mask-position-x",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-mask-position-y",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "mask-repeat",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-mask-repeat",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "mask-repeat"
+  },
+  {
+   "name": "mask-size",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "contain",
+    "cover"
+   ]
+  },
+  {
+   "name": "-webkit-mask-size",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "mask-size"
+  },
+  {
+   "name": "-webkit-perspective-origin-x",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-perspective-origin-y",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-rtl-ordering",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "logical",
+    "visual"
+   ]
+  },
+  {
+   "name": "ruby-align",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "space-around",
+    "start",
+    "center",
+    "space-between"
+   ]
+  },
+  {
+   "name": "ruby-overhang",
+   "kind": "longhand",
+   "inherited": true,
+   "runtime_flag": "CSSRubyOverhang",
+   "keywords": [
+    "auto",
+    "none",
+    "spaces"
+   ]
+  },
+  {
+   "name": "-webkit-ruby-position",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "before",
+    "after"
+   ]
+  },
+  {
+   "name": "ruby-position",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "over",
+    "under"
+   ]
+  },
+  {
+   "name": "-webkit-tap-highlight-color",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "-webkit-text-combine",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "horizontal"
+   ]
+  },
+  {
+   "name": "text-emphasis-color",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "text-emphasis-position",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "text-emphasis-style",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "-webkit-text-fill-color",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "text-fit",
+   "kind": "longhand",
+   "inherited": true,
+   "runtime_flag": "CssTextFit",
+   "keywords": [
+    "none",
+    "shrink",
+    "grow"
+   ]
+  },
+  {
+   "name": "-webkit-text-security",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "disc",
+    "circle",
+    "square"
+   ]
+  },
+  {
+   "name": "-webkit-text-stroke-color",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "-webkit-text-stroke-width",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "-webkit-transform-origin-x",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-transform-origin-y",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-transform-origin-z",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-user-drag",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "none",
+    "element"
+   ]
+  },
+  {
+   "name": "-webkit-user-modify",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "read-only",
+    "read-write",
+    "read-write-plaintext-only"
+   ]
+  },
+  {
+   "name": "user-select",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "none",
+    "text",
+    "all",
+    "contain"
+   ]
+  },
+  {
+   "name": "white-space",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "white-space-collapse",
+    "text-wrap-mode"
+   ]
+  },
+  {
+   "name": "white-space-collapse",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "collapse",
+    "preserve",
+    "preserve-breaks",
+    "break-spaces"
+   ]
+  },
+  {
+   "name": "text-wrap",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "text-wrap-mode",
+    "text-wrap-style"
+   ]
+  },
+  {
+   "name": "text-wrap-mode",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "wrap",
+    "nowrap"
+   ]
+  },
+  {
+   "name": "text-wrap-style",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "auto",
+    "balance",
+    "pretty",
+    "stable"
+   ]
+  },
+  {
+   "name": "widows",
+   "kind": "longhand",
+   "inherited": true
+  },
+  {
+   "name": "width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "fit-content",
+    "min-content",
+    "max-content"
+   ]
+  },
+  {
+   "name": "will-change",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "word-break",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal",
+    "break-all",
+    "keep-all",
+    "break-word",
+    "auto-phrase"
+   ]
+  },
+  {
+   "name": "word-spacing",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "normal"
+   ]
+  },
+  {
+   "name": "z-index",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "inline-size",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "block-size",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "min-inline-size",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "min-content",
+    "max-content",
+    "fit-content",
+    "stretch"
+   ]
+  },
+  {
+   "name": "min-block-size",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto",
+    "min-content",
+    "max-content",
+    "fit-content",
+    "stretch"
+   ]
+  },
+  {
+   "name": "max-inline-size",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "max-block-size",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "margin-inline-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "margin-inline-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "margin-block-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "margin-block-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "padding-inline-start",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "padding-inline-end",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "padding-block-start",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "padding-block-end",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "border-inline-start-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "medium",
+    "thick",
+    "thin"
+   ]
+  },
+  {
+   "name": "border-inline-start-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "hidden",
+    "inset",
+    "groove",
+    "outset",
+    "ridge",
+    "dotted",
+    "dashed",
+    "solid",
+    "double"
+   ]
+  },
+  {
+   "name": "border-inline-start-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "border-inline-end-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "medium",
+    "thick",
+    "thin"
+   ]
+  },
+  {
+   "name": "border-inline-end-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "hidden",
+    "inset",
+    "groove",
+    "outset",
+    "ridge",
+    "dotted",
+    "dashed",
+    "solid",
+    "double"
+   ]
+  },
+  {
+   "name": "border-inline-end-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "border-block-start-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "medium",
+    "thick",
+    "thin"
+   ]
+  },
+  {
+   "name": "border-block-start-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "hidden",
+    "inset",
+    "groove",
+    "outset",
+    "ridge",
+    "dotted",
+    "dashed",
+    "solid",
+    "double"
+   ]
+  },
+  {
+   "name": "border-block-start-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "border-block-end-width",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "medium",
+    "thick",
+    "thin"
+   ]
+  },
+  {
+   "name": "border-block-end-style",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "hidden",
+    "inset",
+    "groove",
+    "outset",
+    "ridge",
+    "dotted",
+    "dashed",
+    "solid",
+    "double"
+   ]
+  },
+  {
+   "name": "border-block-end-color",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "currentcolor"
+   ]
+  },
+  {
+   "name": "inset-inline-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "inset-inline-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "inset-block-start",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "inset-block-end",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "auto"
+   ]
+  },
+  {
+   "name": "border-start-start-radius",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "border-start-end-radius",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "border-end-start-radius",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "border-end-end-radius",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "corner-start-start-shape",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "corner-start-end-shape",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "corner-end-start-shape",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "corner-end-end-shape",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-border-end-color",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-inline-end-color"
+  },
+  {
+   "name": "-webkit-border-end-style",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-inline-end-style"
+  },
+  {
+   "name": "-webkit-border-end-width",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-inline-end-width"
+  },
+  {
+   "name": "-webkit-border-start-color",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-inline-start-color"
+  },
+  {
+   "name": "-webkit-border-start-style",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-inline-start-style"
+  },
+  {
+   "name": "-webkit-border-start-width",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-inline-start-width"
+  },
+  {
+   "name": "-webkit-border-before-color",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-block-start-color"
+  },
+  {
+   "name": "-webkit-border-before-style",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-block-start-style"
+  },
+  {
+   "name": "-webkit-border-before-width",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-block-start-width"
+  },
+  {
+   "name": "-webkit-border-after-color",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-block-end-color"
+  },
+  {
+   "name": "-webkit-border-after-style",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-block-end-style"
+  },
+  {
+   "name": "-webkit-border-after-width",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-block-end-width"
+  },
+  {
+   "name": "-webkit-margin-end",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "margin-inline-end"
+  },
+  {
+   "name": "-webkit-margin-start",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "margin-inline-start"
+  },
+  {
+   "name": "-webkit-margin-before",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "margin-block-start"
+  },
+  {
+   "name": "-webkit-margin-after",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "margin-block-end"
+  },
+  {
+   "name": "-webkit-padding-end",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "padding-inline-end"
+  },
+  {
+   "name": "-webkit-padding-start",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "padding-inline-start"
+  },
+  {
+   "name": "-webkit-padding-before",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "padding-block-start"
+  },
+  {
+   "name": "-webkit-padding-after",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "padding-block-end"
+  },
+  {
+   "name": "-webkit-logical-width",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "inline-size"
+  },
+  {
+   "name": "-webkit-logical-height",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "block-size"
+  },
+  {
+   "name": "-webkit-min-logical-width",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "min-inline-size"
+  },
+  {
+   "name": "-webkit-min-logical-height",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "min-block-size"
+  },
+  {
+   "name": "-webkit-max-logical-width",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "max-inline-size"
+  },
+  {
+   "name": "-webkit-max-logical-height",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "max-block-size"
+  },
+  {
+   "name": "-webkit-print-color-adjust",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "print-color-adjust"
+  },
+  {
+   "name": "all",
+   "kind": "longhand",
+   "inherited": false
+  },
+  {
+   "name": "-webkit-text-decorations-in-effect",
+   "kind": "longhand",
+   "inherited": true,
+   "keywords": [
+    "none",
+    "blink",
+    "line-through",
+    "overline",
+    "underline",
+    "spelling-error",
+    "grammar-error"
+   ]
+  },
+  {
+   "name": "position-area",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none",
+    "top",
+    "bottom",
+    "center",
+    "left",
+    "right",
+    "x-start",
+    "x-end",
+    "y-start",
+    "y-end",
+    "start",
+    "end",
+    "self-start",
+    "self-end",
+    "span-all",
+    "span-left",
+    "span-right",
+    "span-x-start",
+    "span-x-end",
+    "self-x-start",
+    "self-x-end",
+    "span-self-x-start",
+    "span-self-x-end",
+    "span-top",
+    "span-bottom",
+    "span-y-start",
+    "span-y-end",
+    "self-y-start",
+    "self-y-end",
+    "span-self-y-start",
+    "span-self-y-end",
+    "block-start",
+    "block-end",
+    "span-block-start",
+    "span-block-end",
+    "inline-start",
+    "inline-end",
+    "span-inline-start",
+    "span-inline-end",
+    "self-block-start",
+    "self-block-end",
+    "span-self-block-start",
+    "span-self-block-end",
+    "self-inline-start",
+    "self-inline-end",
+    "span-self-inline-start",
+    "span-self-inline-end",
+    "span-start",
+    "span-end",
+    "span-self-start",
+    "span-self-end"
+   ]
+  },
+  {
+   "name": "animation",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "animation-duration",
+    "animation-timing-function",
+    "animation-delay",
+    "animation-iteration-count",
+    "animation-direction",
+    "animation-fill-mode",
+    "animation-play-state",
+    "animation-name",
+    "animation-timeline",
+    "animation-range-start",
+    "animation-range-end"
+   ]
+  },
+  {
+   "name": "animation-range",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "animation-range-start",
+    "animation-range-end"
+   ]
+  },
+  {
+   "name": "background",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "background-image",
+    "background-position-x",
+    "background-position-y",
+    "background-size",
+    "background-repeat",
+    "background-attachment",
+    "background-origin",
+    "background-clip",
+    "background-color"
+   ]
+  },
+  {
+   "name": "background-position",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "background-position-x",
+    "background-position-y"
+   ]
+  },
+  {
+   "name": "border",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-top-color",
+    "border-top-style",
+    "border-top-width",
+    "border-right-color",
+    "border-right-style",
+    "border-right-width",
+    "border-bottom-color",
+    "border-bottom-style",
+    "border-bottom-width",
+    "border-left-color",
+    "border-left-style",
+    "border-left-width",
+    "border-image-source",
+    "border-image-slice",
+    "border-image-width",
+    "border-image-outset",
+    "border-image-repeat"
+   ]
+  },
+  {
+   "name": "border-block",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-block-start-color",
+    "border-block-start-style",
+    "border-block-start-width",
+    "border-block-end-color",
+    "border-block-end-style",
+    "border-block-end-width"
+   ]
+  },
+  {
+   "name": "border-block-color",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-block-start-color",
+    "border-block-end-color"
+   ]
+  },
+  {
+   "name": "border-block-end",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-block-end-width",
+    "border-block-end-style",
+    "border-block-end-color"
+   ]
+  },
+  {
+   "name": "border-block-start",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-block-start-width",
+    "border-block-start-style",
+    "border-block-start-color"
+   ]
+  },
+  {
+   "name": "border-block-style",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-block-start-style",
+    "border-block-end-style"
+   ]
+  },
+  {
+   "name": "border-block-width",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-block-start-width",
+    "border-block-end-width"
+   ]
+  },
+  {
+   "name": "border-bottom",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-bottom-width",
+    "border-bottom-style",
+    "border-bottom-color"
+   ]
+  },
+  {
+   "name": "border-color",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-top-color",
+    "border-right-color",
+    "border-bottom-color",
+    "border-left-color"
+   ]
+  },
+  {
+   "name": "border-image",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-image-source",
+    "border-image-slice",
+    "border-image-width",
+    "border-image-outset",
+    "border-image-repeat"
+   ],
+   "keywords": [
+    "none",
+    "repeat",
+    "stretch",
+    "space",
+    "round"
+   ]
+  },
+  {
+   "name": "border-inline",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-inline-start-color",
+    "border-inline-start-style",
+    "border-inline-start-width",
+    "border-inline-end-color",
+    "border-inline-end-style",
+    "border-inline-end-width"
+   ]
+  },
+  {
+   "name": "border-inline-color",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-inline-start-color",
+    "border-inline-end-color"
+   ]
+  },
+  {
+   "name": "border-inline-end",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-inline-end-width",
+    "border-inline-end-style",
+    "border-inline-end-color"
+   ]
+  },
+  {
+   "name": "border-inline-start",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-inline-start-width",
+    "border-inline-start-style",
+    "border-inline-start-color"
+   ]
+  },
+  {
+   "name": "border-inline-style",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-inline-start-style",
+    "border-inline-end-style"
+   ]
+  },
+  {
+   "name": "border-inline-width",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-inline-start-width",
+    "border-inline-end-width"
+   ]
+  },
+  {
+   "name": "border-left",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-left-width",
+    "border-left-style",
+    "border-left-color"
+   ]
+  },
+  {
+   "name": "border-radius",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-top-left-radius",
+    "border-top-right-radius",
+    "border-bottom-right-radius",
+    "border-bottom-left-radius"
+   ]
+  },
+  {
+   "name": "border-right",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-right-width",
+    "border-right-style",
+    "border-right-color"
+   ]
+  },
+  {
+   "name": "border-spacing",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "-webkit-border-horizontal-spacing",
+    "-webkit-border-vertical-spacing"
+   ]
+  },
+  {
+   "name": "border-style",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-top-style",
+    "border-right-style",
+    "border-bottom-style",
+    "border-left-style"
+   ],
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "border-top",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-top-width",
+    "border-top-style",
+    "border-top-color"
+   ]
+  },
+  {
+   "name": "border-width",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "border-top-width",
+    "border-right-width",
+    "border-bottom-width",
+    "border-left-width"
+   ]
+  },
+  {
+   "name": "column-rule-inset-cap",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-inset-cap-start",
+    "column-rule-inset-cap-end"
+   ]
+  },
+  {
+   "name": "column-rule-inset-end",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-inset-cap-end",
+    "column-rule-inset-junction-end"
+   ]
+  },
+  {
+   "name": "column-rule-inset-start",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-inset-cap-start",
+    "column-rule-inset-junction-start"
+   ]
+  },
+  {
+   "name": "column-rule-inset-junction",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-inset-junction-start",
+    "column-rule-inset-junction-end"
+   ]
+  },
+  {
+   "name": "contain-intrinsic-inline-size",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "contain-intrinsic-block-size",
+   "kind": "longhand",
+   "inherited": false,
+   "keywords": [
+    "none"
+   ]
+  },
+  {
+   "name": "contain-intrinsic-size",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "contain-intrinsic-width",
+    "contain-intrinsic-height"
+   ]
+  },
+  {
+   "name": "container",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "container-name",
+    "container-type"
+   ]
+  },
+  {
+   "name": "corner-top-shape",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "corner-top-left-shape",
+    "corner-top-right-shape"
+   ]
+  },
+  {
+   "name": "corner-right-shape",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "corner-top-right-shape",
+    "corner-bottom-right-shape"
+   ]
+  },
+  {
+   "name": "corner-bottom-shape",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "corner-bottom-left-shape",
+    "corner-bottom-right-shape"
+   ]
+  },
+  {
+   "name": "corner-left-shape",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "corner-top-left-shape",
+    "corner-bottom-left-shape"
+   ]
+  },
+  {
+   "name": "corner-block-start-shape",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "corner-start-start-shape",
+    "corner-start-end-shape"
+   ]
+  },
+  {
+   "name": "corner-block-end-shape",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "corner-end-start-shape",
+    "corner-end-end-shape"
+   ]
+  },
+  {
+   "name": "corner-inline-start-shape",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "corner-start-start-shape",
+    "corner-end-start-shape"
+   ]
+  },
+  {
+   "name": "corner-inline-end-shape",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "corner-start-end-shape",
+    "corner-end-end-shape"
+   ]
+  },
+  {
+   "name": "corner-shape",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "corner-top-left-shape",
+    "corner-top-right-shape",
+    "corner-bottom-right-shape",
+    "corner-bottom-left-shape"
+   ]
+  },
+  {
+   "name": "flex",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "flex-grow",
+    "flex-shrink",
+    "flex-basis"
+   ]
+  },
+  {
+   "name": "flex-flow",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "flex-direction",
+    "flex-wrap"
+   ]
+  },
+  {
+   "name": "font",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "font-style",
+    "font-variant-ligatures",
+    "font-variant-caps",
+    "font-variant-numeric",
+    "font-variant-east-asian",
+    "font-variant-alternates",
+    "font-variant-position",
+    "font-variant-emoji",
+    "font-weight",
+    "font-stretch",
+    "font-size",
+    "line-height",
+    "font-family",
+    "font-optical-sizing",
+    "font-size-adjust",
+    "font-kerning",
+    "font-feature-settings",
+    "font-variation-settings",
+    "font-language-override"
+   ]
+  },
+  {
+   "name": "font-variant",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "font-variant-ligatures",
+    "font-variant-caps",
+    "font-variant-alternates",
+    "font-variant-numeric",
+    "font-variant-east-asian",
+    "font-variant-position",
+    "font-variant-emoji"
+   ]
+  },
+  {
+   "name": "font-synthesis",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "font-synthesis-weight",
+    "font-synthesis-style",
+    "font-synthesis-small-caps"
+   ]
+  },
+  {
+   "name": "grid",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "grid-template-rows",
+    "grid-template-columns",
+    "grid-template-areas",
+    "grid-auto-flow",
+    "grid-auto-rows",
+    "grid-auto-columns"
+   ]
+  },
+  {
+   "name": "place-content",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "align-content",
+    "justify-content"
+   ]
+  },
+  {
+   "name": "place-items",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "align-items",
+    "justify-items"
+   ]
+  },
+  {
+   "name": "place-self",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "align-self",
+    "justify-self"
+   ]
+  },
+  {
+   "name": "gap",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "row-gap",
+    "column-gap"
+   ]
+  },
+  {
+   "name": "grid-area",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "grid-row-start",
+    "grid-column-start",
+    "grid-row-end",
+    "grid-column-end"
+   ]
+  },
+  {
+   "name": "grid-column",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "grid-column-start",
+    "grid-column-end"
+   ]
+  },
+  {
+   "name": "grid-row",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "grid-row-start",
+    "grid-row-end"
+   ]
+  },
+  {
+   "name": "grid-template",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "grid-template-rows",
+    "grid-template-columns",
+    "grid-template-areas"
+   ]
+  },
+  {
+   "name": "inset",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "top",
+    "right",
+    "bottom",
+    "left"
+   ]
+  },
+  {
+   "name": "inset-block",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "inset-block-start",
+    "inset-block-end"
+   ]
+  },
+  {
+   "name": "inset-inline",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "inset-inline-start",
+    "inset-inline-end"
+   ]
+  },
+  {
+   "name": "list-style",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "list-style-position",
+    "list-style-image",
+    "list-style-type"
+   ]
+  },
+  {
+   "name": "margin",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "margin-top",
+    "margin-right",
+    "margin-bottom",
+    "margin-left"
+   ]
+  },
+  {
+   "name": "margin-block",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "margin-block-start",
+    "margin-block-end"
+   ]
+  },
+  {
+   "name": "margin-inline",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "margin-inline-start",
+    "margin-inline-end"
+   ]
+  },
+  {
+   "name": "marker",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "marker-start",
+    "marker-mid",
+    "marker-end"
+   ]
+  },
+  {
+   "name": "offset",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "offset-position",
+    "offset-path",
+    "offset-distance",
+    "offset-rotate",
+    "offset-anchor"
+   ]
+  },
+  {
+   "name": "outline",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "outline-color",
+    "outline-style",
+    "outline-width"
+   ],
+   "keywords": [
+    "auto",
+    "none",
+    "inset",
+    "groove",
+    "ridge",
+    "outset",
+    "dotted",
+    "dashed",
+    "solid",
+    "double",
+    "medium",
+    "thick",
+    "thin"
+   ]
+  },
+  {
+   "name": "overflow",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "overflow-x",
+    "overflow-y"
+   ]
+  },
+  {
+   "name": "overscroll-behavior",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "overscroll-behavior-x",
+    "overscroll-behavior-y"
+   ],
+   "keywords": [
+    "auto",
+    "none",
+    "contain"
+   ]
+  },
+  {
+   "name": "padding",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "padding-top",
+    "padding-right",
+    "padding-bottom",
+    "padding-left"
+   ]
+  },
+  {
+   "name": "padding-block",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "padding-block-start",
+    "padding-block-end"
+   ]
+  },
+  {
+   "name": "padding-inline",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "padding-inline-start",
+    "padding-inline-end"
+   ]
+  },
+  {
+   "name": "page-break-after",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "break-after"
+   ]
+  },
+  {
+   "name": "page-break-before",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "break-before"
+   ],
+   "keywords": [
+    "auto",
+    "left",
+    "right",
+    "always",
+    "avoid"
+   ]
+  },
+  {
+   "name": "page-break-inside",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "break-inside"
+   ]
+  },
+  {
+   "name": "position-try",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "position-try-order",
+    "position-try-fallbacks"
+   ]
+  },
+  {
+   "name": "row-rule-inset-cap",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "row-rule-inset-cap-start",
+    "row-rule-inset-cap-end"
+   ]
+  },
+  {
+   "name": "row-rule-inset-end",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "row-rule-inset-cap-end",
+    "row-rule-inset-junction-end"
+   ]
+  },
+  {
+   "name": "row-rule-inset-start",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "row-rule-inset-cap-start",
+    "row-rule-inset-junction-start"
+   ]
+  },
+  {
+   "name": "row-rule-inset-junction",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "row-rule-inset-junction-start",
+    "row-rule-inset-junction-end"
+   ]
+  },
+  {
+   "name": "rule",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-width",
+    "column-rule-style",
+    "column-rule-color",
+    "row-rule-width",
+    "row-rule-style",
+    "row-rule-color"
+   ]
+  },
+  {
+   "name": "rule-break",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "row-rule-break",
+    "column-rule-break"
+   ]
+  },
+  {
+   "name": "rule-color",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-color",
+    "row-rule-color"
+   ]
+  },
+  {
+   "name": "rule-inset-cap",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "row-rule-inset-cap-start",
+    "row-rule-inset-cap-end",
+    "column-rule-inset-cap-start",
+    "column-rule-inset-cap-end"
+   ]
+  },
+  {
+   "name": "rule-inset-junction",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "row-rule-inset-junction-start",
+    "row-rule-inset-junction-end",
+    "column-rule-inset-junction-start",
+    "column-rule-inset-junction-end"
+   ]
+  },
+  {
+   "name": "rule-inset-end",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-inset-cap-end",
+    "column-rule-inset-junction-end",
+    "row-rule-inset-cap-end",
+    "row-rule-inset-junction-end"
+   ]
+  },
+  {
+   "name": "rule-inset-start",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-inset-cap-start",
+    "column-rule-inset-junction-start",
+    "row-rule-inset-cap-start",
+    "row-rule-inset-junction-start"
+   ]
+  },
+  {
+   "name": "column-rule-inset",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-inset-cap-start",
+    "column-rule-inset-cap-end",
+    "column-rule-inset-junction-start",
+    "column-rule-inset-junction-end"
+   ]
+  },
+  {
+   "name": "row-rule-inset",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "row-rule-inset-cap-start",
+    "row-rule-inset-cap-end",
+    "row-rule-inset-junction-start",
+    "row-rule-inset-junction-end"
+   ]
+  },
+  {
+   "name": "rule-inset",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "row-rule-inset-cap-start",
+    "row-rule-inset-cap-end",
+    "row-rule-inset-junction-start",
+    "row-rule-inset-junction-end",
+    "column-rule-inset-cap-start",
+    "column-rule-inset-cap-end",
+    "column-rule-inset-junction-start",
+    "column-rule-inset-junction-end"
+   ]
+  },
+  {
+   "name": "rule-width",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-width",
+    "row-rule-width"
+   ]
+  },
+  {
+   "name": "rule-style",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-style",
+    "row-rule-style"
+   ]
+  },
+  {
+   "name": "rule-visibility-items",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-visibility-items",
+    "row-rule-visibility-items"
+   ]
+  },
+  {
+   "name": "scroll-margin",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "scroll-margin-top",
+    "scroll-margin-right",
+    "scroll-margin-bottom",
+    "scroll-margin-left"
+   ]
+  },
+  {
+   "name": "scroll-margin-block",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "scroll-margin-block-start",
+    "scroll-margin-block-end"
+   ]
+  },
+  {
+   "name": "scroll-margin-inline",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "scroll-margin-inline-start",
+    "scroll-margin-inline-end"
+   ]
+  },
+  {
+   "name": "scroll-padding",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "scroll-padding-top",
+    "scroll-padding-right",
+    "scroll-padding-bottom",
+    "scroll-padding-left"
+   ]
+  },
+  {
+   "name": "scroll-padding-block",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "scroll-padding-block-start",
+    "scroll-padding-block-end"
+   ]
+  },
+  {
+   "name": "scroll-padding-inline",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "scroll-padding-inline-start",
+    "scroll-padding-inline-end"
+   ]
+  },
+  {
+   "name": "scroll-timeline",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "scroll-timeline-name",
+    "scroll-timeline-axis"
+   ]
+  },
+  {
+   "name": "text-decoration",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "text-decoration-line",
+    "text-decoration-thickness",
+    "text-decoration-style",
+    "text-decoration-color"
+   ]
+  },
+  {
+   "name": "transition",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "transition-property",
+    "transition-duration",
+    "transition-timing-function",
+    "transition-delay",
+    "transition-behavior"
+   ]
+  },
+  {
+   "name": "view-timeline",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "view-timeline-name",
+    "view-timeline-axis",
+    "view-timeline-inset"
+   ]
+  },
+  {
+   "name": "-webkit-border-after",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-block-end"
+  },
+  {
+   "name": "-webkit-border-before",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-block-start"
+  },
+  {
+   "name": "-webkit-border-end",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-inline-end"
+  },
+  {
+   "name": "-webkit-border-start",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-inline-start"
+  },
+  {
+   "name": "-webkit-column-break-after",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "break-after"
+   ]
+  },
+  {
+   "name": "-webkit-column-break-before",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "break-before"
+   ]
+  },
+  {
+   "name": "-webkit-column-break-inside",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "break-inside"
+   ]
+  },
+  {
+   "name": "column-rule",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-rule-width",
+    "column-rule-style",
+    "column-rule-color"
+   ]
+  },
+  {
+   "name": "row-rule",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "row-rule-width",
+    "row-rule-style",
+    "row-rule-color"
+   ]
+  },
+  {
+   "name": "columns",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "column-width",
+    "column-count",
+    "column-height",
+    "column-wrap"
+   ]
+  },
+  {
+   "name": "mask",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "mask-image",
+    "-webkit-mask-position-x",
+    "-webkit-mask-position-y",
+    "mask-size",
+    "mask-repeat",
+    "mask-origin",
+    "mask-clip",
+    "mask-composite",
+    "mask-mode"
+   ]
+  },
+  {
+   "name": "-webkit-mask",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "mask"
+  },
+  {
+   "name": "-webkit-mask-box-image",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "-webkit-mask-box-image-source",
+    "-webkit-mask-box-image-slice",
+    "-webkit-mask-box-image-width",
+    "-webkit-mask-box-image-outset",
+    "-webkit-mask-box-image-repeat"
+   ]
+  },
+  {
+   "name": "mask-position",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "-webkit-mask-position-x",
+    "-webkit-mask-position-y"
+   ]
+  },
+  {
+   "name": "-webkit-mask-position",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "mask-position"
+  },
+  {
+   "name": "text-emphasis",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "text-emphasis-style",
+    "text-emphasis-color"
+   ]
+  },
+  {
+   "name": "timeline-trigger",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "timeline-trigger-name",
+    "timeline-trigger-source",
+    "timeline-trigger-activation-range-start",
+    "timeline-trigger-activation-range-end",
+    "timeline-trigger-active-range-start",
+    "timeline-trigger-active-range-end"
+   ],
+   "runtime_flag": "TimelineTrigger"
+  },
+  {
+   "name": "timeline-trigger-activation-range",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "timeline-trigger-activation-range-start",
+    "timeline-trigger-activation-range-end"
+   ],
+   "runtime_flag": "TimelineTrigger"
+  },
+  {
+   "name": "timeline-trigger-active-range",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "timeline-trigger-active-range-start",
+    "timeline-trigger-active-range-end"
+   ],
+   "runtime_flag": "TimelineTrigger"
+  },
+  {
+   "name": "-webkit-text-stroke",
+   "kind": "shorthand",
+   "inherited": false,
+   "longhands": [
+    "-webkit-text-stroke-width",
+    "-webkit-text-stroke-color"
+   ]
+  },
+  {
+   "name": "-epub-caption-side",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "caption-side"
+  },
+  {
+   "name": "-epub-text-combine",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "-webkit-text-combine"
+  },
+  {
+   "name": "-epub-text-emphasis",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "text-emphasis"
+  },
+  {
+   "name": "-epub-text-emphasis-color",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "text-emphasis-color"
+  },
+  {
+   "name": "-epub-text-emphasis-style",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "text-emphasis-style"
+  },
+  {
+   "name": "-epub-text-orientation",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "-webkit-text-orientation"
+  },
+  {
+   "name": "-epub-text-transform",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "text-transform"
+  },
+  {
+   "name": "-epub-word-break",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "word-break"
+  },
+  {
+   "name": "-epub-writing-mode",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "-webkit-writing-mode"
+  },
+  {
+   "name": "-webkit-align-content",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "align-content"
+  },
+  {
+   "name": "-webkit-align-items",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "align-items"
+  },
+  {
+   "name": "-webkit-align-self",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "align-self"
+  },
+  {
+   "name": "-webkit-animation",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "animation"
+  },
+  {
+   "name": "-webkit-animation-delay",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "animation-delay"
+  },
+  {
+   "name": "-webkit-animation-direction",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "animation-direction"
+  },
+  {
+   "name": "-webkit-animation-duration",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "animation-duration"
+  },
+  {
+   "name": "-webkit-animation-fill-mode",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "animation-fill-mode"
+  },
+  {
+   "name": "-webkit-animation-iteration-count",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "animation-iteration-count"
+  },
+  {
+   "name": "-webkit-animation-name",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "animation-name"
+  },
+  {
+   "name": "-webkit-animation-play-state",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "animation-play-state"
+  },
+  {
+   "name": "-webkit-animation-timing-function",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "animation-timing-function"
+  },
+  {
+   "name": "-webkit-backface-visibility",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "backface-visibility"
+  },
+  {
+   "name": "-webkit-background-clip",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "background-clip"
+  },
+  {
+   "name": "-webkit-background-origin",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "background-origin"
+  },
+  {
+   "name": "-webkit-background-size",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "background-size"
+  },
+  {
+   "name": "-webkit-border-bottom-left-radius",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-bottom-left-radius"
+  },
+  {
+   "name": "-webkit-border-bottom-right-radius",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-bottom-right-radius"
+  },
+  {
+   "name": "-webkit-border-radius",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-radius"
+  },
+  {
+   "name": "-webkit-border-top-left-radius",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-top-left-radius"
+  },
+  {
+   "name": "-webkit-border-top-right-radius",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "border-top-right-radius"
+  },
+  {
+   "name": "-webkit-box-shadow",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "box-shadow"
+  },
+  {
+   "name": "-webkit-box-sizing",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "box-sizing"
+  },
+  {
+   "name": "-webkit-clip-path",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "clip-path"
+  },
+  {
+   "name": "-webkit-column-count",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "column-count"
+  },
+  {
+   "name": "-webkit-column-gap",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "column-gap"
+  },
+  {
+   "name": "-webkit-column-rule",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "column-rule"
+  },
+  {
+   "name": "-webkit-column-rule-color",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "column-rule-color"
+  },
+  {
+   "name": "-webkit-column-rule-style",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "column-rule-style"
+  },
+  {
+   "name": "-webkit-column-rule-width",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "column-rule-width"
+  },
+  {
+   "name": "-webkit-column-span",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "column-span"
+  },
+  {
+   "name": "-webkit-column-width",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "column-width"
+  },
+  {
+   "name": "-webkit-columns",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "columns"
+  },
+  {
+   "name": "-webkit-filter",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "filter"
+  },
+  {
+   "name": "-webkit-flex",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "flex"
+  },
+  {
+   "name": "-webkit-flex-basis",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "flex-basis"
+  },
+  {
+   "name": "-webkit-flex-direction",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "flex-direction"
+  },
+  {
+   "name": "-webkit-flex-flow",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "flex-flow"
+  },
+  {
+   "name": "-webkit-flex-grow",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "flex-grow"
+  },
+  {
+   "name": "-webkit-flex-shrink",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "flex-shrink"
+  },
+  {
+   "name": "-webkit-flex-wrap",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "flex-wrap"
+  },
+  {
+   "name": "-webkit-font-feature-settings",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "font-feature-settings"
+  },
+  {
+   "name": "-webkit-hyphenate-character",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "hyphenate-character"
+  },
+  {
+   "name": "-webkit-justify-content",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "justify-content"
+  },
+  {
+   "name": "-webkit-opacity",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "opacity"
+  },
+  {
+   "name": "-webkit-order",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "order"
+  },
+  {
+   "name": "-webkit-perspective",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "perspective"
+  },
+  {
+   "name": "-webkit-perspective-origin",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "perspective-origin"
+  },
+  {
+   "name": "-webkit-shape-image-threshold",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "shape-image-threshold"
+  },
+  {
+   "name": "-webkit-shape-margin",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "shape-margin"
+  },
+  {
+   "name": "-webkit-shape-outside",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "shape-outside"
+  },
+  {
+   "name": "-webkit-text-emphasis",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "text-emphasis"
+  },
+  {
+   "name": "-webkit-text-emphasis-color",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "text-emphasis-color"
+  },
+  {
+   "name": "-webkit-text-emphasis-position",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "text-emphasis-position"
+  },
+  {
+   "name": "-webkit-text-emphasis-style",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "text-emphasis-style"
+  },
+  {
+   "name": "-webkit-text-size-adjust",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "text-size-adjust"
+  },
+  {
+   "name": "-webkit-transform",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "transform"
+  },
+  {
+   "name": "-webkit-transform-origin",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "transform-origin"
+  },
+  {
+   "name": "-webkit-transform-style",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "transform-style"
+  },
+  {
+   "name": "-webkit-transition",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "transition"
+  },
+  {
+   "name": "-webkit-transition-delay",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "transition-delay"
+  },
+  {
+   "name": "-webkit-transition-duration",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "transition-duration"
+  },
+  {
+   "name": "-webkit-transition-property",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "transition-property"
+  },
+  {
+   "name": "-webkit-transition-timing-function",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "transition-timing-function"
+  },
+  {
+   "name": "-webkit-user-select",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "user-select"
+  },
+  {
+   "name": "word-wrap",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "overflow-wrap"
+  },
+  {
+   "name": "grid-column-gap",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "column-gap"
+  },
+  {
+   "name": "grid-row-gap",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "row-gap"
+  },
+  {
+   "name": "grid-gap",
+   "kind": "alias",
+   "inherited": false,
+   "alias_for": "gap"
+  }
+ ]
+}
