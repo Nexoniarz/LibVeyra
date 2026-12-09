@@ -36,24 +36,40 @@ writing mode, `bold` as 700, borders with no style at 0 width. Percentages and `
 layout. `currentcolor` stays a keyword in border and text-decoration colors: resolve it against
 `color`.
 
-## What it does not do yet
+## What is in, and what is not
 
-- List markers: outside only, numbered by preceding list-item siblings (no `start`, `reversed`, `value`, `counter-*`; `inside` is not laid out). Generated content: only inline `::before`/`::after` strings and quotes (no counters, attr(), list markers or block-level pseudos).
+In (details in the sections below): the whole style pipeline (cascade with layers, nesting, `@media`, `@supports`,
+`@container`, custom properties, computed values), layout (block with margin collapsing, inline, floats, flex, grid,
+tables incl. fixed layout, `<col>` and collapsed borders, multi-column, positioned and sticky boxes, replaced elements,
+lists with markers and counters, generated content), painting into a display list (backgrounds, gradients, borders,
+border-image, radii, shadows, text and decorations, clips, opacity, transforms, filters, blend modes, masks,
+clip-path, outlines), animations and transitions, `@font-face` / `@import` hand-off, a C API, incremental restyle.
+
+Not yet:
+
+- Bidirectional text and vertical writing modes in layout (the cascade knows them).
+- Grid: subgrid, masonry, baseline alignment, auto margins on items.
+- Floats: BFC boxes avoiding floats beside them, floats in intrinsic widths, `shape-outside`.
+- Multi-column: `column-span`, fragmentation control (`break-*`). Page media (`@page`).
+- `preserve-3d` depth sorting; `mask-composite`; `transition-behavior: allow-discrete`; scroll/view timelines.
+- `@scope`, `@starting-style`, `@property` registration, `@function`.
+- `style()` and `scroll-state()` container queries, container query units.
+- 115 of 637 properties have no value grammar yet (SVG presentation properties, anchor positioning, `offset-*`,
+  `text-emphasis`, `shape-outside`...; see `css-engine.md`).
+- Speed: about 11 µs per element for a full style pass on a 20,000-element test with 800 rules (Release);
+  layout of 14,000 lines takes about 28 ms. No style sharing between siblings yet.
+
+## Feature notes
+
 - Floats: left/right placement, line shortening, `clear`, containment in block formatting contexts. Not yet: boxes that establish a BFC avoiding floats beside them, floats in intrinsic (shrink-to-fit) widths, `shape-outside`.
 - `@container`: size queries (width, height, inline-size, block-size, aspect-ratio, orientation, ranges, and/or/not, named containers) against `container-type`/`container-name` ancestors. `Engine::layout(host, root, w, h)` restyles and lays out repeatedly until container sizes settle (max 4 passes). Not yet: `style()` and `scroll-state()` queries (false), container query units (`cqw`...).
 - Tables with `border-collapse: collapse`: shared edges resolve to the strongest border (hidden wins; then width, then style), split in half between the cells; outer edges give the whole border to the cell and the table has none. Row, row-group and column borders do not take part.
 - Counters: `counter-reset/-increment/-set`, `counter()`, `counters()`, `attr()` in `::before`/`::after` content (computed in one document-order pass on first use; spec sibling scoping). Lists: `list-style-position: inside`, `start`, `reversed` and `value`. Tables: `table-layout: fixed` (with a specified width) and `<col>` widths. Flex `align-items: baseline` (row, first baseline). Not yet: counters in `::marker`, `content: url()` in generated boxes, (no collapsed-border merging at the table's outer edge half-widths: outer edges take the whole border and the table keeps none).
 - Multi-column: `column-count`, `column-width`, `column-gap`, balanced and fixed-height fill, `column-rule`. Splits happen at line and box boundaries; boxes straddling a break keep their first-column rect; no `column-span`, no `break-*` control.
 - `vertical-align` (sub, super, middle, lengths, %), `aspect-ratio`, `width: fit-content(<length>)`. Not yet: `text-top`/`top`/`bottom` alignment.
-- Tables: automatic layout with colspan/rowspan, border-spacing, captions, thead/tfoot ordering, vertical-align top/middle/bottom, specified cell widths (px and %). `border-collapse: collapse` is approximated (spacing 0, borders not merged); no `table-layout: fixed`, `<col>` widths, row-group backgrounds or baseline alignment.
 - Grid: explicit and implicit tracks (px, %, fr, auto, min/max-content, minmax, fit-content, repeat incl. auto-fill/fit), named lines and `grid-template-areas`, line/span/area placement, auto-placement (row/column, dense), gaps, justify/align items/self/content. Not yet: subgrid, masonry, baseline alignment, auto margins on items, `fr` with indefinite space is approximate, items with negative line numbers before the explicit grid.
-- Layout beyond block, inline, flex, positioning, floats, tables and grid: no images or
-  other replaced elements yet. Transforms and filters are parsed but not applied.
-- `@import` (the host loads the sheet and calls `add_stylesheet` in order), `@font-face`,
-  `@keyframes` playback, transitions, `@container`, `@scope`, `@starting-style`.
-- Incremental restyle: `restyle()` styles the whole subtree. (About 11 µs/element on a 20,000
-  element test with 800 rules, Release build; no invalidation yet.)
-- 145 of 637 properties have no value grammar (see `css-engine.md`).
+- Tables: automatic layout with colspan/rowspan, border-spacing, captions, thead/tfoot ordering, vertical-align top/middle/bottom, specified cell widths (px and %). Not yet: row-group backgrounds, baseline alignment.
+- List markers: outside and inside, numbered by the list's `start`, `reversed` and `value`; counters and `attr()` in `::before`/`::after`. Not yet: block-level pseudos, `::marker` content.
 
 ## Layout
 
@@ -86,8 +102,8 @@ ellipse, polygon; `path()` and `url()` are not clipped). `transform_matrix()` an
 
 Styles share values with their parent and with a global initial-value table, so an element
 that declares little costs little. The rule set is indexed by id, class and tag of each rule's
-rightmost compound. The next speedups are an ancestor bloom filter for descendant selectors and
-reusing a parent's style for children that match no rule.
+rightmost compound. Pseudo-element rules are indexed apart, so an element's own cascade never sees them. The next speedups are an
+ancestor bloom filter for descendant selectors and sharing styles between matching siblings.
 
 ## Animations and transitions
 
