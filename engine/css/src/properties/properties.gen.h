@@ -643,11 +643,23 @@ enum class PropertyId : uint16_t {
     BorderInlineStartRadius,
     BorderInlineEndRadius,
     TextSpacing,
+    TextDecorationInset,
+    TextDecorationSkipSpaces,
+    TextAutospaceSize,
+    WhiteSpaceTrim,
+    WrapInside,
+    RubyMerge,
+    BlockStepSize,
+    BlockStepInsert,
+    BlockStepAlign,
+    BlockStepRound,
+    BlockStep,
+    LineClamp,
     MinSize,
     MaxSize,
 };
 
-constexpr unsigned kPropertyCount = 638;
+constexpr unsigned kPropertyCount = 650;
 
 /* ASCII case-insensitive; Invalid when not a property (custom properties are not looked up here) */
 PropertyId property_by_name(std::string_view name);

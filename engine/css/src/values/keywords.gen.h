@@ -1190,9 +1190,13 @@ enum class ValueId : uint16_t {
     Insert,
     Punctuation,
     TrimAll,
+    DiscardBefore,
+    DiscardAfter,
+    DiscardInner,
+    Merge,
 };
 
-constexpr int kValueIdCount = 1180;
+constexpr int kValueIdCount = 1184;
 
 enum class ParserMode : uint8_t { Standard, Quirks, UASheet };
 

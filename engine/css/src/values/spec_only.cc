@@ -292,12 +292,124 @@ bool text_spacing(Stream &s, std::vector<Longhand> &out)
     return true;
 }
 
+
+Maybe by_name(Stream &s, std::initializer_list<const char *> names)
+{
+    std::vector<ValueId> ids;
+    for (const char *n : names) {
+        ValueId v = value_by_name(n);
+        if (v != ValueId::Invalid) ids.push_back(v);
+    }
+    return consume_ident_of_list(s, ids);
+}
+
+/* a run of the given keywords, each once, in any order */
+Maybe keyword_run(Stream &s, std::initializer_list<const char *> names)
+{
+    std::vector<Value> items;
+    for (;;) {
+        Maybe k = by_name(s, names);
+        if (!k) break;
+        for (const Value &v : items)
+            if (v.id == k->id) return std::nullopt;
+        items.push_back(std::move(*k));
+    }
+    return keyword_list(std::move(items));
+}
+
+/* text-decoration-inset: auto | <length-percentage>{1,2} */
+Maybe decoration_inset(Stream &s, const Context &ctx)
+{
+    if (Maybe k = consume_ident_of(s, V::Auto))
+        return k;
+    Maybe a = consume_length_or_percent(s, ctx, ValueRange::All, UnitlessQuirk::Allow, AllowCalcSize::Forbid);
+    if (!a)
+        return std::nullopt;
+    Maybe b = consume_length_or_percent(s, ctx, ValueRange::All, UnitlessQuirk::Allow, AllowCalcSize::Forbid);
+    if (!b)
+        return a;
+    return Value::pair(std::move(*a), std::move(*b), true);
+}
+
+Maybe block_step_size(Stream &s, const Context &ctx)
+{
+    if (Maybe k = consume_ident_of(s, V::None))
+        return k;
+    return consume_length(s, ctx, ValueRange::NonNegative, UnitlessQuirk::Allow);
+}
+
+/* line-clamp: none | [ <integer [1,inf]> || <'block-ellipsis'> ] -webkit-legacy? */
+bool line_clamp(Stream &s, const Context &ctx, std::vector<Longhand> &out)
+{
+    PropertyId sh = P::LineClamp;
+    if (Maybe none = consume_ident_of(s, V::None)) {
+        add_longhand(out, P::MaxLines, sh, Value::keyword(V::None));
+        add_longhand(out, P::BlockEllipsis, sh, Value::keyword(V::NoEllipsis));
+        add_longhand(out, P::Continue, sh, Value::keyword(V::Auto));
+        return true;
+    }
+    Maybe count, ellipsis;
+    int ellipses = 0;
+    for (int i = 0; i < 4; i++) {
+        if (!count && (count = consume_integer(s, ctx, 1))) continue;
+        if (ellipses < 2) {
+            if (Maybe k = consume_ident_of(s, V::NoEllipsis, V::Ellipsis, V::Auto)) { ellipsis = std::move(k); ellipses++; continue; }
+            if (Maybe str = consume_string(s)) { ellipsis = std::move(str); ellipses++; continue; }
+        }
+        break;
+    }
+    if (!count && !ellipsis)
+        return false;
+    bool legacy = consume_ident_of(s, V::WebkitLegacy).has_value();
+    add_longhand(out, P::MaxLines, sh, count ? std::move(*count) : Value::keyword(V::None));
+    add_longhand(out, P::BlockEllipsis, sh, ellipsis ? std::move(*ellipsis) : Value::keyword(V::NoEllipsis));
+    add_longhand(out, P::Continue, sh, Value::keyword(legacy ? V::WebkitLegacy : V::Auto));
+    return true;
+}
+
+/* block-step: <'block-step-size'> || <'block-step-insert'> || <'block-step-align'> || <'block-step-round'> */
+bool block_step(Stream &s, const Context &ctx, std::vector<Longhand> &out)
+{
+    PropertyId sh = P::BlockStep;
+    Maybe size, insert, align, round;
+    for (int i = 0; i < 4; i++) {
+        if (!size && (size = block_step_size(s, ctx))) continue;
+        if (!insert && (insert = by_name(s, { "margin-box", "padding-box", "content-box" }))) continue;
+        if (!align && (align = by_name(s, { "auto", "center", "start", "end" }))) continue;
+        if (!round && (round = by_name(s, { "up", "down", "nearest" }))) continue;
+        break;
+    }
+    if (!size && !insert && !align && !round)
+        return false;
+    add_longhand(out, P::BlockStepSize, sh, size ? std::move(*size) : Value::keyword(V::None));
+    add_longhand(out, P::BlockStepInsert, sh, insert ? std::move(*insert) : Value::keyword(V::MarginBox));
+    add_longhand(out, P::BlockStepAlign, sh, align ? std::move(*align) : Value::keyword(V::Auto));
+    add_longhand(out, P::BlockStepRound, sh, round ? std::move(*round) : Value::keyword(V::Up));
+    return true;
+}
+
 } // namespace
 
 Maybe spec_only_longhand(PropertyId id, Stream &s, const Context &ctx, bool &ported)
 {
     switch (id) {
     case P::HangingPunctuation: return hanging_punctuation(s);
+    case P::TextDecorationInset: return decoration_inset(s, ctx);
+    case P::TextDecorationSkipSpaces: {
+        if (Maybe k = by_name(s, { "none", "all" })) return k;
+        return keyword_run(s, { "start", "end" });
+    }
+    case P::TextAutospaceSize: return consume_number(s, ctx, ValueRange::All);
+    case P::WhiteSpaceTrim: {
+        if (Maybe k = by_name(s, { "none" })) return k;
+        return keyword_run(s, { "discard-before", "discard-after", "discard-inner" });
+    }
+    case P::WrapInside: return by_name(s, { "auto", "avoid" });
+    case P::RubyMerge: return by_name(s, { "separate", "merge", "auto" });
+    case P::BlockStepSize: return block_step_size(s, ctx);
+    case P::BlockStepInsert: return by_name(s, { "margin-box", "padding-box", "content-box" });
+    case P::BlockStepAlign: return by_name(s, { "auto", "center", "start", "end" });
+    case P::BlockStepRound: return by_name(s, { "up", "down", "nearest" });
     case P::TextAutospace: return autospace(s, true);
     case P::ObjectFit: { /* fill | none | [contain | cover] || scale-down; contain scale-down is scale-down */
         if (Maybe k = consume_ident_of(s, V::Fill, V::None))
@@ -381,6 +493,8 @@ bool spec_only_shorthand(PropertyId id, Stream &s, const Context &ctx, std::vect
     case P::MinSize:
     case P::MaxSize: return size_pair(s, ctx, id, out);
     case P::TextSpacing: return text_spacing(s, out);
+    case P::LineClamp: return line_clamp(s, ctx, out);
+    case P::BlockStep: return block_step(s, ctx, out);
     default: ported = false; return false;
     }
 }

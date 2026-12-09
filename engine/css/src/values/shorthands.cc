@@ -1198,7 +1198,7 @@ bool shorthand_supported(PropertyId id)
         P::BorderLeft, P::BorderBlockStart, P::BorderBlockEnd, P::BorderInlineStart, P::BorderInlineEnd,
         P::BorderBlock, P::BorderInline, P::Outline, P::ColumnRule, P::Flex, P::FlexFlow, P::Font, P::Background,
         P::Transition, P::Animation, P::TextDecoration, P::ListStyle, P::BorderClip, P::BorderTopRadius,
-        P::BorderRightRadius, P::BorderBottomRadius, P::BorderLeftRadius, P::MinSize, P::MaxSize, P::TextSpacing,
+        P::BorderRightRadius, P::BorderBottomRadius, P::BorderLeftRadius, P::MinSize, P::MaxSize, P::TextSpacing, P::LineClamp, P::BlockStep,
         P::WhiteSpace, P::TextWrap, P::GridTemplate, P::Grid, P::Container, P::FontVariant, P::Columns,
         P::ContainIntrinsicSize, P::FontSynthesis, P::AnimationRange, P::PositionTry, P::Offset, P::WebkitTextStroke, P::All, P::GridRow, P::GridColumn, P::GridArea, P::BackgroundPosition, P::MaskPosition, P::Mask, P::BorderImage,
     };

@@ -50,6 +50,19 @@ PROPERTIES = {
     "border-inline-end-radius": (False, ["border-start-end-radius", "border-end-end-radius"]),
     # css-text-4: a shorthand of two Blink longhands
     "text-spacing": (True, ["text-spacing-trim", "text-autospace"]),
+    # css-text-decor-4, css-text-4, css-ruby-1, css-rhythm-1, css-overflow-4 (WPT has parsing tests for them)
+    "text-decoration-inset": (False, []),
+    "text-decoration-skip-spaces": (True, []),
+    "text-autospace-size": (True, []),
+    "white-space-trim": (False, []),
+    "wrap-inside": (False, []),
+    "ruby-merge": (True, []),
+    "block-step-size": (False, []),
+    "block-step-insert": (False, []),
+    "block-step-align": (False, []),
+    "block-step-round": (False, []),
+    "block-step": (False, ["block-step-size", "block-step-insert", "block-step-align", "block-step-round"]),
+    "line-clamp": (False, ["max-lines", "block-ellipsis", "continue"]),
     # css-sizing-4
     "min-size": (False, ["min-width", "min-height"]),
     "max-size": (False, ["max-width", "max-height"]),
@@ -68,6 +81,10 @@ KEYWORDS = [
     "insert",
     "punctuation",
     "trim-all",
+    "discard-before",
+    "discard-after",
+    "discard-inner",
+    "merge",
 ]
 
 
