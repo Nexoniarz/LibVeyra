@@ -411,6 +411,12 @@ int main()
         near("abs img x", d.get("i")->border.x, 170);
         near("abs img y", d.get("i")->border.y, 70);
     }
+
+    /* generated content */
+    {
+        Doc d(std::string(BODY0) + "<p id=p style=\"margin:0\">ab</p></body>", 800, "p::before{content:\"xx\"} p::after{content:\"yyy\"}");
+        near("before+after widen the line", d.get("p")->lines[0].runs.back().x + d.get("p")->lines[0].runs.back().width, 7 * 8);
+    }
     {
         /* 2,000 paragraphs of 60 words in a 600px column */
         std::string html = "<body><div id=col style=\"width:600px\">";

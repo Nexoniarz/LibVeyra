@@ -38,6 +38,7 @@ layout. `currentcolor` stays a keyword in border and text-decoration colors: res
 
 ## What it does not do yet
 
+- Generated content: only inline `::before`/`::after` strings and quotes (no counters, attr(), list markers or block-level pseudos).
 - Layout beyond block, inline, flex and positioning: no floats, grid or tables yet; no images or
   other replaced elements yet. Transforms and filters are parsed but not applied.
 - `@import` (the host loads the sheet and calls `add_stylesheet` in order), `@font-face`,

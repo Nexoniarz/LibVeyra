@@ -331,6 +331,28 @@ struct Layouter {
         }
     }
 
+    /* ::before / ::after with string content, as inline text (block-level generated boxes, counters
+       and attr() are not laid out yet) */
+    void generated(Collect &c, ElementHandle owner, StyledPseudo which)
+    {
+        const ElementStyle *es = styles.get(owner);
+        const ComputedStyle *ps = es ? es->pseudo_style(which) : nullptr;
+        if (!ps) return;
+        const Value &d = ps->get(P::Display);
+        if (d.kind == ValueKind::Keyword && d.id == V::None) return;
+        const Value &cv = ps->get(P::Content);
+        if (cv.kind != ValueKind::List) return;
+        std::string text;
+        for (const Value &i : cv.items) {
+            if (i.kind == ValueKind::String) text += i.text;
+            else if (i.kind == ValueKind::Keyword) {
+                if (i.id == V::OpenQuote) text += "\xE2\x80\x9C";
+                else if (i.id == V::CloseQuote) text += "\xE2\x80\x9D";
+            }
+        }
+        if (!text.empty()) add_text(c, text, *ps, owner);
+    }
+
     void collect_node(Collect &c, ElementHandle n, ElementHandle parent, const ComputedStyle &parent_style)
     {
         if (host.is_text(n)) {
@@ -360,8 +382,10 @@ struct Layouter {
             Item o; o.kind = Item::Open; o.width = pw + bw + ml; o.style = cs; o.node = n;
             c.items.push_back(o);
             push_deco(*cs);
+            generated(c, n, StyledPseudo::Before);
             for (ElementHandle k = host.first_node(n); k; k = host.next_node(k))
                 collect_node(c, k, n, *cs);
+            generated(c, n, StyledPseudo::After);
             pop_deco();
             double pr = std::max(0.0, px(cs->get(P::PaddingRight), 0)), br = std::max(0.0, px(cs->get(P::BorderRightWidth), 0));
             double mr = px(cs->get(P::MarginRight), 0);
@@ -1318,7 +1342,11 @@ struct Layouter {
         c.atom_avail = cw;
         static_x = cx; static_y = flow.cursor + flow.acc.value();
         if (nodes) for (ElementHandle n : *nodes) collect_node(c, n, el, s);
-        else each_node(el, [&](ElementHandle n) { collect_node(c, n, el, s); });
+        else {
+            generated(c, el, StyledPseudo::Before);
+            each_node(el, [&](ElementHandle n) { collect_node(c, n, el, s); });
+            generated(c, el, StyledPseudo::After);
+        }
         for (auto &a : atom_store) b.atoms.push_back(std::move(a));
         atom_store.clear();
         if (c.items.empty()) return false;
