@@ -72,16 +72,19 @@ int main()
     Dom dom;
     MatchContext ctx { dom };
 
-    auto run = [&](std::vector<std::pair<const char *, CascadeOrigin>> sheets, const char *inline_css = nullptr) {
+    /* a cascaded style points into its rule set and inline block, so they travel with it */
+    struct Run : CascadedStyle {
         std::vector<std::unique_ptr<StyleSheet>> owned;
-        std::vector<SheetInput> in;
-        for (auto &s : sheets) { owned.push_back(sheet(s.first)); in.push_back({ owned.back().get(), s.second }); }
         RuleSet rs;
-        rs.build(in);
         std::unique_ptr<DeclBlock> blk;
-        if (inline_css) blk = parse_style_attribute(inline_css);
-        CascadedStyle out;
-        cascade(rs, div, ctx, out, PseudoElement::None, blk.get());
+    };
+    auto run = [&](std::vector<std::pair<const char *, CascadeOrigin>> sheets, const char *inline_css = nullptr) {
+        Run out;
+        std::vector<SheetInput> in;
+        for (auto &s : sheets) { out.owned.push_back(sheet(s.first)); in.push_back({ out.owned.back().get(), s.second }); }
+        out.rs.build(in);
+        if (inline_css) out.blk = parse_style_attribute(inline_css);
+        cascade(out.rs, div, ctx, out, PseudoElement::None, out.blk.get());
         return out;
     };
     const auto A = CascadeOrigin::Author, U = CascadeOrigin::UserAgent, S = CascadeOrigin::User;
