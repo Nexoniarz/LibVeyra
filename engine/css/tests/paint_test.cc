@@ -47,8 +47,12 @@ std::string ops(const DisplayList &dl)
         case PaintItem::Kind::PushBlend: o += "b("; break;
         case PaintItem::Kind::PopBlend: o += "b)"; break;
         case PaintItem::Kind::PushShapeClip: o += "P("; break;
+        case PaintItem::Kind::PushMask: o += "m("; break;
+        case PaintItem::Kind::MaskContent: o += "m|"; break;
+        case PaintItem::Kind::PopMask: o += "m)"; break;
         case PaintItem::Kind::PushOpacity: o += "O("; break;
         case PaintItem::Kind::PopOpacity: o += "O)"; break;
+        case PaintItem::Kind::BorderImage: o += "N"; break;
         case PaintItem::Kind::Outline: o += "L"; break;
         case PaintItem::Kind::Replaced: o += "R"; break;
         }
@@ -206,6 +210,44 @@ int main()
     {
         Doc d(B0 "<table style=\"border-spacing:0\"><tr style=\"background:red\"><td style=\"background:blue\">a</td></tr></table></body>", 800, "html{background-color:transparent} td{padding:0}");
         is("table row background, then cell", ops(paint(d)), "F:ff0000 F:0000ff T:a");
+    }
+
+    /* mask-image: the mask layers, a divider, the masked content */
+    {
+        Doc d("<body style=\"margin:0\"><div id=a style=\"width:100px;height:50px;background:#f00;mask:linear-gradient(black, transparent) luminance\"></div></body>");
+        DisplayList dl = paint(d);
+        std::string o = ops(dl);
+        is("mask structure", o, "F:ffffff m( G m| F:ff0000 m)");
+        bool mode_ok = false;
+        for (const PaintItem &i : dl.items) if (i.kind == PaintItem::Kind::PushMask && i.blend == "luminance") mode_ok = true;
+        if (!mode_ok) { fail++; std::printf("FAIL mask mode\n"); }
+        Doc n("<body style=\"margin:0\"><div style=\"width:100px;height:50px;background:#f00;mask:none\"></div></body>");
+        is("no mask: nothing added", ops(paint(n)), "F:ffffff F:ff0000");
+    }
+
+    /* border-image */
+    {
+        Doc d("<body style=\"margin:0\"><div style=\"width:100px;height:50px;border:10px solid red;border-image:url(b.png) 30% 20 fill / 5px 2 auto / 3px round space\"></div></body>");
+        DisplayList dl = paint(d);
+        is("border image replaces the border", ops(dl), "F:ffffff N");
+        const PaintItem *n = nullptr;
+        for (const PaintItem &i : dl.items) if (i.kind == PaintItem::Kind::BorderImage) n = &i;
+        if (!n || !n->border_image) { fail++; std::printf("FAIL no border image data\n"); }
+        else {
+            const BorderImageData &bi = *n->border_image;
+            near("slice top is 30%", bi.slice[0], 0.3);
+            if (!bi.slice_percent[0] || bi.slice_percent[1]) { fail++; std::printf("FAIL slice units\n"); }
+            near("slice right is 20 px", bi.slice[1], 20);
+            if (!bi.fill) { fail++; std::printf("FAIL fill\n"); }
+            near("width top: 5px", bi.width[0], 5);
+            near("width right: 2x the border width", bi.width[1], 20);
+            if (bi.width[2] >= 0) { fail++; std::printf("FAIL auto width\n"); }
+            near("outset", bi.outset[0], 3);
+            near("area grows by the outset", n->rect.w, 120 + 6);
+            if (bi.repeat_x != "round" || bi.repeat_y != "space") { fail++; std::printf("FAIL repeat\n"); }
+        }
+        Doc g("<body style=\"margin:0\"><div style=\"width:100px;height:50px;border:10px solid red;border-image:none\"></div></body>");
+        is("none: the border", ops(paint(g)), "F:ffffff B");
     }
 
     /* gradients and background layers */

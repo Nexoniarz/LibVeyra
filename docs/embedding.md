@@ -109,3 +109,14 @@ Each tick restyles the whole tree (no incremental restyle yet).
 weight/stretch/style ranges, `unicode-range`, `font-display`, metric overrides). The engine fetches
 nothing: load each import, resolve its url against the importing sheet, and `add_stylesheet` it in order
 before the importing sheet. `face_covers(face, code_point)` tests `unicode-range`.
+
+## Masks, border images, sticky
+
+- `mask` / `mask-image` / `-webkit-mask*`: the display list brackets the element with `PushMask`, the mask layers
+  (`Image`/`Gradient` items, like backgrounds), `MaskContent`, the content, `PopMask`. The host draws the layers
+  into an alpha buffer (`PushMask.blend` holds the first layer's `mask-mode`) and multiplies the content by it.
+  `mask-composite` and per-layer modes are not applied; `mask-clip` is `border-box` only.
+- `border-image`: a `BorderImage` item replaces the `Border` one. `border_image` holds slice (fraction of the image
+  or image px), edge widths (negative: use the slice size), outset and repeat for the host's nine-piece draw.
+- `position: sticky`: `apply_sticky(root, scrollport)` shifts sticky boxes for a scroll position (viewport scroller
+  only); rebuild the display list after.

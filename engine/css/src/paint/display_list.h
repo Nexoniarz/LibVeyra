@@ -48,6 +48,16 @@ struct ClipShape {
     bool evenodd = false;
 };
 
+/* border-image, resolved for the host to cut into nine pieces */
+struct BorderImageData {
+    double slice[4] = { 0, 0, 0, 0 };             /* top, right, bottom, left: a fraction of the image size when slice_percent, else px (image pixels) */
+    bool slice_percent[4] = { true, true, true, true };
+    bool fill = false;                             /* draw the middle piece */
+    double width[4] = { 0, 0, 0, 0 };              /* the border-image area's edge widths in px; negative: auto (use the slice's size) */
+    double outset[4] = { 0, 0, 0, 0 };             /* how far the area extends past the border box, px */
+    std::string repeat_x = "stretch", repeat_y = "stretch"; /* stretch, repeat, round or space */
+};
+
 struct PaintItem {
     enum class Kind : uint8_t {
         FillRect,        /* rect, radii, color */
@@ -67,8 +77,14 @@ struct PaintItem {
         PushBlend,       /* mix-blend-mode in `blend` (a CSS name like "multiply"): until PopBlend */
         PopBlend,
         PushShapeClip,   /* clip-path as `shape` (absolute coordinates): until PopClip */
+        PushMask,        /* mask-image: the items up to MaskContent draw the mask (rect, radii: its box; `blend` is the first
+                            layer's mask-mode: alpha, luminance or match-source); the items up to PopMask are masked by it.
+                            mask-composite and per-layer modes are not applied: the layers are drawn over each other. */
+        MaskContent,
+        PopMask,
         PushOpacity,     /* opacity: until PopOpacity */
         PopOpacity,
+        BorderImage,     /* a border-image: url or gradient, border_image; rect is the border-image area (border box plus outset) */
         Outline,         /* like Border, around rect (already expanded by outline-offset) */
         Replaced,        /* rect = the content box of an image or other replaced element, node, style (object-fit...) */
     };
@@ -100,6 +116,7 @@ struct PaintItem {
     Repeat repeat_x = Repeat::Tile, repeat_y = Repeat::Tile;
     double gap_x = 0, gap_y = 0; /* extra space between tiles (background-repeat: space) */
     std::shared_ptr<const ResolvedGradient> gradient;
+    std::shared_ptr<const BorderImageData> border_image;
 };
 
 struct DisplayList {

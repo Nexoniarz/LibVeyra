@@ -857,15 +857,15 @@ Maybe typed(PropertyId id, Stream &s, const Context &c, bool *known = nullptr)
     }
 
     /* backgrounds */
-    case P::BackgroundImage: return comma_list(s, [&](Stream &t) -> Maybe {
+    case P::MaskImage: case P::BackgroundImage: return comma_list(s, [&](Stream &t) -> Maybe {
         if (Maybe k = consume_ident_of(t, V::None))
             return k;
         return image(t, c);
     });
-    case P::BackgroundSize: return comma_list(s, [&](Stream &t) { return bg_size_item(t, c); });
-    case P::BackgroundRepeat: return comma_list(s, [](Stream &t) { return bg_repeat_item(t); });
-    case P::BackgroundPositionX: return comma_list(s, [&](Stream &t) { return bg_position_axis(t, c, true); });
-    case P::BackgroundPositionY: return comma_list(s, [&](Stream &t) { return bg_position_axis(t, c, false); });
+    case P::MaskSize: case P::BackgroundSize: return comma_list(s, [&](Stream &t) { return bg_size_item(t, c); });
+    case P::MaskRepeat: case P::BackgroundRepeat: return comma_list(s, [](Stream &t) { return bg_repeat_item(t); });
+    case P::WebkitMaskPositionX: case P::BackgroundPositionX: return comma_list(s, [&](Stream &t) { return bg_position_axis(t, c, true); });
+    case P::WebkitMaskPositionY: case P::BackgroundPositionY: return comma_list(s, [&](Stream &t) { return bg_position_axis(t, c, false); });
     case P::BackgroundAttachment: case P::BackgroundClip: case P::BackgroundOrigin: return std::nullopt; /* keyword lists */
 
     /* motion */
@@ -1034,6 +1034,20 @@ Maybe scale_property(Stream &s, const Context &c)
     if (items.empty())
         return std::nullopt;
     return Value::list(ValueKind::List, std::move(items));
+}
+
+
+/* [ item ]{1,4}: one value, or a list of two to four */
+template <typename F> Maybe one_to_four(Stream &s, F item)
+{
+    std::vector<Value> v;
+    while (v.size() < 4) {
+        Maybe x = item(s);
+        if (!x) break;
+        v.push_back(std::move(*x));
+    }
+    if (v.empty()) return std::nullopt;
+    return v.size() == 1 ? std::move(v[0]) : Value::list(ValueKind::List, std::move(v));
 }
 
 /* ---- more grammars: sets of words, counters, content, aspect-ratio, fonts, containment, ... ---- */
@@ -1228,6 +1242,47 @@ Maybe extra_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
 {
     handled = true;
     switch (id) {
+    case P::MaskClip: case P::MaskOrigin:
+        return comma_list(s, [&](Stream &t) {
+            return id == P::MaskClip ? consume_ident_of(t, V::BorderBox, V::PaddingBox, V::ContentBox, V::MarginBox, V::FillBox, V::StrokeBox, V::ViewBox, V::NoClip)
+                                     : consume_ident_of(t, V::BorderBox, V::PaddingBox, V::ContentBox, V::MarginBox, V::FillBox, V::StrokeBox, V::ViewBox);
+        });
+    case P::BorderImageSource: {
+        if (Maybe k = take_word(s, { "none" })) return k;
+        return image(s, c);
+    }
+    case P::BorderImageSlice: {
+        /* [ <number> | <percentage> ]{1,4} && fill? */
+        Maybe fill = take_word(s, { "fill" });
+        Maybe v = one_to_four(s, [&](Stream &t) -> Maybe {
+            if (Maybe n = consume_number(t, c, kNonNeg)) return n;
+            return consume_percent(t, c, kNonNeg);
+        });
+        if (!v) return std::nullopt;
+        if (!fill) fill = take_word(s, { "fill" });
+        if (!fill) return v;
+        std::vector<Value> items;
+        if (v->kind == ValueKind::List) items = std::move(v->items); else items.push_back(std::move(*v));
+        items.push_back(std::move(*fill));
+        return Value::list(ValueKind::List, std::move(items));
+    }
+    case P::BorderImageWidth:
+        return one_to_four(s, [&](Stream &t) -> Maybe {
+            if (Maybe k = take_word(t, { "auto" })) return k;
+            if (Maybe n = consume_number(t, c, kNonNeg)) return n;
+            return lp(t, c, kNonNeg);
+        });
+    case P::BorderImageOutset:
+        return one_to_four(s, [&](Stream &t) -> Maybe {
+            if (Maybe n = consume_number(t, c, kNonNeg)) return n;
+            return consume_length(t, c, kNonNeg);
+        });
+    case P::BorderImageRepeat: {
+        Maybe a = take_word(s, { "stretch", "repeat", "round", "space" });
+        if (!a) return std::nullopt;
+        Maybe b = take_word(s, { "stretch", "repeat", "round", "space" });
+        return b ? Value::pair(std::move(*a), std::move(*b), true) : std::move(a);
+    }
     case P::ColumnWidth:
         if (Maybe k = take_word(s, { "auto" })) return k;
         return consume_length(s, c, kNonNeg);
@@ -1476,7 +1531,8 @@ Maybe extra_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
 bool extra_supported(PropertyId id)
 {
     switch (id) {
-    case P::TextDecorationThickness: case P::ColumnWidth: case P::ColumnCount: case P::ContainerName: case P::FontVariantLigatures:
+    case P::BorderImageSource: case P::BorderImageSlice: case P::BorderImageWidth: case P::BorderImageOutset:
+    case P::BorderImageRepeat: case P::MaskClip: case P::MaskOrigin: case P::TextDecorationThickness: case P::ColumnWidth: case P::ColumnCount: case P::ContainerName: case P::FontVariantLigatures:
     case P::FontVariantNumeric: case P::FontVariantEastAsian: case P::FontVariantCaps: case P::FontVariantPosition:
     case P::FontVariantEmoji: case P::FontVariantAlternates: case P::FontFeatureSettings: case P::FontVariationSettings:
     case P::FontSizeAdjust: case P::FontStretch: case P::FontStyle: case P::TextIndent: case P::TextUnderlineOffset:

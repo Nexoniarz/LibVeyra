@@ -44,6 +44,8 @@ const char *const kInitial[][2] = {
     { "grid-auto-columns", "auto" }, { "grid-auto-rows", "auto" }, { "grid-row", "auto" }, { "grid-column", "auto" },
     { "transform", "none" }, { "transform-origin", "50% 50%" }, { "translate", "none" }, { "rotate", "none" }, { "scale", "none" },
     { "perspective", "none" }, { "perspective-origin", "50% 50%" }, { "transition-property", "all" },
+    { "border-image-source", "none" }, { "border-image-slice", "100%" }, { "border-image-width", "1" },
+    { "border-image-outset", "0" }, { "border-image-repeat", "stretch" }, { "mask-image", "none" },
     { "transition-duration", "0s" }, { "transition-timing-function", "ease" }, { "transition-delay", "0s" },
     { "animation-name", "none" }, { "animation-duration", "0s" }, { "animation-timing-function", "ease" },
     { "animation-delay", "0s" }, { "animation-iteration-count", "1" }, { "animation-direction", "normal" },

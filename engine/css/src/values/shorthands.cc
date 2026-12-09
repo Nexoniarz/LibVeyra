@@ -435,6 +435,100 @@ bool background(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand
     return true;
 }
 
+bool mask(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    struct Layer {
+        Maybe image, repeat, composite, mode, origin, clip, size;
+        Maybe px, py;
+    };
+    std::vector<Layer> layers;
+    size_t first = out.size();
+    for (;;) {
+        Layer l;
+        bool any = false;
+        while (!s.at_end() && s.peek().type != TokenType::Comma) {
+            size_t at = s.save();
+            if (!l.image && (l.image = consume_image_or_none(s, c))) {
+                any = true;
+                continue;
+            }
+            s.restore(at);
+            if (!l.repeat) {
+                if (Maybe r = consume_ident_of(s, V::RepeatX, V::RepeatY)) { l.repeat = r; any = true; continue; }
+                if (Maybe a = consume_ident_of(s, V::Repeat, V::Space, V::Round, V::NoRepeat)) {
+                    Maybe b = consume_ident_of(s, V::Repeat, V::Space, V::Round, V::NoRepeat);
+                    l.repeat = b ? Value::pair(std::move(*a), std::move(*b), true) : std::move(*a);
+                    any = true;
+                    continue;
+                }
+            }
+            if (!l.composite && (l.composite = consume_ident_of(s, V::Add, V::Subtract, V::Intersect, V::Exclude))) { any = true; continue; }
+            if (!l.mode && (l.mode = consume_ident_of(s, V::Alpha, V::Luminance, V::MatchSource))) { any = true; continue; }
+            if (!l.origin) {
+                if (Maybe b = consume_ident_of(s, V::BorderBox, V::PaddingBox, V::ContentBox, V::MarginBox, V::FillBox, V::StrokeBox, V::ViewBox)) {
+                    l.origin = b;
+                    Maybe b2 = consume_ident_of(s, V::BorderBox, V::PaddingBox, V::ContentBox, V::MarginBox, V::FillBox, V::StrokeBox, V::ViewBox, V::NoClip);
+                    l.clip = b2 ? b2 : b;
+                    if (!b2) if (Maybe nc = consume_ident_of(s, V::NoClip)) { l.origin = b; l.clip = nc; }
+                    any = true;
+                    continue;
+                }
+            }
+            if (!l.px) {
+                Value x, y;
+                size_t p0 = s.save();
+                if (bg_position(s, c, x, y)) {
+                    l.px = x;
+                    l.py = y;
+                    any = true;
+                    if (consume_slash(s)) {
+                        Maybe w = consume_ident_of(s, V::Cover, V::Contain);
+                        if (!w) {
+                            w = consume_ident_of(s, V::Auto);
+                            if (!w) w = consume_length_or_percent(s, c, ValueRange::NonNegative);
+                            if (!w) return false;
+                            Maybe h = consume_ident_of(s, V::Auto);
+                            if (!h) h = consume_length_or_percent(s, c, ValueRange::NonNegative);
+                            if (h) w = Value::pair(std::move(*w), std::move(*h), true);
+                        }
+                        l.size = w;
+                    }
+                    continue;
+                }
+                s.restore(p0);
+            }
+            break;
+        }
+        if (!any)
+            return false;
+        layers.push_back(std::move(l));
+        if (!consume_comma(s))
+            break;
+    }
+    if (!s.at_end())
+        return false;
+    auto collect = [&](auto member, Value initial) {
+        std::vector<Value> items;
+        for (Layer &l : layers) {
+            Maybe &m = l.*member;
+            items.push_back(m ? *m : initial);
+        }
+        return Value::list(ValueKind::CommaList, std::move(items));
+    };
+    add_longhand(out, P::MaskImage, sh, collect(&Layer::image, Value::keyword(V::None)));
+    add_longhand(out, P::WebkitMaskPositionX, sh, collect(&Layer::px, Value::numeric(0, Unit::Percentage)));
+    add_longhand(out, P::WebkitMaskPositionY, sh, collect(&Layer::py, Value::numeric(0, Unit::Percentage)));
+    add_longhand(out, P::MaskSize, sh, collect(&Layer::size, Value::keyword(V::Auto)));
+    add_longhand(out, P::MaskRepeat, sh, collect(&Layer::repeat, Value::keyword(V::Repeat)));
+    add_longhand(out, P::MaskComposite, sh, collect(&Layer::composite, Value::keyword(V::Add)));
+    add_longhand(out, P::MaskMode, sh, collect(&Layer::mode, Value::keyword(V::MatchSource)));
+    add_longhand(out, P::MaskOrigin, sh, collect(&Layer::origin, Value::keyword(V::BorderBox)));
+    add_longhand(out, P::MaskClip, sh, collect(&Layer::clip, Value::keyword(V::BorderBox)));
+    fill_initial(out, sh, first);
+    return true;
+}
+
+
 /* transition and animation: comma-separated layers of keyword/time/easing parts */
 bool layered(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
 {
@@ -792,6 +886,61 @@ bool background_position(PropertyId sh, Stream &s, const Context &c, std::vector
     return true;
 }
 
+bool mask_position(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    std::vector<Value> xs, ys;
+    for (;;) {
+        Value x, y;
+        if (!bg_position(s, c, x, y))
+            return false;
+        xs.push_back(std::move(x));
+        ys.push_back(std::move(y));
+        if (!consume_comma(s))
+            break;
+    }
+    add_longhand(out, P::WebkitMaskPositionX, sh, Value::list(ValueKind::CommaList, std::move(xs)));
+    add_longhand(out, P::WebkitMaskPositionY, sh, Value::list(ValueKind::CommaList, std::move(ys)));
+    return true;
+}
+
+
+
+/* border-image: <source> || <slice> [ / <width>? [ / <outset> ]? ]? || <repeat> */
+bool border_image(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    LocalContext local;
+    Maybe source, slice, width, outset, repeat;
+    while (!s.at_end()) {
+        size_t at = s.save();
+        if (!source && (source = parse_longhand(P::BorderImageSource, s, c, local))) continue;
+        s.restore(at);
+        if (!repeat && (repeat = parse_longhand(P::BorderImageRepeat, s, c, local))) continue;
+        s.restore(at);
+        if (!slice && (slice = parse_longhand(P::BorderImageSlice, s, c, local))) {
+            if (consume_slash(s)) {
+                width = parse_longhand(P::BorderImageWidth, s, c, local);
+                if (consume_slash(s)) {
+                    outset = parse_longhand(P::BorderImageOutset, s, c, local);
+                    if (!outset) return false;
+                } else if (!width) {
+                    return false;
+                }
+            }
+            continue;
+        }
+        s.restore(at);
+        return false;
+    }
+    if (!source && !slice && !repeat)
+        return false;
+    add_longhand(out, P::BorderImageSource, sh, source ? std::move(*source) : Value::keyword(V::None));
+    add_longhand(out, P::BorderImageSlice, sh, slice ? std::move(*slice) : Value::numeric(100, Unit::Percentage));
+    add_longhand(out, P::BorderImageWidth, sh, width ? std::move(*width) : Value::numeric(1, Unit::Number));
+    add_longhand(out, P::BorderImageOutset, sh, outset ? std::move(*outset) : Value::numeric(0, Unit::Number));
+    add_longhand(out, P::BorderImageRepeat, sh, repeat ? std::move(*repeat) : Value::keyword(V::Stretch));
+    return true;
+}
+
 } // namespace
 
 namespace {
@@ -863,6 +1012,9 @@ bool parse_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Lon
         return any_order(sh, s, c, { { P::WebkitTextStrokeWidth, { P::WebkitTextStrokeWidth } }, { P::WebkitTextStrokeColor, { P::WebkitTextStrokeColor } } }, out);
     case P::GridArea: return grid_lines(sh, s, c, out, 4);
     case P::BackgroundPosition: return background_position(sh, s, c, out);
+    case P::MaskPosition: return mask_position(sh, s, c, out);
+    case P::BorderImage: return border_image(sh, s, c, out);
+    case P::Mask: return mask(sh, s, c, out);
     case P::TextDecoration:
         return any_order(sh, s, c, { { P::TextDecorationLine, { P::TextDecorationLine } },
                                      { P::TextDecorationStyle, { P::TextDecorationStyle } },
@@ -891,7 +1043,7 @@ bool shorthand_supported(PropertyId id)
         P::Transition, P::Animation, P::TextDecoration, P::ListStyle, P::BorderClip, P::BorderTopRadius,
         P::BorderRightRadius, P::BorderBottomRadius, P::BorderLeftRadius, P::MinSize, P::MaxSize, P::TextSpacing,
         P::WhiteSpace, P::TextWrap, P::GridTemplate, P::Grid, P::Container, P::FontVariant, P::Columns,
-        P::ContainIntrinsicSize, P::WebkitTextStroke, P::All, P::GridRow, P::GridColumn, P::GridArea, P::BackgroundPosition,
+        P::ContainIntrinsicSize, P::WebkitTextStroke, P::All, P::GridRow, P::GridColumn, P::GridArea, P::BackgroundPosition, P::MaskPosition, P::Mask, P::BorderImage,
     };
     return std::find(std::begin(kList), std::end(kList), id) != std::end(kList);
 }

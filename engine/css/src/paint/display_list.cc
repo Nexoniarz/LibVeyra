@@ -94,6 +94,8 @@ bool forms_context(const ComputedStyle &s, long &z)
     if (!(cp.kind == ValueKind::Keyword && (cp.id == V::None || cp.id == V::Invalid))) return true;
     const Value &bf = s.get(P::BackdropFilter);
     if (!(bf.kind == ValueKind::Keyword && (bf.id == V::None || bf.id == V::Invalid))) return true;
+    const Value &mi = s.get(P::MaskImage);
+    if (!(mi.kind == ValueKind::Keyword && (mi.id == V::None || mi.id == V::Invalid))) return true;
     return false;
 }
 
@@ -325,14 +327,17 @@ struct Painter {
     }
 
     /* background-image layers, bottom layer first */
-    void layers(const LayoutBox &b, const ComputedStyle &s, const Rgba &current, const CornerRadii &border_radii)
+    void layers(const LayoutBox &b, const ComputedStyle &s, const Rgba &current, const CornerRadii &border_radii, bool mask = false)
     {
-        const Value &img = s.get(P::BackgroundImage);
+        const Value &img = s.get(mask ? P::MaskImage : P::BackgroundImage);
         std::vector<const Value *> images = layer_list(img);
         if (images.size() == 1 && images[0]->kind == ValueKind::Keyword) return; /* none */
-        auto sizes = layer_list(s.get(P::BackgroundSize)), xs = layer_list(s.get(P::BackgroundPositionX)),
-             ys = layer_list(s.get(P::BackgroundPositionY)), reps = layer_list(s.get(P::BackgroundRepeat)),
-             origins = layer_list(s.get(P::BackgroundOrigin)), clips = layer_list(s.get(P::BackgroundClip));
+        auto sizes = layer_list(s.get(mask ? P::MaskSize : P::BackgroundSize)),
+             xs = layer_list(s.get(mask ? P::WebkitMaskPositionX : P::BackgroundPositionX)),
+             ys = layer_list(s.get(mask ? P::WebkitMaskPositionY : P::BackgroundPositionY)),
+             reps = layer_list(s.get(mask ? P::MaskRepeat : P::BackgroundRepeat)),
+             origins = layer_list(s.get(mask ? P::MaskOrigin : P::BackgroundOrigin)),
+             clips = layer_list(s.get(mask ? P::MaskClip : P::BackgroundClip));
         auto cyc = [](const std::vector<const Value *> &v, size_t i) -> const Value & { return *v[i % v.size()]; };
         const Edges &bw = b.border_width, &pd = b.padding;
         for (size_t n = images.size(); n-- > 0;) {
@@ -484,8 +489,71 @@ struct Painter {
             push(p);
         }
 
-        /* border */
+        /* border-image replaces the border when its source is an image */
+        bool border_image_drawn = false;
         {
+            const Value &src = s.get(P::BorderImageSource);
+            if (src.kind == ValueKind::Url || src.kind == ValueKind::Gradient) {
+                auto d = std::make_shared<BorderImageData>();
+                const Value &sl = s.get(P::BorderImageSlice);
+                std::vector<Value> sv;
+                if (sl.kind == ValueKind::List) { for (const Value &i : sl.items) { if (i.kind == ValueKind::Keyword) d->fill = true; else sv.push_back(i); } }
+                else if (sl.kind == ValueKind::Numeric) sv.push_back(sl);
+                if (sv.empty()) sv.push_back(Value::numeric(100, Unit::Percentage));
+                auto side = [](const std::vector<Value> &v, int i) -> const Value & {
+                    size_t n = v.size();
+                    if (n == 1) return v[0];
+                    if (n == 2) return v[i % 2 == 0 ? 0 : 1];
+                    if (n == 3) return v[i == 3 ? 1 : i];
+                    return v[i];
+                };
+                for (int i = 0; i < 4; i++) {
+                    const Value &x = side(sv, i);
+                    d->slice_percent[i] = x.unit == Unit::Percentage;
+                    d->slice[i] = x.unit == Unit::Percentage ? x.number / 100 : x.number;
+                }
+                const Value &wv = s.get(P::BorderImageWidth), &ov = s.get(P::BorderImageOutset);
+                std::vector<Value> wl, ol;
+                if (wv.kind == ValueKind::List) wl = wv.items; else wl.push_back(wv);
+                if (ov.kind == ValueKind::List) ol = ov.items; else ol.push_back(ov);
+                double bwv[4] = { bw.top, bw.right, bw.bottom, bw.left };
+                for (int i = 0; i < 4; i++) {
+                    const Value &w = side(wl, i);
+                    double basis = (i % 2 == 0) ? b.border.h : b.border.w;
+                    if (w.kind == ValueKind::Keyword) d->width[i] = -1;
+                    else if (w.unit == Unit::Number || w.unit == Unit::Integer) d->width[i] = w.number * bwv[i];
+                    else if (w.unit == Unit::Percentage) d->width[i] = w.number * basis / 100;
+                    else d->width[i] = px_of(w);
+                    const Value &o = side(ol, i);
+                    d->outset[i] = (o.unit == Unit::Number || o.unit == Unit::Integer) ? o.number * bwv[i] : px_of(o);
+                }
+                const Value &rv = s.get(P::BorderImageRepeat);
+                if (rv.kind == ValueKind::Keyword) d->repeat_x = d->repeat_y = std::string(value_name(rv.id));
+                else if (rv.kind == ValueKind::Pair && rv.items.size() == 2) {
+                    d->repeat_x = std::string(value_name(rv.items[0].id));
+                    d->repeat_y = std::string(value_name(rv.items[1].id));
+                }
+                PaintItem p;
+                p.kind = Kind::BorderImage; p.style = &s; p.node = b.node;
+                p.rect = { b.border.x - d->outset[3], b.border.y - d->outset[0], b.border.w + d->outset[1] + d->outset[3],
+                           b.border.h + d->outset[0] + d->outset[2] };
+                for (int i = 0; i < 4; i++) p.widths[i] = bwv[i];
+                p.border_image = d;
+                bool ok = true;
+                if (src.kind == ValueKind::Url) p.url = src.text;
+                else {
+                    auto g = std::make_shared<ResolvedGradient>();
+                    GradientEnv env;
+                    env.font_px = s.font_px(); env.root_font_px = s.root_font_px(); env.current = current;
+                    ok = resolve_gradient(src.text, env, p.rect.w, p.rect.h, *g);
+                    p.gradient = std::move(g);
+                }
+                if (ok) { push(p); border_image_drawn = true; }
+            }
+        }
+
+        /* border */
+        if (!border_image_drawn) {
             static const P styles[4] = { P::BorderTopStyle, P::BorderRightStyle, P::BorderBottomStyle, P::BorderLeftStyle };
             static const P colors[4] = { P::BorderTopColor, P::BorderRightColor, P::BorderBottomColor, P::BorderLeftColor };
             double w[4] = { bw.top, bw.right, bw.bottom, bw.left };
@@ -663,7 +731,7 @@ struct Painter {
         Matrix tm, pm;
         bool has_tm = b.style && !b.anonymous && transform_matrix(*b.style, b.border, tm);
         if (has_tm) { PaintItem o; o.kind = Kind::PushTransform; o.matrix = tm; push(o); }
-        bool has_blend = false, has_clip_shape = false, has_filter = false;
+        bool has_blend = false, has_clip_shape = false, has_filter = false, has_mask = false;
         if (b.style && !b.anonymous) {
             const Value &bm = b.style->get(P::MixBlendMode);
             if (bm.kind == ValueKind::Keyword && bm.id != V::Normal) {
@@ -675,6 +743,20 @@ struct Painter {
                 has_clip_shape = true;
             }
             Rgba cur = style_color(*b.style, P::Color);
+            {
+                std::vector<const Value *> mi = layer_list(b.style->get(P::MaskImage));
+                bool any = false;
+                for (const Value *v : mi) if (v->kind == ValueKind::Url || v->kind == ValueKind::Gradient) any = true;
+                if (any) {
+                    PaintItem o; o.kind = Kind::PushMask; o.rect = b.border; o.radii = radii_of(b); o.style = b.style; o.node = b.node;
+                    auto modes = layer_list(b.style->get(P::MaskMode));
+                    o.blend = modes.empty() || modes[0]->kind != ValueKind::Keyword ? "match-source" : std::string(value_name(modes[0]->id));
+                    push(o);
+                    layers(b, *b.style, cur, radii_of(b), true);
+                    PaintItem m; m.kind = Kind::MaskContent; push(m);
+                    has_mask = true;
+                }
+            }
             if (auto f = filters_of(b.style->get(P::Filter), cur)) {
                 PaintItem o; o.kind = Kind::PushFilter; o.filters = f; push(o);
                 has_filter = true;
@@ -707,6 +789,7 @@ struct Painter {
         if (has_pm) { PaintItem o; o.kind = Kind::PopTransform; push(o); }
         for (PaintItem &o : outlines) push(std::move(o));
         if (has_filter) { PaintItem o; o.kind = Kind::PopFilter; push(o); }
+        if (has_mask) { PaintItem o; o.kind = Kind::PopMask; push(o); }
         if (has_clip_shape) { PaintItem o; o.kind = Kind::PopClip; push(o); }
         if (has_blend) { PaintItem o; o.kind = Kind::PopBlend; push(o); }
         if (has_tm) { PaintItem o; o.kind = Kind::PopTransform; push(o); }
