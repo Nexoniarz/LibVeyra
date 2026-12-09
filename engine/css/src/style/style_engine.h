@@ -58,6 +58,12 @@ public:
     /* styles root and everything under it from scratch */
     void update(ElementHandle root);
 
+    /* restyles only e and what is under it, against its parent's current style. For a change that
+       reaches no further than the subtree: e's own classes, attributes or states, or its descendants'.
+       A change that selectors can see in siblings (+, ~, :nth-child, :has) needs the parent restyled
+       instead. Falls back to update(e) when e has no styled parent. */
+    void update_subtree(ElementHandle e);
+
     const ElementStyle *get(ElementHandle e) const;
     const ComputedStyle *style(ElementHandle e) const;
     const RuleSet &rules() const { return rules_; }

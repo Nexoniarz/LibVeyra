@@ -74,6 +74,7 @@ void veyra_clear_stylesheets(veyra_engine *v) { if (v) v->engine.clear_styleshee
 void veyra_set_viewport(veyra_engine *v, double w, double h) { if (v) v->engine.set_viewport(w, h); }
 void veyra_set_dark_mode(veyra_engine *v, int dark) { if (v) v->engine.set_dark_mode(dark != 0); }
 void veyra_restyle(veyra_engine *v, const void *root) { if (v && root) v->engine.restyle(root); }
+void veyra_restyle_subtree(veyra_engine *v, const void *el) { if (v && el) v->engine.restyle_subtree(el); }
 void veyra_set_time(veyra_engine *v, double ms) { if (v) v->engine.set_time(ms); }
 int veyra_animating(const veyra_engine *v) { return v && v->engine.animating(); }
 

@@ -58,6 +58,10 @@ public:
 
     /* styles root and its descendants */
     void restyle(ElementHandle root);
+    /* restyles one element and what is under it, keeping every other style as it was. Use it when
+       only that element's classes, attributes or states changed (or its descendants'); a change
+       that sibling selectors (+, ~, :nth-child) or :has() can see needs the parent restyled. */
+    void restyle_subtree(ElementHandle element);
 
     /* Restyles and lays out the document. With @container rules this repeats (at most a few
        passes) until the containers' sizes stop changing; without them it is one pass. */

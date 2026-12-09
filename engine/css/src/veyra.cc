@@ -79,6 +79,7 @@ void Engine::set_media(const css::MediaValues &media)
 }
 
 void Engine::restyle(ElementHandle root) { engine_->update(root); }
+void Engine::restyle_subtree(ElementHandle element) { engine_->update_subtree(element); }
 
 std::unique_ptr<css::LayoutBox> Engine::layout(const css::LayoutHost &host, ElementHandle root, double viewport_width,
                                                double viewport_height)

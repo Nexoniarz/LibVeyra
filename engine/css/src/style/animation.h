@@ -39,7 +39,7 @@ public:
 
     /* before a full update: remember the last styles so transitions have a "before" */
     void begin_update(std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous);
-    void end_update();
+    void end_update(bool partial = false); /* partial: only a subtree was restyled, keep the rest's state */
 
     /* the properties animations and transitions set on `e` now, given its style without them.
        Empty when none. The returned values live in the animator until the next call. */

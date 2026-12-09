@@ -63,6 +63,9 @@ void veyra_set_dark_mode(veyra_engine *v, int dark);
 /* styles `root` and everything under it; call again after the tree, states or sheets change */
 void veyra_restyle(veyra_engine *v, const void *root);
 
+/* restyle just `el` and its subtree (its classes, attributes or states changed; not for sibling-selector changes) */
+void veyra_restyle_subtree(veyra_engine *v, const void *el);
+
 /* animations and transitions: a clock in ms, then restyle; veyra_animating says whether to go on */
 void veyra_set_time(veyra_engine *v, double ms);
 int veyra_animating(const veyra_engine *v);

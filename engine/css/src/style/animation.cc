@@ -184,14 +184,15 @@ void Animator::begin_update(std::unordered_map<ElementHandle, std::shared_ptr<co
     active_next_ = false;
 }
 
-void Animator::end_update()
+void Animator::end_update(bool partial)
 {
-    for (auto it = state_.begin(); it != state_.end();) {
-        if (it->second.epoch != epoch_) it = state_.erase(it);
-        else ++it;
-    }
+    if (!partial)
+        for (auto it = state_.begin(); it != state_.end();) {
+            if (it->second.epoch != epoch_) it = state_.erase(it);
+            else ++it;
+        }
     previous_.clear();
-    active_ = active_next_;
+    active_ = partial ? (active_ || active_next_) : active_next_;
 }
 
 const std::vector<Longhand> &Animator::overrides(ElementHandle e, const ComputedStyle &base,

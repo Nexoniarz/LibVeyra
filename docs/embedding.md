@@ -120,3 +120,10 @@ before the importing sheet. `face_covers(face, code_point)` tests `unicode-range
   or image px), edge widths (negative: use the slice size), outset and repeat for the host's nine-piece draw.
 - `position: sticky`: `apply_sticky(root, scrollport)` shifts sticky boxes for a scroll position (viewport scroller
   only); rebuild the display list after.
+
+## Restyling less
+
+`Engine::restyle_subtree(el)` (C: `veyra_restyle_subtree`) recomputes just `el` and what is under it, against its
+parent's existing style. Use it when only that element's classes, attributes or states changed; a change that
+sibling selectors (`+`, `~`, `:nth-child`) or `:has()` can see needs the parent restyled instead. Transitions
+and animations on the rest of the tree keep running.

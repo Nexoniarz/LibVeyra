@@ -190,6 +190,23 @@ int main()
             near("scale", t.items[1].items[0].number, 2);
         }
     }
+    {
+        /* restyle_subtree: only the element and what's under it are recomputed */
+        Anim a("<body><div id=a class=x><span id=b>t</span></div><div id=c class=x></div></body>", ".x{margin-left: 1px} .y{margin-left: 7px} #a.y span{margin-left: 9px}");
+        a.at(0);
+        const ComputedStyle *c_before = a.styles.style(a.by_id(a.root, "c"));
+        const ComputedStyle *a_before = a.styles.style(a.by_id(a.root, "a"));
+        a.by_id(a.root, "a")->attrs["class"] = "y";
+        a.by_id(a.root, "c")->attrs["class"] = "y"; /* changed too, but not restyled */
+        a.styles.update_subtree(a.by_id(a.root, "a"));
+        near("subtree: element updated", a.num("a", PropertyId::MarginLeft), 7);
+        near("subtree: descendant updated", a.num("b", PropertyId::MarginLeft), 9);
+        near("subtree: sibling left alone", a.num("c", PropertyId::MarginLeft), 1);
+        if (a.styles.style(a.by_id(a.root, "c")) != c_before) { fail++; std::printf("FAIL sibling style was rebuilt\n"); }
+        if (a.styles.style(a.by_id(a.root, "a")) == a_before) { fail++; std::printf("FAIL subtree style not rebuilt\n"); }
+        a.styles.update(&a.root);
+        near("full update catches up", a.num("c", PropertyId::MarginLeft), 7);
+    }
     std::printf("animation: %d failed\n", fail);
     return fail ? 1 : 0;
 }

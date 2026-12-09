@@ -159,6 +159,40 @@ void StyleEngine::update(ElementHandle root)
     animator_.end_update();
 }
 
+void StyleEngine::update_subtree(ElementHandle e)
+{
+    ElementHandle parent = dom_.parent(e);
+    const ElementStyle *ps = parent ? get(parent) : nullptr;
+    if (!ps || !ps->style || !get(e)) {
+        update(e);
+        return;
+    }
+    if (dirty_)
+        rebuild();
+    std::shared_ptr<const ComputedStyle> parent_style = ps->style;
+    /* the subtree's old styles are the "before" for transitions; then they go */
+    std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> before;
+    std::vector<ElementHandle> stack { e };
+    while (!stack.empty()) {
+        ElementHandle n = stack.back();
+        stack.pop_back();
+        auto it = styles_.find(n);
+        if (it != styles_.end()) before.emplace(n, it->second.style);
+        for (ElementHandle k = dom_.first_child(n); k; k = dom_.next_sibling(k)) stack.push_back(k);
+    }
+    animator_.begin_update(std::move(before));
+    stack.assign(1, e);
+    while (!stack.empty()) {
+        ElementHandle n = stack.back();
+        stack.pop_back();
+        styles_.erase(n);
+        inline_.erase(n);
+        for (ElementHandle k = dom_.first_child(n); k; k = dom_.next_sibling(k)) stack.push_back(k);
+    }
+    element(e, parent_style);
+    animator_.end_update(true);
+}
+
 const ElementStyle *StyleEngine::get(ElementHandle e) const
 {
     auto it = styles_.find(e);
