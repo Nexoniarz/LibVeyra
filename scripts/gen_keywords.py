@@ -41,7 +41,10 @@ LOOKUP = r'''ValueId value_by_name(std::string_view name)
         if (!idx)
             return ValueId::Invalid;
         const char *k = kLow[idx];
-        if (std::char_traits<char>::compare(k, low, name.size()) == 0 && k[name.size()] == '\0')
+        size_t i = 0; /* never reads past k's terminator */
+        while (i < name.size() && k[i] != '\0' && k[i] == low[i])
+            i++;
+        if (i == name.size() && k[i] == '\0')
             return static_cast<ValueId>(idx);
     }
 }
