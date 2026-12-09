@@ -35,8 +35,10 @@ bool one_of(const std::string &w, std::initializer_list<const char *> set)
     return false;
 }
 
+} // namespace
+
 /* in <color-space> [ <hue-method> hue ]? */
-bool interpolation(Stream &s)
+bool valid_interpolation(Stream &s)
 {
     if (!eat(s, "in"))
         return false;
@@ -59,6 +61,8 @@ bool interpolation(Stream &s)
     }
     return true;
 }
+
+namespace {
 
 /* a <position>: one to four values, as the origin grammars have it */
 bool position(Stream &s, const Context &c)
@@ -142,7 +146,7 @@ bool valid_gradient(std::string_view name, Stream in, const Context &c)
     if (kind == "linear-gradient") {
         for (int i = 0; i < 2; i++) {
             if (word(in) == "in") {
-                if (interp || !interpolation(in)) return false;
+                if (interp || !valid_interpolation(in)) return false;
                 interp = true; prefix = true;
             } else if (!shape_done) {
                 if (word(in) == "to") {
@@ -164,7 +168,7 @@ bool valid_gradient(std::string_view name, Stream in, const Context &c)
         for (int guard = 0; guard < 6; guard++) {
             std::string w = word(in);
             if (w == "in") {
-                if (interp || !interpolation(in)) return false;
+                if (interp || !valid_interpolation(in)) return false;
                 interp = prefix = true;
             } else if (w == "circle" || w == "ellipse") {
                 if (have_shape) return false;
@@ -199,7 +203,7 @@ bool valid_gradient(std::string_view name, Stream in, const Context &c)
             prefix = true;
         }
         if (word(in) == "in") {
-            if (interp || !interpolation(in)) return false;
+            if (interp || !valid_interpolation(in)) return false;
             interp = prefix = true;
         }
     } else if (conic) {
@@ -215,7 +219,7 @@ bool valid_gradient(std::string_view name, Stream in, const Context &c)
                 if (!position(in, c)) return false;
                 prefix = true;
             } else if (w == "in") {
-                if (interp || !interpolation(in)) return false;
+                if (interp || !valid_interpolation(in)) return false;
                 interp = prefix = true;
             } else break;
         }

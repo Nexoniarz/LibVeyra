@@ -3,6 +3,7 @@
 #include "longhands.h"
 #include "consume.h"
 #include "shapes.h"
+#include "gradient.h"
 #include "color.h"
 #include <algorithm>
 #include <cctype>
@@ -548,6 +549,20 @@ Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
         const Token &t = s.peek();
         if (t.type == TokenType::Function && t.is_function("palette-mix")) {
             size_t at = s.save();
+            Stream probe = s;
+            Stream in = probe.block();
+            in.consume_ws();
+            /* palette-mix( in <space> [ <hue> hue ]?, <palette> <pct>?, <palette> <pct>? ) */
+            if (!valid_interpolation(in) || !consume_comma(in)) return std::nullopt;
+            for (int i = 0; i < 2; i++) {
+                Maybe pal = take(in, { "normal", "light", "dark" });
+                if (!pal) pal = consume_dashed_ident(in);
+                if (!pal) return std::nullopt;
+                if (Maybe pc = consume_percent(in, c, ValueRange::NonNegative))
+                    if (pc->number > 100) return std::nullopt;
+                if (i == 0 && !consume_comma(in)) return std::nullopt;
+            }
+            if (!in.at_end()) return std::nullopt;
             s.block();
             Value v; v.kind = ValueKind::Shape; v.text = s.text_since(at);
             s.consume_ws();

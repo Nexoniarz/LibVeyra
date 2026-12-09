@@ -665,7 +665,11 @@ Maybe line_names(Stream &s)
 bool track_items(Stream &s, const Context &c, std::vector<Value> &out, bool in_repeat)
 {
     for (;;) {
-        if (Maybe n = line_names(s)) { out.push_back(std::move(*n)); continue; }
+        if (Maybe n = line_names(s)) {
+            if (!out.empty() && out.back().kind == ValueKind::LineNames) return false; /* names come once between tracks */
+            out.push_back(std::move(*n));
+            continue;
+        }
         if (s.peek().is_function("repeat") && !in_repeat) {
             Stream inner = s.block();
             inner.consume_ws();
@@ -717,8 +721,6 @@ Maybe track_list(Stream &s, const Context &c)
             bool is_auto = v.items[0].kind == ValueKind::Keyword;
             if (is_auto) {
                 auto_repeats++;
-                for (const Value &b : v.items[1].items)
-                    if (b.kind != ValueKind::LineNames && !fixed_size(b)) return std::nullopt;
             } else {
                 for (const Value &b : v.items[1].items)
                     if (b.kind != ValueKind::LineNames && !fixed_size(b)) all_fixed = false;
@@ -1297,6 +1299,64 @@ Maybe counter_list(Stream &s, const Context &c, bool allow_none)
 }
 
 /* normal | none | [ <string> | <url> | <counter()> | attr() | open-quote... ]+ [ / <string>+ ]? */
+/* counter(name[, style]), counters(name, "sep"[, style]) and attr(...) as a Function value; false when malformed */
+bool content_function(Stream &s, const Context &c, Value &out)
+{
+    const Token &t = s.peek();
+    if (t.type != TokenType::Function)
+        return false;
+    std::string name;
+    for (char ch : t.value) name.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+    if (name != "counter" && name != "counters" && name != "attr")
+        return false;
+    Stream in = s.block();
+    in.consume_ws();
+    Value v;
+    v.kind = ValueKind::Function;
+    v.text = name;
+    if (name == "attr") {
+        while (!in.at_end()) {
+            if (Maybe str = consume_string(in)) v.items.push_back(std::move(*str));
+            else if (Maybe id = consume_ident(in)) v.items.push_back(std::move(*id));
+            else if (Maybe n = consume_number(in, c, kAll)) v.items.push_back(std::move(*n));
+            else if (!consume_comma(in)) return false;
+            in.consume_ws();
+        }
+        if (v.items.empty())
+            return false;
+    } else {
+        Maybe id = consume_custom_ident(in);
+        if (!id) return false;
+        v.items.push_back(std::move(*id));
+        if (name == "counters") {
+            if (!consume_comma(in)) return false;
+            Maybe sep = consume_string(in);
+            if (!sep) return false;
+            v.items.push_back(std::move(*sep));
+        }
+        if (consume_comma(in)) {
+            std::string w = lower_ident(in);
+            if (w == "none") return false;
+            Maybe style = in.peek().is_function("symbols") ? std::optional<Value>() : consume_custom_ident(in);
+            if (!style && in.peek().is_function("symbols")) {
+                size_t at = in.save();
+                in.block();
+                Value sv; sv.kind = ValueKind::Shape; sv.text = in.text_since(at);
+                in.consume_ws();
+                style = std::move(sv);
+            }
+            if (!style) return false;
+            v.items.push_back(std::move(*style));
+        }
+        in.consume_ws();
+        if (!in.at_end()) return false;
+    }
+    s.consume_ws();
+    out = std::move(v);
+    return true;
+}
+
+/* normal | none | [ <string> | <url> | <counter()> | attr() | open-quote... ]+ [ / [ <string> | <counter()> | attr() ]+ ]? */
 Maybe content_value(Stream &s, const Context &c)
 {
     if (Maybe k = take_word(s, { "normal", "none" }))
@@ -1306,37 +1366,27 @@ Maybe content_value(Stream &s, const Context &c)
         if (Maybe str = consume_string(s)) { items.push_back(std::move(*str)); continue; }
         if (Maybe u = consume_image_or_none(s, c)) { if (u->kind == ValueKind::Keyword) break; items.push_back(std::move(*u)); continue; }
         if (Maybe k = take_word(s, { "open-quote", "close-quote", "no-open-quote", "no-close-quote" })) { items.push_back(std::move(*k)); continue; }
-        const Token &t = s.peek();
-        if (t.type == TokenType::Function) {
-            std::string name;
-            for (char ch : t.value) name.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
-            if (name == "counter" || name == "counters" || name == "attr") {
-                Stream in = s.block();
-                in.consume_ws();
-                Value v;
-                v.kind = ValueKind::Function;
-                v.text = name;
-                while (!in.at_end()) {
-                    if (Maybe str = consume_string(in)) v.items.push_back(std::move(*str));
-                    else if (Maybe id = consume_ident(in)) v.items.push_back(std::move(*id));
-                    else if (Maybe n = consume_number(in, c, kAll)) v.items.push_back(std::move(*n));
-                    else if (!consume_comma(in)) return std::nullopt;
-                    in.consume_ws();
-                }
-                if (v.items.empty())
-                    return std::nullopt;
-                s.consume_ws();
-                items.push_back(std::move(v));
-                continue;
-            }
+        if (s.peek().type == TokenType::Function) {
+            Value v;
+            size_t at = s.save();
+            if (content_function(s, c, v)) { items.push_back(std::move(v)); continue; }
+            s.restore(at);
+            const Token &t = s.peek();
+            if (t.is_function("counter") || t.is_function("counters") || t.is_function("attr"))
+                return std::nullopt;
         }
         break;
     }
     if (items.empty())
         return std::nullopt;
-    if (consume_slash(s)) { /* alternative text: read and kept as a trailing SlashList marker is not needed; dropped */
+    if (consume_slash(s)) { /* alternative text: checked, not kept */
         bool any = false;
-        while (consume_string(s)) any = true;
+        for (;;) {
+            if (consume_string(s)) { any = true; continue; }
+            Value v;
+            if (content_function(s, c, v)) { any = true; continue; }
+            break;
+        }
         if (!any)
             return std::nullopt;
     }
