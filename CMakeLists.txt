@@ -27,6 +27,7 @@ add_library(veyra_css
   engine/css/src/values/consume.cc
   engine/css/src/values/more.cc
   engine/css/src/values/gradient.cc
+  engine/css/src/values/shapes.cc
   engine/css/src/values/math.cc
   engine/css/src/values/color.cc
   engine/css/src/values/longhands.cc

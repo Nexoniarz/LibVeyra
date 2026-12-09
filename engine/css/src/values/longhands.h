@@ -50,6 +50,8 @@ Maybe consume_image_or_none(Stream &s, const Context &ctx);
 Maybe consume_grid_line(Stream &s, const Context &ctx);
 Maybe consume_line_names(Stream &s);
 Maybe consume_track_size(Stream &s, const Context &ctx);
+Maybe basic_shape_value(Stream &s, const Context &ctx); /* inset() circle() ellipse() polygon() path() rect() xywh() shape() */
+Maybe position_value(Stream &s, const Context &ctx, bool allow_z); /* a <position> (and a z length for transform-origin) */
 
 /* ParseOptions::check: drops declarations whose value isn't valid for the property */
 bool check_declaration(void *ctx, PropertyId id, const Token *value, size_t count);

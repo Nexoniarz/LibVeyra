@@ -4,6 +4,7 @@
  * grammar yet takes nothing (longhand_supported says which); docs/css-engine.md has the list. */
 #include "longhands.h"
 #include "gradient.h"
+#include "shapes.h"
 
 #include "color.h"
 #include "spec_only.h"
@@ -287,6 +288,15 @@ Maybe basic_shape(Stream &s, const Context &c)
         return std::nullopt;
     std::string name;
     for (char ch : t.value) name.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+    if (name == "rect" || name == "xywh" || name == "shape") {
+        size_t at = s.save();
+        Stream probe = s;
+        Stream inner = probe.block();
+        s.block();
+        std::string src = s.text_since(at);
+        s.consume_ws();
+        return shape_function(name, inner, c, src);
+    }
     if (name != "inset" && name != "circle" && name != "ellipse" && name != "polygon" && name != "path")
         return std::nullopt;
     Stream in = s.block();
@@ -348,7 +358,7 @@ Maybe basic_shape(Stream &s, const Context &c)
     } else {
         if (!fill_rule()) return std::nullopt;
         Maybe str = consume_string(in);
-        if (!str) return std::nullopt;
+        if (!str || !valid_path_data(str->text)) return std::nullopt;
         v.items.push_back(std::move(*str));
     }
     in.consume_ws();
@@ -366,13 +376,14 @@ Maybe clip_path(Stream &s, const Context &c)
     if (Maybe u = consume_url(s))
         return u;
     Maybe shape = basic_shape(s, c);
-    Maybe box = consume_ident_of(s, V::MarginBox, V::BorderBox, V::PaddingBox, V::ContentBox, V::FillBox, V::StrokeBox, V::ViewBox);
+    const V hbb = value_by_name("half-border-box");
+    Maybe box = consume_ident_of(s, V::MarginBox, V::BorderBox, V::PaddingBox, V::ContentBox, V::FillBox, V::StrokeBox, V::ViewBox, hbb);
     if (!shape && !box) {
         return std::nullopt;
     }
     if (!shape) return box;
     if (!box) {
-        box = consume_ident_of(s, V::MarginBox, V::BorderBox, V::PaddingBox, V::ContentBox, V::FillBox, V::StrokeBox, V::ViewBox);
+        box = consume_ident_of(s, V::MarginBox, V::BorderBox, V::PaddingBox, V::ContentBox, V::FillBox, V::StrokeBox, V::ViewBox, hbb);
     }
     if (!box) return shape;
     return Value::list(ValueKind::List, { std::move(*shape), std::move(*box) });
@@ -1814,5 +1825,9 @@ Maybe consume_image_or_none(Stream &s, const Context &ctx)
         return k;
     return image(s, ctx);
 }
+
+
+Maybe basic_shape_value(Stream &s, const Context &c) { return basic_shape(s, c); }
+Maybe position_value(Stream &s, const Context &c, bool allow_z) { return transform_origin(s, c, allow_z); }
 
 } // namespace veyra::css

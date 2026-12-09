@@ -2,6 +2,7 @@
    sizing keywords, multi-keyword display, the alignment family, text-transform, font-synthesis. */
 #include "longhands.h"
 #include "consume.h"
+#include "shapes.h"
 #include <algorithm>
 #include <cctype>
 
@@ -220,9 +221,84 @@ Maybe font_language_override(Stream &s)
     return consume_string(s);
 }
 
+bool position_at(Stream &s, const Context &c)
+{
+    return position_value(s, c, false).has_value();
+}
+
+Maybe coord_box(Stream &s)
+{
+    return take(s, { "content-box", "padding-box", "border-box", "fill-box", "stroke-box", "view-box" });
+}
+
+Maybe ray_value(Stream &s, const Context &c)
+{
+    if (!s.peek().is_function("ray"))
+        return std::nullopt;
+    size_t at = s.save();
+    Stream probe = s;
+    Stream inner = probe.block();
+    s.block();
+    std::string src = s.text_since(at);
+    s.consume_ws();
+    return ray_function(inner, c, position_at, src);
+}
+
+/* none | [ <ray()> | <url> | <basic-shape> ] || <coord-box> */
+Maybe offset_path(Stream &s, const Context &c)
+{
+    if (Maybe k = take(s, { "none" }))
+        return k;
+    Maybe shape, box;
+    for (int i = 0; i < 2; i++) {
+        if (!shape) {
+            if ((shape = ray_value(s, c))) continue;
+            if ((shape = consume_url(s))) continue;
+            if ((shape = basic_shape_value(s, c))) continue;
+        }
+        if (!box && (box = coord_box(s))) continue;
+        break;
+    }
+    if (!shape && !box) return std::nullopt;
+    if (!shape) return box;
+    if (!box) return shape;
+    return Value::list(ValueKind::List, { std::move(*shape), std::move(*box) });
+}
+
+/* none | [ <basic-shape> || <shape-box> ] | <image> */
+Maybe shape_outside(Stream &s, const Context &c)
+{
+    if (Maybe k = take(s, { "none" }))
+        return k;
+    if (Maybe img = consume_image_or_none(s, c))
+        return img;
+    Maybe shape, box;
+    for (int i = 0; i < 2; i++) {
+        if (!shape && (shape = basic_shape_value(s, c))) continue;
+        if (!box && (box = take(s, { "margin-box", "border-box", "padding-box", "content-box", "half-border-box" }))) continue;
+        break;
+    }
+    if (!shape && !box) return std::nullopt;
+    if (!shape) return box;
+    if (!box) return shape;
+    return Value::list(ValueKind::List, { std::move(*shape), std::move(*box) });
+}
+
+/* [ auto | reverse ] || <angle> */
+Maybe offset_rotate(Stream &s, const Context &c)
+{
+    Maybe kw = take(s, { "auto", "reverse" });
+    Maybe ang = consume_angle(s, c, UnitlessQuirk::Allow);
+    if (!kw) kw = take(s, { "auto", "reverse" });
+    if (!kw && !ang) return std::nullopt;
+    if (!kw) return ang;
+    if (!ang) return kw;
+    return Value::list(ValueKind::List, { std::move(*kw), std::move(*ang) });
+}
+
 } // namespace
 
-Maybe more_longhand(PropertyId id, Stream &s, const Context &, bool &handled)
+Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
 {
     handled = true;
     switch (id) {
@@ -248,6 +324,18 @@ Maybe more_longhand(PropertyId id, Stream &s, const Context &, bool &handled)
     case P::JustifySelf: return alignment(s, Align::SelfJ);
     case P::AlignItems: return alignment(s, Align::ItemsA);
     case P::JustifyItems: return alignment(s, Align::ItemsJ);
+    case P::OffsetPath: return offset_path(s, c);
+    case P::ShapeOutside: return shape_outside(s, c);
+    case P::OffsetRotate: return offset_rotate(s, c);
+    case P::OffsetDistance: return consume_length_or_percent(s, c, ValueRange::All, UnitlessQuirk::Forbid, AllowCalcSize::Forbid);
+    case P::OffsetPosition: {
+        if (Maybe k = take(s, { "normal", "auto" })) return k;
+        return position_value(s, c, false);
+    }
+    case P::OffsetAnchor: {
+        if (Maybe k = take(s, { "auto" })) return k;
+        return position_value(s, c, false);
+    }
     case P::TextTransform: return text_transform(s);
     case P::FontSynthesis: return font_synthesis(s);
     case P::FontLanguageOverride: return font_language_override(s);

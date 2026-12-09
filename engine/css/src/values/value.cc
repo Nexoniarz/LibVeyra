@@ -374,6 +374,7 @@ void serialize(const Value &v, std::string &out)
         if (!v.text.empty()) { out += v.text; break; } /* the source, as written */
         [[fallthrough]];
     case ValueKind::Shape:
+        if (!v.text.empty()) { out += v.text; break; } /* rect(), xywh(), shape(), ray(): the source */
         /* serialized by their own stages (color.cc, images.cc, shapes.cc); until those exist: as a function */
         out += v.id != ValueId::Invalid ? std::string(value_name(v.id)) : v.text;
         out.push_back('(');
