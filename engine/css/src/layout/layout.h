@@ -61,6 +61,11 @@ struct TextRun {
     double ascent = 0, descent = 0;
     ElementHandle node = nullptr;      /* the text node's parent element */
     const ComputedStyle *style = nullptr;
+    /* text-decoration in effect (it propagates from ancestors): bits 1 underline, 2 overline,
+       4 line-through; deco_style is the innermost decorating element's style, which says the
+       line's color, style and thickness */
+    uint8_t deco = 0;
+    const ComputedStyle *deco_style = nullptr;
 };
 
 struct LayoutBox;

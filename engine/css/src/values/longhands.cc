@@ -772,8 +772,34 @@ bool longhand_supported(PropertyId id)
     return known;
 }
 
+/* none | [ underline || overline || line-through || blink ] | spelling-error | grammar-error */
+Maybe text_decoration_line(Stream &s)
+{
+    if (Maybe k = consume_ident_of(s, V::None, V::SpellingError, V::GrammarError))
+        return k;
+    bool has[4] = { false, false, false, false };
+    for (;;) {
+        size_t at = s.save();
+        Maybe k = consume_ident_of(s, V::Underline, V::Overline, V::LineThrough, V::Blink);
+        if (!k) { s.restore(at); break; }
+        int i = k->id == V::Underline ? 0 : k->id == V::Overline ? 1 : k->id == V::LineThrough ? 2 : 3;
+        if (has[i]) return std::nullopt;
+        has[i] = true;
+        s.consume_ws();
+    }
+    static const V order[4] = { V::Underline, V::Overline, V::LineThrough, V::Blink };
+    std::vector<Value> items;
+    for (int i = 0; i < 4; i++)
+        if (has[i]) items.push_back(Value::keyword(order[i]));
+    if (items.empty()) return std::nullopt;
+    if (items.size() == 1) return items[0];
+    return Value::list(ValueKind::List, std::move(items));
+}
+
 Maybe parse_longhand(PropertyId id, Stream &s, const Context &ctx, LocalContext &)
 {
+    if (id == P::TextDecorationLine)
+        return text_decoration_line(s);
     bool ported = true;
     if (Maybe v = spec_only_longhand(id, s, ctx, ported))
         return v;

@@ -110,6 +110,21 @@ bool out_of_flow(const ComputedStyle &s)
     return is_kw(p, V::Absolute) || is_kw(p, V::Fixed);
 }
 
+uint8_t decoration_mask(const ComputedStyle &s)
+{
+    const Value &v = s.get(P::TextDecorationLine);
+    auto bit = [](const Value &k) -> uint8_t {
+        if (k.kind != ValueKind::Keyword) return 0;
+        return k.id == V::Underline ? 1 : k.id == V::Overline ? 2 : k.id == V::LineThrough ? 4 : 0;
+    };
+    if (v.kind == ValueKind::List) {
+        uint8_t m = 0;
+        for (const Value &i : v.items) m |= bit(i);
+        return m;
+    }
+    return bit(v);
+}
+
 bool is_fixed(const ComputedStyle &s) { return is_kw(s.get(P::Position), V::Fixed); }
 
 /* does the element contain absolutely positioned descendants? */
@@ -187,6 +202,8 @@ struct Item {
     const ComputedStyle *style = nullptr;
     ElementHandle node = nullptr;
     LayoutBox *box = nullptr;  /* Atom, in layout mode */
+    uint8_t deco = 0;
+    const ComputedStyle *deco_style = nullptr;
     double min_w = 0;          /* Atom: its min-content outer width, in intrinsic mode */
 };
 
@@ -277,6 +294,7 @@ struct Layouter {
             it.text = std::string(t.substr(from, to - from));
             it.width = host.measure_text(it.text, s);
             it.style = &s; it.node = node; it.can_wrap = wrap;
+            stamp(it);
             c.items.push_back(std::move(it));
             c.last_space = false;
         };
@@ -299,12 +317,14 @@ struct Layouter {
                     Item sp; sp.kind = Item::Space; sp.width = space_width(s); sp.collapsible = false;
                     sp.style = &s; sp.node = node; sp.can_wrap = wrap && !is_kw(col, V::BreakSpaces) ? wrap : wrap;
                     sp.text = " ";
+                    stamp(sp);
                     c.items.push_back(sp);
                 }
                 c.last_space = true;
             } else if (!c.last_space) {
                 Item sp; sp.kind = Item::Space; sp.width = space_width(s); sp.collapsible = true;
                 sp.style = &s; sp.node = node; sp.can_wrap = wrap; sp.text = " ";
+                stamp(sp);
                 c.items.push_back(sp);
                 c.last_space = true;
             }
@@ -338,8 +358,10 @@ struct Layouter {
             double ml = px(cs->get(P::MarginLeft), 0);
             Item o; o.kind = Item::Open; o.width = pw + bw + ml; o.style = cs; o.node = n;
             c.items.push_back(o);
+            push_deco(*cs);
             for (ElementHandle k = host.first_node(n); k; k = host.next_node(k))
                 collect_node(c, k, n, *cs);
+            pop_deco();
             double pr = std::max(0.0, px(cs->get(P::PaddingRight), 0)), br = std::max(0.0, px(cs->get(P::BorderRightWidth), 0));
             double mr = px(cs->get(P::MarginRight), 0);
             Item cl; cl.kind = Item::Close; cl.width = pr + br + mr; cl.style = cs; cl.node = n;
@@ -354,7 +376,10 @@ struct Layouter {
             a.width = in.max; a.min_w = in.min;
         } else {
             auto box = std::make_unique<LayoutBox>();
+            std::vector<Deco> saved;
+            saved.swap(deco_stack);
             layout_atom(*box, n, *cs, c.atom_avail);
+            deco_stack.swap(saved);
             a.width = box->margin_box().w;
             a.box = box.get();
             atom_store.push_back(std::move(box));
@@ -567,6 +592,22 @@ struct Layouter {
     };
     std::vector<std::vector<AbsPending> *> abs_stack;
     std::vector<AbsPending> fixed_list;
+
+    /* text-decoration propagates to in-flow descendants, not into atomic inlines */
+    struct Deco { uint8_t mask; const ComputedStyle *style; };
+    std::vector<Deco> deco_stack;
+    void push_deco(const ComputedStyle &s)
+    {
+        uint8_t m = decoration_mask(s);
+        if (!m) { deco_stack.push_back(deco_stack.empty() ? Deco{ 0, nullptr } : deco_stack.back()); return; }
+        uint8_t all = static_cast<uint8_t>(m | (deco_stack.empty() ? 0 : deco_stack.back().mask));
+        deco_stack.push_back({ all, &s });
+    }
+    void pop_deco() { deco_stack.pop_back(); }
+    void stamp(Item &it) const
+    {
+        if (!deco_stack.empty()) { it.deco = deco_stack.back().mask; it.deco_style = deco_stack.back().style; }
+    }
     double static_x = 0, static_y = 0; /* for out-of-flow boxes met inside inline content */
 
     void add_abs(ElementHandle n, const ComputedStyle &cs, double sx, double sy)
@@ -632,7 +673,10 @@ struct Layouter {
             f.h = std::max(0.0, cb.h - t - b - mt - mb);
         }
         Flow flow;
+        std::vector<Deco> saved;
+        saved.swap(deco_stack); /* out-of-flow boxes don't take their ancestors' decorations */
         block(*box, p.el, st, cb.w, cb.h, 0, flow, true, false, false, &f);
+        deco_stack.swap(saved);
 
         double x = has_l ? cb.x + l + box->margin.left
                          : has_r ? cb.x + cb.w - r - box->margin.right - box->border.w
@@ -701,6 +745,7 @@ struct Layouter {
             flow.cursor += b.border_width.top + b.padding.top;
         }
 
+        if (!anonymous) push_deco(s);
         std::vector<AbsPending> my_abs;
         bool is_cb = !anonymous && creates_cb(s);
         if (is_cb) abs_stack.push_back(&my_abs);
@@ -715,6 +760,7 @@ struct Layouter {
         }
         (void)had_content;
 
+        if (!anonymous) pop_deco();
         if (!bottom_open)
             flow.resolve();
         double content_top = b.border.y + b.border_width.top + b.padding.top;
@@ -1250,9 +1296,10 @@ struct Layouter {
                 const Item &i = p.item;
                 double px_ = cx + off + p.x;
                 if (i.kind == Item::Word || i.kind == Item::Space) {
-                    if (!cur || cur->style != i.style || cur->node != i.node) {
+                    if (!cur || cur->style != i.style || cur->node != i.node || cur->deco != i.deco || cur->deco_style != i.deco_style) {
                         TextRun r;
                         r.x = px_; r.style = i.style; r.node = i.node; r.baseline = lb.baseline;
+                        r.deco = i.deco; r.deco_style = i.deco_style;
                         FontMetrics m = metrics(*i.style);
                         r.ascent = m.ascent; r.descent = m.descent;
                         lb.runs.push_back(std::move(r));

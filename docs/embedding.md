@@ -38,8 +38,8 @@ layout. `currentcolor` stays a keyword in border and text-decoration colors: res
 
 ## What it does not do yet
 
-- Painting, and layout beyond block, inline and flex: no floats, positioned boxes (absolute and
-  fixed are skipped), grid or tables yet.
+- Layout beyond block, inline, flex and positioning: no floats, grid or tables yet; no images or
+  other replaced elements yet. Transforms and filters are parsed but not applied.
 - `@import` (the host loads the sheet and calls `add_stylesheet` in order), `@font-face`,
   `@keyframes` playback, transitions, `@container`, `@scope`, `@starting-style`.
 - Incremental restyle: `restyle()` styles the whole subtree. (About 11 µs/element on a 20,000
@@ -55,6 +55,17 @@ formatting context, line boxes with text runs. The host implements `LayoutHost`:
 `measure_text(text, style)`, the width of a string in the style's font, optionally `metrics`
 (ascent/descent). That one function is where your font stack plugs in. About 20 ms for 14,000
 lines (2,000 paragraphs) with a trivial measurer, Release build.
+
+## Painting
+
+`build_display_list(*layout_root)` (`engine/css/src/paint/display_list.h`) returns a flat list in
+CSS painting order: `FillRect` (with corner radii), `Border` (per side width, style, color),
+`BoxShadow` (outer and inset), `Text` (run, baseline, color, style; text shadows come first),
+`TextDecoration` (the line rectangles, propagated from ancestors), `BackgroundImage` (the host
+reads the style's `background-*` layers), `PushClip`/`PopClip` (overflow), `PushOpacity`/
+`PopOpacity`, `Outline`. Colors are sRGB bytes; lab, oklch, display-p3 and the other CSS color
+spaces are converted. Stacking order follows z-index, positioned boxes and opacity contexts.
+A host renders the list with any 2D library: fill, stroke, draw text, clip, a group alpha.
 
 ## Speed notes
 
