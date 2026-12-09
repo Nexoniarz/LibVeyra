@@ -276,20 +276,52 @@ bool font(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out
 }
 
 
-/* background position: one or two of left/right/top/bottom/center/<lp> */
+/* background position: 1 or 2 of left/right/top/bottom/center/<lp>, or 3 or 4 with edge offsets
+   (right 10px bottom 5px): the axis values are a keyword, a length, or a List of keyword and offset */
 bool bg_position(Stream &s, const Context &c, Value &x, Value &y)
 {
+    auto kw = [&]() -> Maybe { return consume_ident_of(s, V::Left, V::Right, V::Top, V::Bottom, V::Center); };
+    auto lpv = [&]() -> Maybe { return consume_length_or_percent(s, c, ValueRange::All, UnitlessQuirk::Allow); };
+    auto is_y = [](const Maybe &m) { return m && m->kind == ValueKind::Keyword && (m->id == V::Top || m->id == V::Bottom); };
+    auto is_x = [](const Maybe &m) { return m && m->kind == ValueKind::Keyword && (m->id == V::Left || m->id == V::Right); };
+
+    size_t start = s.save();
+    /* the edge-offset forms: keyword [lp]? keyword [lp]? with at least one offset */
+    if (Maybe k1 = kw()) {
+        Maybe o1 = lpv();
+        size_t after1 = s.save();
+        Maybe k2 = kw();
+        if (k2) {
+            Maybe o2 = lpv();
+            if (o1 || o2) {
+                if (k1->id == V::Center && o1) return false;
+                if (k2->id == V::Center && o2) return false;
+                bool swap = is_y(k1) || is_x(k2);
+                if ((is_y(k1) && is_y(k2)) || (is_x(k1) && is_x(k2))) return false;
+                Maybe kx = swap ? k2 : k1, ky = swap ? k1 : k2, ox = swap ? o2 : o1, oy = swap ? o1 : o2;
+                auto axis = [&](Maybe &k, Maybe &o) {
+                    if (!o) return std::move(*k);
+                    return Value::list(ValueKind::List, { std::move(*k), std::move(*o) });
+                };
+                x = axis(kx, ox);
+                y = axis(ky, oy);
+                return true;
+            }
+        }
+        s.restore(after1);
+        (void)after1;
+    }
+    s.restore(start);
+
     auto item = [&]() -> Maybe {
-        if (Maybe k = consume_ident_of(s, V::Left, V::Right, V::Top, V::Bottom, V::Center))
+        if (Maybe k = kw())
             return k;
-        return consume_length_or_percent(s, c, ValueRange::All, UnitlessQuirk::Allow);
+        return lpv();
     };
     Maybe a = item();
     if (!a)
         return false;
     Maybe b = item();
-    auto is_y = [](const Maybe &m) { return m && m->kind == ValueKind::Keyword && (m->id == V::Top || m->id == V::Bottom); };
-    auto is_x = [](const Maybe &m) { return m && m->kind == ValueKind::Keyword && (m->id == V::Left || m->id == V::Right); };
     if (!b) {
         if (is_y(a)) { x = Value::keyword(V::Center); y = std::move(*a); }
         else { x = std::move(*a); y = Value::keyword(V::Center); }

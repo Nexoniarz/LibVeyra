@@ -169,8 +169,150 @@ namespace {
 
 struct Painter {
     DisplayList &out;
+    const ImageSizer *sizer = nullptr;
 
     void push(PaintItem it) { out.items.push_back(std::move(it)); }
+
+
+    static std::vector<const Value *> layer_list(const Value &v)
+    {
+        std::vector<const Value *> r;
+        if (v.kind == ValueKind::CommaList) for (const Value &i : v.items) r.push_back(&i);
+        else r.push_back(&v);
+        return r;
+    }
+
+    static double axis_pos(const Value &v, double box, double tile, bool horizontal)
+    {
+        auto kw = [&](V id, double &p) {
+            if (id == V::Left || id == V::Top) p = 0;
+            else if (id == V::Right || id == V::Bottom) p = 1;
+            else if (id == V::Center) p = 0.5;
+            else return false;
+            return true;
+        };
+        (void)horizontal;
+        double p;
+        if (v.kind == ValueKind::Keyword && kw(v.id, p)) return (box - tile) * p;
+        if (v.kind == ValueKind::Numeric) return v.unit == Unit::Percentage ? (box - tile) * v.number / 100 : v.number;
+        if (v.kind == ValueKind::List && v.items.size() == 2 && v.items[0].kind == ValueKind::Keyword && v.items[1].kind == ValueKind::Numeric) {
+            V k = v.items[0].id;
+            double off = v.items[1].unit == Unit::Percentage ? (box - tile) * v.items[1].number / 100 : v.items[1].number;
+            if (k == V::Right || k == V::Bottom) return box - tile - off;
+            if (k == V::Center) return (box - tile) / 2 + off;
+            return off;
+        }
+        return 0;
+    }
+
+    /* background-image layers, bottom layer first */
+    void layers(const LayoutBox &b, const ComputedStyle &s, const Rgba &current, const CornerRadii &border_radii)
+    {
+        const Value &img = s.get(P::BackgroundImage);
+        std::vector<const Value *> images = layer_list(img);
+        if (images.size() == 1 && images[0]->kind == ValueKind::Keyword) return; /* none */
+        auto sizes = layer_list(s.get(P::BackgroundSize)), xs = layer_list(s.get(P::BackgroundPositionX)),
+             ys = layer_list(s.get(P::BackgroundPositionY)), reps = layer_list(s.get(P::BackgroundRepeat)),
+             origins = layer_list(s.get(P::BackgroundOrigin)), clips = layer_list(s.get(P::BackgroundClip));
+        auto cyc = [](const std::vector<const Value *> &v, size_t i) -> const Value & { return *v[i % v.size()]; };
+        const Edges &bw = b.border_width, &pd = b.padding;
+        for (size_t n = images.size(); n-- > 0;) {
+            const Value &iv = *images[n];
+            bool is_url = iv.kind == ValueKind::Url;
+            bool is_grad = iv.kind == ValueKind::Gradient;
+            if (!is_url && !is_grad) continue;
+            /* boxes: positioning area from origin, painting area from clip */
+            auto box_for = [&](V kw, CornerRadii &rad) {
+                Rect r = b.border;
+                rad = border_radii;
+                if (kw == V::PaddingBox || kw == V::ContentBox) {
+                    r = { r.x + bw.left, r.y + bw.top, r.w - bw.horizontal(), r.h - bw.vertical() };
+                    rad = shrink(border_radii, bw.top, bw.right, bw.bottom, bw.left);
+                    if (kw == V::ContentBox) {
+                        r = { r.x + pd.left, r.y + pd.top, r.w - pd.horizontal(), r.h - pd.vertical() };
+                        rad = shrink(rad, pd.top, pd.right, pd.bottom, pd.left);
+                    }
+                }
+                return r;
+            };
+            const Value &ov = cyc(origins, n), &cv = cyc(clips, n);
+            CornerRadii orad, crad;
+            Rect origin = box_for(ov.kind == ValueKind::Keyword ? ov.id : V::PaddingBox, orad);
+            Rect clip = box_for(cv.kind == ValueKind::Keyword && cv.id != V::Text ? cv.id : V::BorderBox, crad);
+            if (origin.w <= 0 || origin.h <= 0 || clip.w <= 0 || clip.h <= 0) continue;
+
+            /* the image's natural size */
+            double iw = 0, ih = 0;
+            bool have = false;
+            if (is_url && sizer && *sizer) have = (*sizer)(iv.text, iw, ih) && iw > 0 && ih > 0;
+            /* tile size */
+            double tw = origin.w, th = origin.h;
+            const Value &sz = cyc(sizes, n);
+            auto dim = [&](const Value &d, double box, double &out) {
+                if (d.kind != ValueKind::Numeric) return false;
+                out = d.unit == Unit::Percentage ? box * d.number / 100 : d.number;
+                return true;
+            };
+            if (sz.kind == ValueKind::Keyword && (sz.id == V::Cover || sz.id == V::Contain)) {
+                if (have) {
+                    double k = sz.id == V::Cover ? std::max(origin.w / iw, origin.h / ih) : std::min(origin.w / iw, origin.h / ih);
+                    tw = iw * k; th = ih * k;
+                }
+            } else {
+                const Value *wv = &sz, *hv = nullptr;
+                if (sz.kind == ValueKind::Pair && sz.items.size() == 2) { wv = &sz.items[0]; hv = &sz.items[1]; }
+                double w2 = 0, h2 = 0;
+                bool hw = dim(*wv, origin.w, w2), hh = hv && dim(*hv, origin.h, h2);
+                if (hw && hh) { tw = w2; th = h2; }
+                else if (hw) { tw = w2; th = have ? ih * w2 / iw : origin.h; }
+                else if (hh) { th = h2; tw = have ? iw * h2 / ih : origin.w; }
+                else if (have) { tw = iw; th = ih; }
+            }
+            if (tw <= 0 || th <= 0) continue;
+            /* repeat */
+            const Value &rv = cyc(reps, n);
+            V rx = V::Repeat, ry = V::Repeat;
+            if (rv.kind == ValueKind::Keyword) {
+                if (rv.id == V::RepeatX) { rx = V::Repeat; ry = V::NoRepeat; }
+                else if (rv.id == V::RepeatY) { rx = V::NoRepeat; ry = V::Repeat; }
+                else rx = ry = rv.id;
+            } else if (rv.kind == ValueKind::Pair && rv.items.size() == 2) {
+                rx = rv.items[0].id; ry = rv.items[1].id;
+            }
+            PaintItem p;
+            p.rect = clip; p.radii = crad; p.style = &s; p.node = b.node;
+            double gx = 0, gy = 0;
+            auto fit_axis = [&](V mode, double box, double &tile, double &gap, PaintItem::Repeat &rep, bool &forced_zero) {
+                rep = mode == V::NoRepeat ? PaintItem::Repeat::Once : PaintItem::Repeat::Tile;
+                if (mode == V::Round && tile > 0) { double k = std::max(1.0, std::round(box / tile)); tile = box / k; }
+                else if (mode == V::Space && tile > 0) {
+                    double k = std::floor(box / tile);
+                    if (k >= 2) { gap = (box - k * tile) / (k - 1); forced_zero = true; }
+                    else rep = PaintItem::Repeat::Once;
+                }
+            };
+            bool zx = false, zy = false;
+            fit_axis(rx, origin.w, tw, gx, p.repeat_x, zx);
+            fit_axis(ry, origin.h, th, gy, p.repeat_y, zy);
+            double px0 = zx ? 0 : axis_pos(cyc(xs, n), origin.w, tw, true);
+            double py0 = zy ? 0 : axis_pos(cyc(ys, n), origin.h, th, false);
+            p.tile = { origin.x + px0, origin.y + py0, tw, th };
+            p.gap_x = gx; p.gap_y = gy;
+            if (is_url) {
+                p.kind = Kind::Image;
+                p.url = iv.text;
+                push(p);
+            } else {
+                auto g = std::make_shared<ResolvedGradient>();
+                GradientEnv env;
+                env.font_px = s.font_px(); env.root_font_px = s.root_font_px(); env.current = current;
+                if (!resolve_gradient(iv.text, env, tw, th, *g)) continue;
+                p.kind = Kind::Gradient;
+                p.gradient = std::move(g);
+                push(p);
+            }
+        }
+    }
 
     /* shadows, background and border of one box (the box's own decoration, not its content) */
     void decoration(const LayoutBox &b, std::vector<PaintItem> *outlines)
@@ -213,14 +355,7 @@ struct Painter {
             p.kind = Kind::FillRect; p.rect = area; p.radii = area_radii; p.color = bg;
             push(p);
         }
-        const Value &img = s.get(P::BackgroundImage);
-        bool has_img = !(img.kind == ValueKind::Keyword && (img.id == V::None || img.id == V::Invalid)) &&
-                       !(img.kind == ValueKind::CommaList && img.items.size() == 1 && is_kw(img.items[0], V::None));
-        if (has_img && b.border.w > 0 && b.border.h > 0) {
-            PaintItem p;
-            p.kind = Kind::BackgroundImage; p.rect = area; p.radii = area_radii; p.style = &s; p.node = b.node;
-            push(p);
-        }
+        layers(b, s, current, area_radii);
         for (const Shadow &sh : shadows) {
             if (!sh.inset || !sh.color.a) continue;
             PaintItem p;
@@ -427,10 +562,10 @@ struct Painter {
 
 } // namespace
 
-DisplayList build_display_list(const LayoutBox &root)
+DisplayList build_display_list(const LayoutBox &root, const ImageSizer &sizer)
 {
     DisplayList list;
-    Painter p { list };
+    Painter p { list, &sizer };
     std::vector<PaintItem> unused;
     p.context(root, unused, true);
     return list;

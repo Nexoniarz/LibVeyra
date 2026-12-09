@@ -43,6 +43,7 @@ add_library(veyra_css
   engine/css/src/layout/layout.cc
   engine/css/src/paint/color.cc
   engine/css/src/paint/display_list.cc
+  engine/css/src/paint/gradient.cc
   engine/css/src/veyra.cc
   engine/css/src/values/shorthands.cc
   engine/css/src/values/spec_only.cc

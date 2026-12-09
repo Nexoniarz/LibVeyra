@@ -12,6 +12,10 @@
 
 #include "../layout/layout.h"
 #include "color.h"
+#include "gradient.h"
+
+#include <functional>
+#include <memory>
 
 #include <string>
 #include <vector>
@@ -33,7 +37,8 @@ struct PaintItem {
         BoxShadow,       /* rect (the border box), radii, color, shadow_*: outer ones are drawn outside it, inset ones inside */
         Text,            /* text, rect (the run's box), baseline, color, style; blur and offset for a text shadow */
         TextDecoration,  /* a line across the run: rect is the line, line_style, color */
-        BackgroundImage, /* rect = the painting area, radii; the host reads style's background-* for layers */
+        Image,           /* a background image layer: url, tile (one tile, absolute), repeat, spacing; clipped to rect and radii */
+        Gradient,        /* a background gradient layer: same geometry, `gradient` in tile coordinates */
         PushClip,        /* rect, radii: until PopClip */
         PopClip,
         PushOpacity,     /* opacity: until PopOpacity */
@@ -58,13 +63,24 @@ struct PaintItem {
     ElementHandle node = nullptr;
     LineStyle line_style = LineStyle::Solid;
     double opacity = 1;
+    /* background layers */
+    enum class Repeat : uint8_t { Once, Tile };
+    std::string url;
+    Rect tile;
+    Repeat repeat_x = Repeat::Tile, repeat_y = Repeat::Tile;
+    double gap_x = 0, gap_y = 0; /* extra space between tiles (background-repeat: space) */
+    std::shared_ptr<const ResolvedGradient> gradient;
 };
 
 struct DisplayList {
     std::vector<PaintItem> items;
 };
 
-DisplayList build_display_list(const LayoutBox &root);
+/* the natural size of a background image, so `auto`, cover and contain can be computed; return
+   false if unknown (the tile then takes the size of the positioning area) */
+using ImageSizer = std::function<bool(const std::string &url, double &width, double &height)>;
+
+DisplayList build_display_list(const LayoutBox &root, const ImageSizer &sizer = nullptr);
 
 /* a computed color property of a style, with currentcolor resolved against its color */
 Rgba style_color(const ComputedStyle &style, PropertyId property);

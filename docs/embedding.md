@@ -65,11 +65,10 @@ lines (2,000 paragraphs) with a trivial measurer, Release build.
 `build_display_list(*layout_root)` (`engine/css/src/paint/display_list.h`) returns a flat list in
 CSS painting order: `FillRect` (with corner radii), `Border` (per side width, style, color),
 `BoxShadow` (outer and inset), `Text` (run, baseline, color, style; text shadows come first),
-`TextDecoration` (the line rectangles, propagated from ancestors), `BackgroundImage` (the host
-reads the style's `background-*` layers), `PushClip`/`PopClip` (overflow), `PushOpacity`/
+`TextDecoration` (the line rectangles, propagated from ancestors), `Image` and `Gradient` (one item per background layer, bottom layer first: the tile rectangle, repeat per axis, spacing for `space`, clipped to `rect` and its radii; gradients come resolved to geometry and sRGB stops, to interpolate in premultiplied sRGB), `PushClip`/`PopClip` (overflow), `PushOpacity`/
 `PopOpacity`, `Outline`. Colors are sRGB bytes; lab, oklch, display-p3 and the other CSS color
 spaces are converted. Stacking order follows z-index, positioned boxes and opacity contexts.
-A host renders the list with any 2D library: fill, stroke, draw text, clip, a group alpha.
+`build_display_list(root, sizer)` takes an optional callback that returns a background image's natural size, which `auto`, `cover` and `contain` need. A host renders the list with any 2D library: fill, stroke, draw text, clip, a group alpha.
 
 ## Speed notes
 

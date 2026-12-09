@@ -358,10 +358,12 @@ Maybe bg_repeat_item(Stream &s)
 
 Maybe bg_position_axis(Stream &s, const Context &c, bool x)
 {
-    if (x) {
-        if (Maybe k = consume_ident_of(s, V::Left, V::Right, V::Center))
+    Maybe k = x ? consume_ident_of(s, V::Left, V::Right, V::Center) : consume_ident_of(s, V::Top, V::Bottom, V::Center);
+    if (k) {
+        if (k->id == V::Center)
             return k;
-    } else if (Maybe k = consume_ident_of(s, V::Top, V::Bottom, V::Center)) {
+        if (Maybe off = lp(s, c, kAll, kQuirk)) /* an offset from that edge */
+            return Value::list(ValueKind::List, { std::move(*k), std::move(*off) });
         return k;
     }
     return lp(s, c, kAll, kQuirk);

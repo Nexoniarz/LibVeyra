@@ -35,7 +35,8 @@ std::string ops(const DisplayList &dl)
         case PaintItem::Kind::BoxShadow: o += i.inset ? "s" : "S"; break;
         case PaintItem::Kind::Text: o += "T:" + i.text; break;
         case PaintItem::Kind::TextDecoration: o += "U"; break;
-        case PaintItem::Kind::BackgroundImage: o += "I"; break;
+        case PaintItem::Kind::Image: o += "I"; break;
+        case PaintItem::Kind::Gradient: o += "G"; break;
         case PaintItem::Kind::PushClip: o += "C("; break;
         case PaintItem::Kind::PopClip: o += "C)"; break;
         case PaintItem::Kind::PushOpacity: o += "O("; break;
@@ -197,6 +198,81 @@ int main()
     {
         Doc d(B0 "<table style=\"border-spacing:0\"><tr style=\"background:red\"><td style=\"background:blue\">a</td></tr></table></body>", 800, "html{background-color:transparent} td{padding:0}");
         is("table row background, then cell", ops(paint(d)), "F:ff0000 F:0000ff T:a");
+    }
+
+    /* gradients and background layers */
+    {
+        ResolvedGradient g;
+        GradientEnv env;
+        bool ok = resolve_gradient("linear-gradient(to right, red, blue)", env, 200, 100, g);
+        if (!ok) { fail++; std::printf("FAIL linear parse\n"); }
+        else {
+            near("to right x0", g.x0, 0); near("to right x1", g.x1, 200); near("to right y0", g.y0, 50);
+            near("stops", double(g.stops.size()), 2);
+            near("first stop t", g.stops[0].t, 0); near("last stop t", g.stops[1].t, 1);
+            is("first color", hex(g.stops[0].color), "ff0000");
+        }
+        ok = resolve_gradient("linear-gradient(180deg, red, green 30%, blue)", env, 100, 100, g);
+        if (!ok) { fail++; std::printf("FAIL 3 stops parse\n"); }
+        else { near("top to bottom y1", g.y1, 100); near("explicit stop", g.stops[1].t, 0.3); near("last", g.stops[2].t, 1); }
+        ok = resolve_gradient("linear-gradient(red, orange, yellow, blue)", env, 100, 100, g);
+        if (ok) { near("spread evenly 1", g.stops[1].t, 1.0 / 3); near("spread evenly 2", g.stops[2].t, 2.0 / 3); } else { fail++; std::printf("FAIL even stops\n"); }
+        ok = resolve_gradient("linear-gradient(45deg, red 0 10px, blue)", env, 100, 100, g);
+        if (ok) { near("two-position stop gives 3 stops", double(g.stops.size()), 3); near("second position", g.stops[1].t, 10 / (100 * M_SQRT2), 0.001); }
+        else { fail++; std::printf("FAIL double-position parse\n"); }
+        ok = resolve_gradient("linear-gradient(to bottom right, red, blue)", env, 100, 100, g);
+        if (ok) { near("corner gradient on a square is the diagonal", g.x0, 0, 0.001); near("corner y1", g.y1, 100, 0.001); } else { fail++; std::printf("FAIL corner\n"); }
+        ok = resolve_gradient("radial-gradient(circle at 10px 20px, red, blue)", env, 100, 100, g);
+        if (ok) {
+            near("radial center x", g.cx, 10); near("radial center y", g.cy, 20);
+            near("farthest-corner circle radius", g.rx, std::hypot(90, 80), 0.01); near("circle radii equal", g.ry, g.rx);
+        } else { fail++; std::printf("FAIL radial\n"); }
+        ok = resolve_gradient("radial-gradient(closest-side, red, blue)", env, 200, 100, g);
+        if (ok) { near("ellipse closest-side rx", g.rx, 100); near("ellipse closest-side ry", g.ry, 50); } else { fail++; std::printf("FAIL radial default\n"); }
+        ok = resolve_gradient("conic-gradient(from 90deg at 25% 75%, red, blue 50%, green)", env, 100, 100, g);
+        if (ok) { near("conic from", g.from_deg, 90); near("conic cx", g.cx, 25); near("conic cy", g.cy, 75); near("conic stop", g.stops[1].t, 0.5); }
+        else { fail++; std::printf("FAIL conic\n"); }
+        ok = resolve_gradient("repeating-linear-gradient(red 0, blue 20px)", env, 100, 100, g);
+        if (ok) { if (!g.repeating) { fail++; std::printf("FAIL repeating flag\n"); } near("repeating period", g.stops[1].t, 0.2); }
+        else { fail++; std::printf("FAIL repeating\n"); }
+        ok = resolve_gradient("linear-gradient(in oklch, currentcolor, rgb(0 0 255 / .5))", env, 100, 100, g);
+        if (ok) { is("currentcolor stop", hex(g.stops[0].color), "000000"); near("alpha stop", g.stops[1].color.a, 128, 1); } else { fail++; std::printf("FAIL color forms\n"); }
+        if (resolve_gradient("not-a-gradient(red)", env, 100, 100, g)) { fail++; std::printf("FAIL garbage accepted\n"); }
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:50px;background:linear-gradient(red, blue)\"></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        is("gradient layer", ops(dl), "G");
+        near("tile covers the box", dl.items[0].tile.w, 100);
+        near("tile height", dl.items[0].tile.h, 50);
+        near("gradient resolved at tile size", dl.items[0].gradient->y1, 50);
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:100px;background:url(a.png) no-repeat right 10px bottom 5px / 20px 10px, linear-gradient(red, blue)\"></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        is("lower layer first", ops(dl), "G I");
+        const PaintItem &im = dl.items[1];
+        near("tile w", im.tile.w, 20); near("tile h", im.tile.h, 10);
+        near("right 10px", im.tile.x, 100 - 20 - 10); near("bottom 5px", im.tile.y, 100 - 10 - 5);
+        if (im.repeat_x != PaintItem::Repeat::Once || im.repeat_y != PaintItem::Repeat::Once) { fail++; std::printf("FAIL no-repeat\n"); }
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:50px;background:url(a.png) center / cover\"></div></body>", 800, kCss);
+        ImageSizer sz = [](const std::string &, double &w, double &h) { w = 20; h = 20; return true; };
+        DisplayList dl = build_display_list(*d.box, sz);
+        near("cover scales to the larger ratio", dl.items[0].tile.w, 100);
+        near("cover height", dl.items[0].tile.h, 100);
+        near("centered vertically (overflow)", dl.items[0].tile.y, -25);
+        DisplayList dl2 = build_display_list(*d.box);
+        near("unknown image size: tile is the area", dl2.items[0].tile.w, 100);
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:100px;background:url(a.png) 0 0 / 30px 30px space\"></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        near("space: 3 tiles fit, gap shares the rest", dl.items[0].gap_x, 5);
+        near("space starts at the edge", dl.items[0].tile.x, 0);
+        Doc e(B0 "<div style=\"width:100px;height:100px;background:url(a.png) 0 0 / 30px 30px round\"></div></body>", 800, kCss);
+        near("round stretches to fit", paint(e).items[0].tile.w, 100.0 / 3, 0.01);
     }
     /* colors in other spaces */
     {
