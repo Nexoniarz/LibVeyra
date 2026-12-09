@@ -194,6 +194,10 @@ int main()
         Doc d(B0 "<div style=\"background:red\"><div style=\"float:left;width:10px;height:10px;background:blue\"></div>t</div></body>", 800, kCss);
         is("float after block backgrounds, before inline text", ops(paint(d)), "F:ff0000 F:0000ff T:t");
     }
+    {
+        Doc d(B0 "<table style=\"border-spacing:0\"><tr style=\"background:red\"><td style=\"background:blue\">a</td></tr></table></body>", 800, "td{padding:0}");
+        is("table row background, then cell", ops(paint(d)), "F:ff0000 F:0000ff T:a");
+    }
     /* colors in other spaces */
     {
         struct Case { const char *css; int r, g, b; };

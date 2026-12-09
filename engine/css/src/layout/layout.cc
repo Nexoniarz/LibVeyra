@@ -162,6 +162,12 @@ bool establishes_bfc(const ComputedStyle &s)
     return false;
 }
 
+bool is_table_box(const ComputedStyle &s)
+{
+    const Value &d = s.get(P::Display);
+    return is_kw(d, V::Table) || is_kw(d, V::InlineTable);
+}
+
 bool is_flex(const ComputedStyle &s)
 {
     const Value &d = s.get(P::Display);
@@ -578,6 +584,7 @@ struct Layouter {
             replaced_dims(el, st, tmp, 0, kNaN, w, h);
             return { w, w };
         }
+        if (is_table_box(st)) return table_intrinsic(el, st);
         if (is_flex(st)) {
             const Value &dir = st.get(P::FlexDirection);
             bool row = !(is_kw(dir, V::Column) || is_kw(dir, V::ColumnReverse));
@@ -665,6 +672,7 @@ struct Layouter {
     /* ---- used width ---- */
 
     /* the content width and horizontal margins of a block-level box in a containing block of cbw */
+    bool table_block_ = false;
     void used_width(const ComputedStyle &s, ElementHandle el, double cbw, LayoutBox &b, bool shrink_to_fit, double &content_w)
     {
         double pb = b.padding.horizontal() + b.border_width.horizontal();
@@ -706,7 +714,7 @@ struct Layouter {
             w = clamp(w);
         }
         content_w = w;
-        if (shrink_to_fit) { b.margin.left = mlv; b.margin.right = mrv; return; } /* inline-blocks: auto margins are 0 */
+        if (shrink_to_fit && !table_block_) { b.margin.left = mlv; b.margin.right = mrv; return; } /* inline-blocks: auto margins are 0 */
         double rest = cbw - (w + pb) - mlv - mrv;
         if (ml_auto && mr_auto) { b.margin.left = mlv + std::max(0.0, rest) / 2; b.margin.right = mrv + std::max(0.0, rest) / 2; }
         else if (ml_auto) { b.margin.left = std::max(0.0, rest) + mlv; b.margin.right = mrv; }
@@ -948,7 +956,11 @@ struct Layouter {
             edges(s, cbw, b);
             if (force && !std::isnan(force->w))
                 content_w = std::max(0.0, force->w - (b.padding.horizontal() + b.border_width.horizontal()));
-            else
+            else if (is_table_box(s)) {
+                table_block_ = !shrink_to_fit; /* a block-level table is as narrow as its content but centres on auto margins */
+                used_width(s, el, cbw, b, true, content_w);
+                table_block_ = false;
+            } else
                 used_width(s, el, cbw, b, shrink_to_fit, content_w);
         }
         if (repl && !(force && !std::isnan(force->h))) {
@@ -1008,6 +1020,7 @@ struct Layouter {
         b.replaced = repl;
         if (el && !repl) {
             if (anonymous && nodes) had_content = inline_content(b, el, s, content_x, content_w, flow, nodes);
+            else if (is_table_box(s)) had_content = table_children(b, el, s, content_x, content_w, flow);
             else if (is_flex(s)) had_content = flex_children(b, el, s, content_x, content_w, child_cbh, flow);
             else if (has_block_child(el)) had_content = block_children(b, el, s, content_x, content_w, child_cbh, flow);
             else had_content = inline_content(b, el, s, content_x, content_w, flow, nullptr);
@@ -1124,6 +1137,249 @@ struct Layouter {
         });
         flush();
         return any;
+    }
+
+
+    /* ---- tables (css 2.1 17, automatic layout; collapsed borders are approximated by spacing 0) ---- */
+
+    struct TCell {
+        ElementHandle el = nullptr;
+        const ComputedStyle *st = nullptr;
+        int row = 0, col = 0, rs = 1, cs = 1;
+        double minw = 0, maxw = 0;
+        std::unique_ptr<LayoutBox> box;
+    };
+    struct TRow {
+        ElementHandle el = nullptr;
+        const ComputedStyle *st = nullptr;
+        std::vector<int> cells; /* indices of the cells that start here */
+        double h = 0, y = 0;
+    };
+    struct Table {
+        std::vector<TRow> rows;
+        std::vector<TCell> cells;
+        int ncols = 0;
+        ElementHandle cap = nullptr;
+        const ComputedStyle *cap_st = nullptr;
+        std::vector<double> cmin, cmax, cw;
+        double sp_h = 0, sp_v = 0;
+    };
+
+    long span_attr(ElementHandle el, const char *name)
+    {
+        std::string_view v;
+        if (!host.attribute(el, name, v)) return 1;
+        long n = 0;
+        for (char c : v) { if (c < '0' || c > '9') break; n = n * 10 + (c - '0'); if (n > 1000) return 1000; }
+        return n < 1 ? 1 : n;
+    }
+
+    void build_table(ElementHandle el, const ComputedStyle &ts, Table &tb, double base_w)
+    {
+        struct Src { ElementHandle el; const ComputedStyle *st; std::vector<ElementHandle> cells; bool implicit; };
+        std::vector<Src> head, body, foot;
+        auto is_d = [](const ComputedStyle *c, V id) { return c && is_kw(c->get(P::Display), id); };
+        auto row_src = [&](ElementHandle n, const ComputedStyle *c, std::vector<Src> &into) {
+            Src r { n, c, {}, false };
+            each_node(n, [&](ElementHandle k) {
+                if (host.is_text(k)) return;
+                const ComputedStyle *kc = style_of(k);
+                if (is_d(kc, V::TableCell)) r.cells.push_back(k);
+            });
+            into.push_back(std::move(r));
+        };
+        each_node(el, [&](ElementHandle n) {
+            if (host.is_text(n)) return;
+            const ComputedStyle *c = style_of(n);
+            if (!c) return;
+            if (is_d(c, V::TableCaption)) { if (!tb.cap) { tb.cap = n; tb.cap_st = c; } }
+            else if (is_d(c, V::TableRow)) row_src(n, c, body);
+            else if (is_d(c, V::TableRowGroup) || is_d(c, V::TableHeaderGroup) || is_d(c, V::TableFooterGroup)) {
+                std::vector<Src> &into = is_d(c, V::TableHeaderGroup) ? head : is_d(c, V::TableFooterGroup) ? foot : body;
+                each_node(n, [&](ElementHandle k) {
+                    if (host.is_text(k)) return;
+                    const ComputedStyle *kc = style_of(k);
+                    if (is_d(kc, V::TableRow)) row_src(k, kc, into);
+                    else if (is_d(kc, V::TableCell)) {
+                        if (into.empty() || !into.back().implicit) into.push_back({ nullptr, nullptr, {}, true });
+                        into.back().cells.push_back(k);
+                    }
+                });
+            } else if (is_d(c, V::TableCell)) {
+                if (body.empty() || !body.back().implicit) body.push_back({ nullptr, nullptr, {}, true });
+                body.back().cells.push_back(n);
+            }
+        });
+        std::vector<Src> all;
+        for (auto *v : { &head, &body, &foot }) for (Src &r : *v) all.push_back(std::move(r));
+
+        const Value &coll = ts.get(P::BorderCollapse);
+        bool collapse = is_kw(coll, V::Collapse);
+        tb.sp_h = collapse ? 0 : std::max(0.0, px(ts.get(P::WebkitBorderHorizontalSpacing), 0));
+        tb.sp_v = collapse ? 0 : std::max(0.0, px(ts.get(P::WebkitBorderVerticalSpacing), 0));
+
+        std::vector<std::vector<char>> occ(all.size());
+        tb.rows.resize(all.size());
+        for (size_t r = 0; r < all.size(); r++) {
+            tb.rows[r].el = all[r].el; tb.rows[r].st = all[r].st;
+            int col = 0;
+            for (ElementHandle ce : all[r].cells) {
+                const ComputedStyle *cst = style_of(ce);
+                if (!cst) continue;
+                TCell c;
+                c.el = ce; c.st = cst; c.row = int(r);
+                c.cs = int(span_attr(ce, "colspan"));
+                c.rs = int(std::min<long>(span_attr(ce, "rowspan"), long(all.size() - r)));
+                auto &o = occ[r];
+                if (o.size() < size_t(col) + 1) o.resize(col + 1, 0);
+                while (size_t(col) < o.size() && o[col]) col++;
+                c.col = col;
+                for (int rr = 0; rr < c.rs; rr++) {
+                    auto &orow = occ[r + rr];
+                    if (orow.size() < size_t(col + c.cs)) orow.resize(col + c.cs, 0);
+                    for (int cc = 0; cc < c.cs; cc++) orow[col + cc] = 1;
+                }
+                col += c.cs;
+                tb.ncols = std::max(tb.ncols, c.col + c.cs);
+
+                LayoutBox tmp;
+                edges(*cst, 0, tmp);
+                double pb = tmp.padding.horizontal() + tmp.border_width.horizontal();
+                Intr in = intrinsic(ce, *cst);
+                c.minw = in.min + pb;
+                c.maxw = in.max + pb;
+                double w;
+                if (eval_math(cst->get(P::Width), base_w, w) && !std::isnan(w)) {
+                    double W = is_kw(cst->get(P::BoxSizing), V::BorderBox) ? w : w + pb;
+                    c.maxw = std::max(c.minw, W);
+                }
+                tb.rows[r].cells.push_back(int(tb.cells.size()));
+                tb.cells.push_back(std::move(c));
+            }
+        }
+        tb.cmin.assign(tb.ncols, 0);
+        tb.cmax.assign(tb.ncols, 0);
+        for (TCell &c : tb.cells)
+            if (c.cs == 1) {
+                tb.cmin[c.col] = std::max(tb.cmin[c.col], c.minw);
+                tb.cmax[c.col] = std::max(tb.cmax[c.col], c.maxw);
+            }
+        std::vector<int> order(tb.cells.size());
+        for (size_t i = 0; i < order.size(); i++) order[i] = int(i);
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return tb.cells[a].cs < tb.cells[b].cs; });
+        for (int i : order) {
+            TCell &c = tb.cells[i];
+            if (c.cs == 1) continue;
+            double have_min = 0, have_max = 0;
+            for (int k = 0; k < c.cs; k++) { have_min += tb.cmin[c.col + k]; have_max += tb.cmax[c.col + k]; }
+            double inner = tb.sp_h * (c.cs - 1);
+            if (c.minw - inner > have_min) for (int k = 0; k < c.cs; k++) tb.cmin[c.col + k] += (c.minw - inner - have_min) / c.cs;
+            if (c.maxw - inner > have_max) for (int k = 0; k < c.cs; k++) tb.cmax[c.col + k] += (c.maxw - inner - have_max) / c.cs;
+        }
+        for (int k = 0; k < tb.ncols; k++) tb.cmax[k] = std::max(tb.cmax[k], tb.cmin[k]);
+    }
+
+    Intr table_intrinsic(ElementHandle el, const ComputedStyle &st)
+    {
+        Table tb;
+        build_table(el, st, tb, 0);
+        Intr r;
+        for (int k = 0; k < tb.ncols; k++) { r.min += tb.cmin[k]; r.max += tb.cmax[k]; }
+        double sp = tb.sp_h * (tb.ncols + 1);
+        r.min += sp; r.max += sp;
+        if (tb.cap) {
+            Intr ci = intrinsic(tb.cap, *tb.cap_st);
+            r.min = std::max(r.min, ci.min); r.max = std::max(r.max, ci.max);
+        }
+        return r;
+    }
+
+    bool table_children(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cx, double cw, Flow &flow)
+    {
+        Table tb;
+        build_table(el, s, tb, cw);
+        bool cap_bottom = tb.cap_st && is_kw(tb.cap_st->get(P::CaptionSide), V::Bottom);
+        auto caption = [&] {
+            if (!tb.cap) return;
+            auto cb = std::make_unique<LayoutBox>();
+            block(*cb, tb.cap, *tb.cap_st, cw, kNaN, cx, flow, true, false, false);
+            flow.resolve();
+            b.children.push_back(std::move(cb));
+        };
+        if (!cap_bottom) caption();
+
+        double avail = std::max(0.0, cw - tb.sp_h * (tb.ncols + 1));
+        double smin = 0, smax = 0;
+        for (int k = 0; k < tb.ncols; k++) { smin += tb.cmin[k]; smax += tb.cmax[k]; }
+        tb.cw.assign(tb.ncols, 0);
+        for (int k = 0; k < tb.ncols; k++) {
+            if (avail >= smax) tb.cw[k] = smax > 0 ? tb.cmax[k] + (avail - smax) * tb.cmax[k] / smax : (tb.ncols ? avail / tb.ncols : 0);
+            else if (avail <= smin) tb.cw[k] = tb.cmin[k];
+            else tb.cw[k] = tb.cmin[k] + (tb.cmax[k] - tb.cmin[k]) * (avail - smin) / (smax - smin);
+        }
+        std::vector<double> colx(tb.ncols, 0);
+        {
+            double x = cx + tb.sp_h;
+            for (int k = 0; k < tb.ncols; k++) { colx[k] = x; x += tb.cw[k] + tb.sp_h; }
+        }
+        auto span_w = [&](const TCell &c) {
+            double w = tb.sp_h * (c.cs - 1);
+            for (int k = 0; k < c.cs; k++) w += tb.cw[c.col + k];
+            return w;
+        };
+
+        /* lay out every cell at the origin to learn its height */
+        for (TCell &c : tb.cells) {
+            c.box = std::make_unique<LayoutBox>();
+            Force f;
+            f.w = span_w(c);
+            Flow cf;
+            block(*c.box, c.el, *c.st, cw, kNaN, 0, cf, true, false, false, &f);
+        }
+        for (TRow &r : tb.rows) {
+            double v;
+            if (r.st && eval_math(r.st->get(P::Height), kNaN, v) && !std::isnan(v)) r.h = std::max(0.0, v);
+        }
+        for (TCell &c : tb.cells)
+            if (c.rs == 1) tb.rows[c.row].h = std::max(tb.rows[c.row].h, c.box->border.h);
+        for (TCell &c : tb.cells)
+            if (c.rs > 1) {
+                double sum = tb.sp_v * (c.rs - 1);
+                for (int k = 0; k < c.rs; k++) sum += tb.rows[c.row + k].h;
+                if (c.box->border.h > sum) tb.rows[c.row + c.rs - 1].h += c.box->border.h - sum;
+            }
+        flow.resolve();
+        double y = flow.cursor + tb.sp_v;
+        for (TRow &r : tb.rows) { r.y = y; y += r.h + tb.sp_v; }
+        if (tb.rows.empty()) y = flow.cursor;
+
+        for (size_t ri = 0; ri < tb.rows.size(); ri++) {
+            TRow &r = tb.rows[ri];
+            auto rb = std::make_unique<LayoutBox>();
+            rb->style = r.st ? r.st : &s;
+            rb->node = r.el;
+            rb->anonymous = r.el == nullptr;
+            rb->border = { cx, r.y, cw, r.h };
+            for (int ci : r.cells) {
+                TCell &c = tb.cells[ci];
+                LayoutBox &bx = *c.box;
+                double H = tb.sp_v * (c.rs - 1);
+                for (int k = 0; k < c.rs; k++) H += tb.rows[c.row + k].h;
+                translate(bx, colx[c.col] - bx.border.x, r.y - bx.border.y);
+                double extra = H - bx.border.h;
+                if (extra > 0) {
+                    const Value &va = c.st->get(P::VerticalAlign);
+                    double dy = is_kw(va, V::Middle) ? extra / 2 : is_kw(va, V::Bottom) ? extra : 0;
+                    if (dy > 0) { translate(bx, 0, dy); bx.border.y -= dy; }
+                    bx.border.h = H;
+                }
+                rb->children.push_back(std::move(c.box));
+            }
+            b.children.push_back(std::move(rb));
+        }
+        flow.cursor = y;
+        if (cap_bottom) caption();
+        return !tb.rows.empty();
     }
 
     /* ---- flexbox (css-flexbox-1 9), without baseline alignment and fragmentation ---- */

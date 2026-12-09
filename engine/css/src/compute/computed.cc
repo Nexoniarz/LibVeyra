@@ -49,7 +49,7 @@ const char *const kInitial[][2] = {
     { "animation-fill-mode", "none" }, { "animation-play-state", "running" },
     { "box-shadow", "none" }, { "text-shadow", "none" }, { "filter", "none" }, { "backdrop-filter", "none" },
     { "object-fit", "fill" }, { "object-position", "50% 50%" }, { "aspect-ratio", "auto" },
-    { "table-layout", "auto" }, { "border-collapse", "separate" }, { "border-spacing", "0" },
+    { "table-layout", "auto" }, { "border-collapse", "separate" }, { "-webkit-border-horizontal-spacing", "0px" }, { "-webkit-border-vertical-spacing", "0px" },
     { "caption-side", "top" }, { "empty-cells", "show" }, { "quotes", "auto" },
     { "counter-reset", "none" }, { "counter-increment", "none" }, { "scroll-behavior", "auto" },
     { "mix-blend-mode", "normal" }, { "isolation", "auto" }, { "will-change", "auto" },

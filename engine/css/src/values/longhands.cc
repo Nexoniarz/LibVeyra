@@ -825,6 +825,8 @@ Maybe parse_longhand(PropertyId id, Stream &s, const Context &ctx, LocalContext 
 {
     if (id == P::ListStyleType)
         return list_style_type(s);
+    if (id == P::WebkitBorderHorizontalSpacing || id == P::WebkitBorderVerticalSpacing)
+        return lp(s, ctx, kNonNeg);
     if (id == P::TextDecorationLine)
         return text_decoration_line(s);
     bool ported = true;

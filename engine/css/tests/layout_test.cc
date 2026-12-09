@@ -466,6 +466,65 @@ int main()
         near("inline float right edge", d.get("i")->border.right(), 200);
         near("inline float placed below the line it appeared on", d.get("i")->border.y, 19.2);
     }
+
+    /* tables */
+    {
+        Doc d(std::string(BODY0) + "<table id=t style=\"border-spacing:0\"><tr><td id=a>aaaa</td><td id=b>bb</td></tr><tr><td id=c>cc</td><td id=d>dddddd</td></tr></table></body>", 800, "td{padding:0}");
+        near("column 1 width", d.get("a")->border.w, 32);
+        near("column 2 width", d.get("b")->border.w, 48);
+        near("same column, other row", d.get("c")->border.w, 32);
+        near("second column x", d.get("d")->border.x, 32);
+        near("table is as wide as its columns", d.get("t")->border.w, 80);
+        near("row 2 y", d.get("c")->border.y, d.get("a")->border.bottom());
+        near("table height", d.get("t")->border.h, 2 * 19.2);
+    }
+    {
+        Doc d(std::string(BODY0) + "<table id=t style=\"border-spacing:4px\"><tr><td id=a>ab</td><td id=b>cd</td></tr></table></body>", 800, "td{padding:0}");
+        near("spacing before first cell", d.get("a")->border.x, 4);
+        near("spacing between cells", d.get("b")->border.x, 4 + 16 + 4);
+        near("table width with spacing", d.get("t")->border.w, 4 + 16 + 4 + 16 + 4);
+        near("cell y", d.get("a")->border.y, 4);
+        near("table height with spacing", d.get("t")->border.h, 4 + 19.2 + 4);
+    }
+    {
+        Doc d(std::string(BODY0) + "<table id=t style=\"border-spacing:0;width:300px\"><tr><td id=a>aa</td><td id=b>bbbb</td></tr></table></body>", 800, "td{padding:0}");
+        near("specified width honoured", d.get("t")->border.w, 300);
+        near("extra goes proportionally to max widths", d.get("a")->border.w, 100);
+        near("other column", d.get("b")->border.w, 200);
+    }
+    {
+        Doc d(std::string(BODY0) + "<table id=t style=\"border-spacing:0\"><tr><td id=a colspan=2>aaaaaaaaaa</td></tr><tr><td id=b>bb</td><td id=c>cc</td></tr></table></body>", 800, "td{padding:0}");
+        near("colspan cell covers both columns", d.get("a")->border.w, 80);
+        near("columns share the spanned width", d.get("b")->border.w, 40);
+        near("second column x", d.get("c")->border.x, 40);
+    }
+    {
+        Doc d(std::string(BODY0) + "<table style=\"border-spacing:0\"><tr><td id=a rowspan=2>x</td><td id=b>y</td></tr><tr><td id=c>z</td></tr></table></body>", 800, "td{padding:0}");
+        near("rowspan cell spans both rows", d.get("a")->border.h, 2 * 19.2);
+        near("second row cell is in column 2", d.get("c")->border.x, d.get("b")->border.x);
+        near("second row below", d.get("c")->border.y, d.get("b")->border.bottom());
+    }
+    {
+        Doc d(std::string(BODY0) + "<table style=\"border-spacing:0\"><tr><td id=a style=\"vertical-align:middle\">x</td><td id=b>y<br>y<br>y</td></tr></table></body>", 800, "td{padding:0}");
+        near("row height from the tallest cell", d.get("a")->border.h, 3 * 19.2);
+        near("middle-aligned text is centred", d.get("a")->lines[0].rect.y, 19.2);
+    }
+    {
+        Doc d(std::string(BODY0) + "<table style=\"border-spacing:0\"><thead><tr><td id=h>h</td></tr></thead><tfoot><tr><td id=f>f</td></tr></tfoot><tbody><tr><td id=b>b</td></tr></tbody></table></body>", 800, "td{padding:0}");
+        if (!(d.get("h")->border.y < d.get("b")->border.y && d.get("b")->border.y < d.get("f")->border.y)) { fail++; std::printf("FAIL thead first, tfoot last\n"); }
+    }
+    {
+        Doc d(std::string(BODY0) + "<table id=t style=\"border-spacing:0;margin:0 auto\"><tr><td>aaaaaaaaaa</td></tr></table></body>", 800, "td{padding:0}");
+        near("table with auto margins centres", d.get("t")->border.x, 360);
+    }
+    {
+        Doc d(std::string(BODY0) + "<table id=t style=\"border-spacing:0;width:100px\"><caption id=c>cap</caption><tr><td id=a>x</td></tr></table></body>", 800, "td{padding:0}");
+        near("caption above rows", d.get("a")->border.y, d.get("c")->border.bottom());
+    }
+    {
+        Doc d(std::string(BODY0) + "<p style=\"width:100px;margin:0\">a<table id=t style=\"border-spacing:0;display:inline-table\"><tr><td>b</td></tr></table></p></body>", 800, "td{padding:0}");
+        near("inline-table is an atom", d.get("t")->border.w, 8);
+    }
     {
         /* 2,000 paragraphs of 60 words in a 600px column */
         std::string html = "<body><div id=col style=\"width:600px\">";
