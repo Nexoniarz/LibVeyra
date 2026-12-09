@@ -38,12 +38,23 @@ layout. `currentcolor` stays a keyword in border and text-decoration colors: res
 
 ## What it does not do yet
 
-- Layout (boxes, text measurement) and painting. Styles are the input to those.
+- Painting, and layout beyond block, inline and flex: no floats, positioned boxes (absolute and
+  fixed are skipped), grid or tables yet.
 - `@import` (the host loads the sheet and calls `add_stylesheet` in order), `@font-face`,
   `@keyframes` playback, transitions, `@container`, `@scope`, `@starting-style`.
 - Incremental restyle: `restyle()` styles the whole subtree. (About 11 µs/element on a 20,000
   element test with 800 rules, Release build; no invalidation yet.)
 - 145 of 637 properties have no value grammar (see `css-engine.md`).
+
+## Layout
+
+`layout_document(host, engine.engine(), root, viewport_width, viewport_height)`
+(`engine/css/src/layout/layout.h`) returns a box tree with absolute positions and, per inline
+formatting context, line boxes with text runs. The host implements `LayoutHost`: the MatchDom plus
+`first_node`/`next_node`/`is_text`/`text` (children including text) and
+`measure_text(text, style)`, the width of a string in the style's font, optionally `metrics`
+(ascent/descent). That one function is where your font stack plugs in. About 20 ms for 14,000
+lines (2,000 paragraphs) with a trivial measurer, Release build.
 
 ## Speed notes
 

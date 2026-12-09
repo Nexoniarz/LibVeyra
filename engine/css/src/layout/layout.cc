@@ -121,6 +121,17 @@ bool establishes_bfc(const ComputedStyle &s)
     return false;
 }
 
+bool is_flex(const ComputedStyle &s)
+{
+    const Value &d = s.get(P::Display);
+    return is_kw(d, V::Flex) || is_kw(d, V::InlineFlex);
+}
+
+/* sizes a flex container imposes on an item: border-box width and/or height */
+struct Force {
+    double w = kNaN, h = kNaN;
+};
+
 /* ---- margin collapsing state ---- */
 
 struct Acc {
@@ -366,10 +377,43 @@ struct Layouter {
         return r;
     }
 
+    Intr nodes_intrinsic(const std::vector<ElementHandle> &nodes, ElementHandle el, const ComputedStyle &st)
+    {
+        Collect c;
+        c.intrinsic = true;
+        for (ElementHandle n : nodes) collect_node(c, n, el, st);
+        return inline_intrinsic(c.items);
+    }
+
     /* content-box min/max width of an element's contents */
     Intr intrinsic(ElementHandle el, const ComputedStyle &st)
     {
         Intr r;
+        if (is_flex(st)) {
+            const Value &dir = st.get(P::FlexDirection);
+            bool row = !(is_kw(dir, V::Column) || is_kw(dir, V::ColumnReverse));
+            bool wrap = !is_kw(st.get(P::FlexWrap), V::Nowrap);
+            double gap = 0;
+            px_gap(st.get(P::ColumnGap), gap);
+            int n = 0;
+            std::vector<ElementHandle> text;
+            auto add = [&](Intr i) {
+                if (row) { r.max += i.max; r.min = wrap ? std::max(r.min, i.min) : r.min + i.min; }
+                else { r.max = std::max(r.max, i.max); r.min = std::max(r.min, i.min); }
+                n++;
+            };
+            each_node(el, [&](ElementHandle nd) {
+                const ComputedStyle *cs = host.is_text(nd) ? nullptr : style_of(nd);
+                if (cs) {
+                    if (display_of(*cs) == Disp::None || out_of_flow(*cs)) return;
+                    add(outer_intrinsic(nd, *cs));
+                } else if (!all_space(host.text(nd))) {
+                    add(nodes_intrinsic({ nd }, el, st));
+                }
+            });
+            if (row && n > 1) { r.max += gap * (n - 1); if (!wrap) r.min += gap * (n - 1); }
+            return r;
+        }
         if (has_block_child(el)) {
             Collect run;
             run.intrinsic = true;
@@ -481,6 +525,18 @@ struct Layouter {
         else { b.margin.left = mlv; b.margin.right = mrv + rest; } /* over-constrained: margin-right takes the difference (ltr) */
     }
 
+    static bool all_space(std::string_view t)
+    {
+        for (char c : t)
+            if (!(c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f')) return false;
+        return true;
+    }
+    static bool px_gap(const Value &v, double &out)
+    {
+        if (v.kind == ValueKind::Keyword) { out = 0; return true; } /* normal */
+        return eval_math(v, kNaN, out) && !std::isnan(out);
+    }
+
     /* ---- blocks ---- */
 
     void layout_atom(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double avail)
@@ -496,15 +552,19 @@ struct Layouter {
     /* Lays out `b` (an element's box, or an anonymous one when el is null) with its border box's
        left margin edge at x. cbh is the containing block's height, NaN when it depends on content. */
     void block(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cbw, double cbh, double x, Flow &flow,
-               bool bfc, bool shrink_to_fit, bool anonymous)
+               bool bfc, bool shrink_to_fit, bool anonymous, const Force *force = nullptr,
+               const std::vector<ElementHandle> *nodes = nullptr)
     {
-        b.node = el; b.style = &s; b.anonymous = anonymous;
+        b.node = anonymous ? nullptr : el; b.style = &s; b.anonymous = anonymous;
         double content_w;
         if (anonymous) {
-            content_w = cbw;
+            content_w = force && !std::isnan(force->w) ? force->w : cbw;
         } else {
             edges(s, cbw, b);
-            used_width(s, el, cbw, b, shrink_to_fit, content_w);
+            if (force && !std::isnan(force->w))
+                content_w = std::max(0.0, force->w - (b.padding.horizontal() + b.border_width.horizontal()));
+            else
+                used_width(s, el, cbw, b, shrink_to_fit, content_w);
         }
         double pb_h = b.padding.horizontal() + b.border_width.horizontal();
         b.border.x = x + b.margin.left;
@@ -518,6 +578,7 @@ struct Layouter {
             double h;
             if (eval_math(s.get(P::Height), cbh, h) && !std::isnan(h)) explicit_h = std::max(0.0, border_box ? h - pb_v : h);
         }
+        if (force && !std::isnan(force->h)) explicit_h = std::max(0.0, force->h - pb_v);
         double min_h = 0, max_h = kInf;
         if (!anonymous) {
             double v;
@@ -540,7 +601,9 @@ struct Layouter {
         double child_cbh = std::isnan(explicit_h) ? kNaN : explicit_h;
         bool had_content = false;
         if (el) {
-            if (has_block_child(el)) had_content = block_children(b, el, s, content_x, content_w, child_cbh, flow);
+            if (anonymous && nodes) had_content = inline_content(b, el, s, content_x, content_w, flow, nodes);
+            else if (is_flex(s)) had_content = flex_children(b, el, s, content_x, content_w, child_cbh, flow);
+            else if (has_block_child(el)) had_content = block_children(b, el, s, content_x, content_w, child_cbh, flow);
             else had_content = inline_content(b, el, s, content_x, content_w, flow, nullptr);
         }
         (void)had_content;
@@ -608,6 +671,390 @@ struct Layouter {
         });
         flush();
         return any;
+    }
+
+    /* ---- flexbox (css-flexbox-1 9), without baseline alignment and fragmentation ---- */
+
+    struct FItem {
+        ElementHandle el = nullptr;
+        const ComputedStyle *st = nullptr;
+        std::vector<ElementHandle> nodes; /* an anonymous item: its text */
+        bool anon = false;
+        double m[4] = { 0, 0, 0, 0 };     /* physical margins: top, right, bottom, left */
+        bool ma[4] = { false, false, false, false };
+        double pb_main = 0, pb_cross = 0;
+        double base = 0, minv = 0, maxv = kInf, hyp = 0, main = 0; /* content-box main sizes */
+        double grow = 0, shrink = 1;
+        long order = 0;
+        bool frozen = false, violated = false;
+        std::unique_ptr<LayoutBox> box;
+        double bm = 0, bc = 0;            /* border-box main and cross size */
+        double ms = 0, me = 0, cs = 0, ce = 0; /* margins on the main/cross start and end (auto as 0) */
+        bool msa = false, mea = false, csa = false, cea = false;
+        double m_off = 0, c_off = 0;      /* border-box offsets, in flow-relative axes */
+    };
+
+    struct FLine {
+        std::vector<size_t> items;
+        double main_extent = 0; /* outer sizes plus gaps */
+        double cross = 0;
+        double cross_off = 0;
+    };
+
+    bool flex_children(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cx, double cw, double cbh, Flow &flow)
+    {
+        const Value &dirv = s.get(P::FlexDirection);
+        bool row = !(is_kw(dirv, V::Column) || is_kw(dirv, V::ColumnReverse));
+        bool rev = is_kw(dirv, V::RowReverse) || is_kw(dirv, V::ColumnReverse);
+        if (row && is_kw(s.get(P::Direction), V::Rtl)) rev = !rev;
+        const Value &wrapv = s.get(P::FlexWrap);
+        bool wrap = !is_kw(wrapv, V::Nowrap);
+        bool wrap_rev = is_kw(wrapv, V::WrapReverse);
+        double inner_main = row ? cw : cbh;
+        double inner_cross = row ? cbh : cw;
+        double main_gap = 0, cross_gap = 0;
+        px_gap(s.get(row ? P::ColumnGap : P::RowGap), main_gap);
+        px_gap(s.get(row ? P::RowGap : P::ColumnGap), cross_gap);
+        if (s.get(row ? P::ColumnGap : P::RowGap).kind == ValueKind::Numeric && s.get(row ? P::ColumnGap : P::RowGap).unit == Unit::Percentage)
+            main_gap = std::isnan(inner_main) ? 0 : inner_main * s.get(row ? P::ColumnGap : P::RowGap).number / 100;
+        if (s.get(row ? P::RowGap : P::ColumnGap).kind == ValueKind::Numeric && s.get(row ? P::RowGap : P::ColumnGap).unit == Unit::Percentage)
+            cross_gap = std::isnan(inner_cross) ? 0 : inner_cross * s.get(row ? P::RowGap : P::ColumnGap).number / 100;
+        double content_top = flow.cursor;
+
+        /* the items: element children, and runs of text as anonymous items */
+        std::vector<FItem> items;
+        std::vector<ElementHandle> text;
+        auto flush_text = [&] {
+            bool any = false;
+            for (ElementHandle t : text) any |= !all_space(host.text(t));
+            if (any) {
+                FItem it;
+                it.anon = true; it.st = &s; it.el = el; it.nodes = text;
+                items.push_back(std::move(it));
+            }
+            text.clear();
+        };
+        each_node(el, [&](ElementHandle n) {
+            if (host.is_text(n)) { text.push_back(n); return; }
+            const ComputedStyle *cs = style_of(n);
+            if (!cs || display_of(*cs) == Disp::None || out_of_flow(*cs)) return;
+            flush_text();
+            FItem it;
+            it.el = n; it.st = cs;
+            const Value &o = cs->get(P::Order);
+            it.order = o.kind == ValueKind::Numeric ? static_cast<long>(o.number) : 0;
+            items.push_back(std::move(it));
+        });
+        flush_text();
+        if (items.empty()) return false;
+        std::stable_sort(items.begin(), items.end(), [](const FItem &a, const FItem &c) { return a.order < c.order; });
+
+        /* physical margin index of the main/cross start side */
+        int main_start = row ? (rev ? 1 : 3) : (rev ? 2 : 0);
+        int cross_start = row ? (wrap_rev ? 2 : 0) : (wrap_rev ? 1 : 3);
+        auto opposite = [](int i) { return (i + 2) & 3; };
+
+        auto align_of = [&](const FItem &it) -> V {
+            V a = V::Auto;
+            const Value &sv = it.anon ? s.get(P::AlignItems) : it.st->get(P::AlignSelf);
+            if (sv.kind == ValueKind::Keyword) a = sv.id;
+            if (a == V::Auto) {
+                const Value &iv = s.get(P::AlignItems);
+                a = iv.kind == ValueKind::Keyword ? iv.id : V::Normal;
+            }
+            return a == V::Normal ? V::Stretch : a;
+        };
+
+        auto lay = [&](FItem &it, double force_w, double force_h) {
+            it.box = std::make_unique<LayoutBox>();
+            it.box->margin.left = it.ma[3] ? 0 : it.m[3];
+            it.box->margin.right = it.ma[1] ? 0 : it.m[1];
+            Force f;
+            f.w = force_w; f.h = force_h;
+            Flow fl;
+            block(*it.box, it.el, *it.st, cw, cbh, 0, fl, true, false, it.anon, &f, it.anon ? &it.nodes : nullptr);
+        };
+
+        /* 1. each item's flex base size and hypothetical main size */
+        for (FItem &it : items) {
+            const ComputedStyle &st = *it.st;
+            LayoutBox tmp;
+            if (!it.anon) {
+                edges(st, cw, tmp);
+                P ms_[4] = { P::MarginTop, P::MarginRight, P::MarginBottom, P::MarginLeft };
+                for (int i = 0; i < 4; i++) {
+                    it.ma[i] = is_kw(st.get(ms_[i]), V::Auto);
+                    it.m[i] = it.ma[i] ? 0 : px(st.get(ms_[i]), cw);
+                }
+            }
+            double pb_w = tmp.padding.horizontal() + tmp.border_width.horizontal();
+            double pb_h = tmp.padding.vertical() + tmp.border_width.vertical();
+            it.pb_main = row ? pb_w : pb_h;
+            it.pb_cross = row ? pb_h : pb_w;
+            it.ms = it.m[main_start]; it.me = it.m[opposite(main_start)];
+            it.cs = it.m[cross_start]; it.ce = it.m[opposite(cross_start)];
+            it.msa = it.ma[main_start]; it.mea = it.ma[opposite(main_start)];
+            it.csa = it.ma[cross_start]; it.cea = it.ma[opposite(cross_start)];
+            if (!it.anon) {
+                const Value &g = st.get(P::FlexGrow), &sh = st.get(P::FlexShrink);
+                it.grow = g.kind == ValueKind::Numeric ? std::max(0.0, g.number) : 0;
+                it.shrink = sh.kind == ValueKind::Numeric ? std::max(0.0, sh.number) : 1;
+            }
+            bool border_box = !it.anon && is_kw(st.get(P::BoxSizing), V::BorderBox);
+            auto to_content = [&](double v, double pb) { return std::max(0.0, border_box ? v - pb : v); };
+            Intr in = it.anon ? nodes_intrinsic(it.nodes, el, s) : intrinsic(it.el, st);
+
+            double content_main; /* the content size on the main axis */
+            double spec_main = kNaN;
+            bool has_spec = false;
+            if (!it.anon) {
+                double v;
+                if (eval_math(st.get(row ? P::Width : P::Height), inner_main, v) && !std::isnan(v)) { spec_main = to_content(v, it.pb_main); has_spec = true; }
+                else if (is_kw(st.get(row ? P::Width : P::Height), V::MinContent)) { spec_main = in.min; has_spec = row; }
+                else if (is_kw(st.get(row ? P::Width : P::Height), V::MaxContent) || is_kw(st.get(row ? P::Width : P::Height), V::FitContent)) { spec_main = in.max; has_spec = row; }
+            }
+            double cross_w = kNaN; /* column: the item's border-box width, needed to measure its height */
+            double content_h = kNaN;
+            if (!row) {
+                double avail = std::isnan(inner_cross) ? cw : inner_cross;
+                double v, w_content;
+                V al = align_of(it);
+                if (!it.anon && eval_math(st.get(P::Width), cw, v) && !std::isnan(v)) w_content = to_content(v, it.pb_cross);
+                else if (al == V::Stretch && !it.csa && !it.cea && !wrap) w_content = std::max(0.0, avail - it.cs - it.ce - it.pb_cross);
+                else w_content = std::min(std::max(in.min, std::max(0.0, avail - it.cs - it.ce - it.pb_cross)), in.max);
+                if (!it.anon) {
+                    double mx, mn;
+                    if (eval_math(st.get(P::MaxWidth), cw, mx) && !std::isnan(mx)) w_content = std::min(w_content, to_content(mx, it.pb_cross));
+                    if (eval_math(st.get(P::MinWidth), cw, mn) && !std::isnan(mn)) w_content = std::max(w_content, to_content(mn, it.pb_cross));
+                }
+                cross_w = w_content + it.pb_cross;
+                lay(it, cross_w, kNaN);
+                content_h = std::max(0.0, it.box->border.h - it.pb_main);
+                content_main = content_h;
+            } else {
+                content_main = in.max;
+            }
+            const Value &fb = it.anon ? Value() : st.get(P::FlexBasis);
+            double v;
+            if (!it.anon && fb.kind == ValueKind::Keyword && fb.id != V::Auto && fb.id != V::Content) it.base = content_main;
+            else if (!it.anon && is_kw(fb, V::Auto) && has_spec) it.base = spec_main;
+            else if (!it.anon && fb.kind != ValueKind::Keyword && eval_math(fb, inner_main, v) && !std::isnan(v)) it.base = to_content(v, it.pb_main);
+            else if (!it.anon && has_spec && !is_kw(fb, V::Content)) it.base = spec_main;
+            else it.base = content_main;
+
+            /* min and max */
+            if (it.anon) { it.minv = row ? in.min : content_h; it.maxv = kInf; }
+            else {
+                const Value &mn = st.get(row ? P::MinWidth : P::MinHeight), &mx = st.get(row ? P::MaxWidth : P::MaxHeight);
+                double x;
+                if (is_kw(mn, V::Auto)) {
+                    bool clip = false;
+                    for (P op : { P::OverflowX, P::OverflowY }) {
+                        const Value &o = st.get(op);
+                        if (o.kind == ValueKind::Keyword && o.id != V::Visible && o.id != V::Clip) clip = true;
+                    }
+                    double content_min = row ? in.min : content_h;
+                    if (clip) it.minv = 0;
+                    else it.minv = has_spec ? std::min(content_min, spec_main) : content_min;
+                } else if (eval_math(mn, inner_main, x) && !std::isnan(x)) it.minv = to_content(x, it.pb_main);
+                if (eval_math(mx, inner_main, x) && !std::isnan(x)) it.maxv = to_content(x, it.pb_main);
+            }
+            it.hyp = std::max(it.minv, std::min(it.base, it.maxv));
+        }
+        auto outer_main = [&](const FItem &it, double content) { return content + it.pb_main + it.ms + it.me; };
+
+        /* 2. lines */
+        std::vector<FLine> lines(1);
+        {
+            double used = 0;
+            for (size_t i = 0; i < items.size(); i++) {
+                double o = outer_main(items[i], items[i].hyp);
+                FLine &l = lines.back();
+                if (wrap && !std::isnan(inner_main) && !l.items.empty() && used + main_gap + o > inner_main + 0.001) {
+                    lines.emplace_back();
+                    used = 0;
+                }
+                FLine &cur = lines.back();
+                used += (cur.items.empty() ? 0 : main_gap) + o;
+                cur.items.push_back(i);
+            }
+        }
+
+        /* 3. resolve flexible lengths */
+        for (FLine &l : lines) {
+            for (size_t i : l.items) items[i].main = items[i].hyp;
+            if (std::isnan(inner_main)) continue;
+            double gaps = main_gap * double(l.items.size() - 1);
+            double sum_hyp = gaps;
+            for (size_t i : l.items) sum_hyp += outer_main(items[i], items[i].hyp);
+            bool growing = sum_hyp < inner_main;
+            for (size_t i : l.items) {
+                FItem &it = items[i];
+                it.frozen = growing ? (it.grow == 0 || it.base > it.hyp) : (it.shrink == 0 || it.base < it.hyp);
+                it.main = it.frozen ? it.hyp : it.base;
+            }
+            for (int guard = 0; guard < 64; guard++) {
+                double used = gaps;
+                int unfrozen = 0;
+                double factors = 0;
+                for (size_t i : l.items) {
+                    FItem &it = items[i];
+                    used += outer_main(it, it.frozen ? it.main : it.base);
+                    if (!it.frozen) { unfrozen++; factors += growing ? it.grow : it.shrink * it.base; }
+                }
+                if (!unfrozen) break;
+                double free = inner_main - used;
+                if (growing && factors < 1) { double scaled = free * factors; if (std::fabs(scaled) < std::fabs(free)) free = scaled; }
+                double total_violation = 0;
+                for (size_t i : l.items) {
+                    FItem &it = items[i];
+                    if (it.frozen) continue;
+                    double target = it.base;
+                    if (factors > 0) target += growing ? free * it.grow / factors : free * (it.shrink * it.base) / factors;
+                    double clamped = std::max(it.minv, std::min(target, it.maxv));
+                    it.violated = clamped != target;
+                    total_violation += clamped - target;
+                    it.main = clamped;
+                }
+                for (size_t i : l.items) {
+                    FItem &it = items[i];
+                    if (it.frozen) continue;
+                    if (total_violation == 0 || (total_violation > 0 && it.violated && it.main == it.minv) ||
+                        (total_violation < 0 && it.violated && it.main == it.maxv))
+                        it.frozen = true;
+                }
+                if (total_violation == 0) break;
+            }
+        }
+
+        /* 4. lay the items out at their main sizes; their cross sizes follow */
+        for (FItem &it : items) {
+            double main_border = it.main + it.pb_main;
+            if (row) {
+                lay(it, main_border, kNaN);
+                it.bm = it.box->border.w;
+                it.bc = it.box->border.h;
+            } else {
+                it.box->border.h = main_border;
+                it.bm = main_border;
+                it.bc = it.box->border.w;
+            }
+        }
+
+        /* 5. line cross sizes, align-content */
+        double cross_total = 0;
+        for (FLine &l : lines) {
+            double m = 0;
+            for (size_t i : l.items) m = std::max(m, items[i].bc + items[i].cs + items[i].ce);
+            l.cross = m;
+        }
+        if (lines.size() == 1 && !wrap && !std::isnan(inner_cross)) lines[0].cross = inner_cross;
+        else if (lines.size() == 1 && !std::isnan(inner_cross) && wrap) lines[0].cross = std::max(lines[0].cross, inner_cross);
+        for (FLine &l : lines) cross_total += l.cross;
+        cross_total += cross_gap * double(lines.size() - 1);
+        double lead = 0, between = 0;
+        if (!std::isnan(inner_cross) && lines.size() > 1) {
+            double free = inner_cross - cross_total;
+            const Value &acv = s.get(P::AlignContent);
+            V ac = acv.kind == ValueKind::Keyword ? acv.id : V::Normal;
+            if (ac == V::Normal || ac == V::Stretch) { if (free > 0) for (FLine &l : lines) l.cross += free / double(lines.size()); }
+            else if (ac == V::FlexEnd || ac == V::End) lead = std::max(0.0, free);
+            else if (ac == V::Center) lead = std::max(0.0, free) / 2;
+            else if (ac == V::SpaceBetween && free > 0) between = free / double(lines.size() - 1);
+            else if (ac == V::SpaceAround && free > 0) { between = free / double(lines.size()); lead = between / 2; }
+            else if (ac == V::SpaceEvenly && free > 0) { between = free / double(lines.size() + 1); lead = between; }
+            cross_total = inner_cross;
+        } else if (!std::isnan(inner_cross)) {
+            cross_total = inner_cross;
+        }
+        {
+            double off = lead;
+            for (FLine &l : lines) { l.cross_off = off; off += l.cross + cross_gap + between; }
+        }
+
+        /* 6. main-axis positions: auto margins, then justify-content */
+        double main_total = std::isnan(inner_main) ? 0 : inner_main;
+        for (FLine &l : lines) {
+            double sum = main_gap * double(l.items.size() - 1);
+            for (size_t i : l.items) {
+                const FItem &it = items[i];
+                sum += it.bm + it.ms + it.me;
+            }
+            l.main_extent = sum;
+            if (std::isnan(inner_main)) main_total = std::max(main_total, sum);
+        }
+        for (FLine &l : lines) {
+            double free = std::max(0.0, main_total - l.main_extent);
+            double auto_share = 0;
+            int autos = 0;
+            for (size_t i : l.items) autos += int(items[i].msa) + int(items[i].mea);
+            if (autos) { auto_share = free / autos; free = 0; }
+            const Value &jv = s.get(P::JustifyContent);
+            V jc = jv.kind == ValueKind::Keyword ? jv.id : V::Normal;
+            double lead_m = 0, gap_extra = 0;
+            size_t n = l.items.size();
+            if (jc == V::FlexEnd || jc == V::End || jc == V::Right) lead_m = free;
+            else if (jc == V::Center) lead_m = free / 2;
+            else if (jc == V::SpaceBetween && n > 1) gap_extra = free / double(n - 1);
+            else if (jc == V::SpaceAround) { gap_extra = free / double(n); lead_m = gap_extra / 2; }
+            else if (jc == V::SpaceEvenly) { gap_extra = free / double(n + 1); lead_m = gap_extra; }
+            double pos = lead_m;
+            for (size_t i : l.items) {
+                FItem &it = items[i];
+                if (it.msa) it.ms = auto_share;
+                if (it.mea) it.me = auto_share;
+                it.m_off = pos + it.ms;
+                pos += it.ms + it.bm + it.me + main_gap + gap_extra;
+            }
+            /* cross: align-self, auto margins */
+            for (size_t i : l.items) {
+                FItem &it = items[i];
+                double room = l.cross - it.bc - it.cs - it.ce;
+                double off = it.cs;
+                if (it.csa || it.cea) {
+                    double r = std::max(0.0, room);
+                    if (it.csa && it.cea) { it.cs = r / 2; it.ce = r / 2; }
+                    else if (it.csa) it.cs = r;
+                    else it.ce = r;
+                    off = it.cs;
+                } else {
+                    switch (align_of(it)) {
+                    case V::FlexEnd: case V::End: case V::SelfEnd: off = it.cs + room; break;
+                    case V::Center: off = it.cs + room / 2; break;
+                    case V::Stretch: {
+                        bool auto_cross = it.anon || is_kw(it.st->get(row ? P::Height : P::Width), V::Auto);
+                        if (auto_cross && row) { double target = l.cross - it.cs - it.ce; if (target > it.bc) { it.box->border.h = target; it.bc = target; } }
+                        break;
+                    }
+                    default: break;
+                    }
+                }
+                it.c_off = l.cross_off + off;
+            }
+        }
+
+        /* 7. to physical coordinates, and into the box tree */
+        double content_h_total = row ? cross_total : main_total;
+        double main_len = main_total, cross_len = cross_total;
+        for (FItem &it : items) {
+            double mo = it.m_off, co = it.c_off;
+            double fx, fy;
+            if (row) {
+                fx = rev ? main_len - mo - it.bm : mo;
+                fy = wrap_rev ? cross_len - co - it.bc : co;
+            } else {
+                fy = rev ? main_len - mo - it.bm : mo;
+                fx = wrap_rev ? cross_len - co - it.bc : co;
+            }
+            /* physical margins as resolved (auto ones took their share) */
+            int ms_i = main_start, me_i = opposite(main_start), cs_i = cross_start, ce_i = opposite(cross_start);
+            double *phys[4] = { &it.box->margin.top, &it.box->margin.right, &it.box->margin.bottom, &it.box->margin.left };
+            *phys[ms_i] = it.ms; *phys[me_i] = it.me; *phys[cs_i] = it.cs; *phys[ce_i] = it.ce;
+            translate(*it.box, cx + fx - it.box->border.x, content_top + fy - it.box->border.y);
+            b.children.push_back(std::move(it.box));
+        }
+        flow.cursor = content_top + content_h_total;
+        return true;
     }
 
     /* ---- inline formatting ---- */

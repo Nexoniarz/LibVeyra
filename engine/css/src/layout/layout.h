@@ -7,10 +7,13 @@
  * Done: block flow with margin collapsing, auto/percent/px/calc sizes, min/max, box-sizing,
  * auto-margin centering, inline text with greedy line breaking, white-space handling,
  * text-align, text-indent, line-height, baseline alignment, inline-block, <br>, display:none,
- * intrinsic widths (min/max-content, fit-content).
- * Not yet: floats, positioning (relative offsets are not applied), flex, grid, tables,
- * vertical-align other than baseline, bidi, hyphenation, CJK line breaking. flex/grid/table
- * containers are laid out as blocks until their algorithms exist. */
+ * intrinsic widths (min/max-content, fit-content), flexbox (row/column and reverse, wrap,
+ * grow/shrink with min/max clamping, gaps, order, justify-content, align-items/self/content,
+ * auto margins, anonymous text items, inline-flex).
+ * Not yet: floats, positioning (relative offsets are not applied; absolute and fixed boxes are
+ * skipped), grid, tables, flex baseline alignment, vertical-align other than baseline, bidi,
+ * hyphenation, CJK line breaking. grid and table containers are laid out as blocks until their
+ * algorithms exist. */
 #pragma once
 
 #include "../style/style_engine.h"

@@ -311,6 +311,118 @@ int main()
         near("UA: h1 margin from 8px body, 21.44 margin", d.get("h")->border.y, 21.44);
         near("UA: h1 line", d.get("h")->border.h, 32 * 1.2);
     }
+
+    /* flexbox */
+    auto I = [](const std::string &id, const std::string &style, const std::string &inner = "") { return "<div id=" + id + " style=\"" + style + "\">" + inner + "</div>"; };
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:300px", I("a", "width:100px;height:20px") + I("b", "width:100px;height:20px")) + "</body>");
+        near("flex row x a", d.get("a")->border.x, 0);
+        near("flex row x b", d.get("b")->border.x, 100);
+        near("flex container height", d.get("f")->border.h, 20);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:300px", I("a", "flex:1;height:10px") + I("b", "flex:2;height:10px")) + "</body>");
+        near("flex grow 1:2 a", d.get("a")->border.w, 100);
+        near("flex grow 1:2 b", d.get("b")->border.w, 200);
+        near("flex grow b x", d.get("b")->border.x, 100);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:300px", I("a", "flex:1 1 0;height:10px") + I("b", "width:100px;height:10px")) + "</body>");
+        near("grow into the rest", d.get("a")->border.w, 200);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:300px", I("a", "width:200px;height:10px") + I("b", "width:200px;height:10px")) + "</body>");
+        near("shrink equal a", d.get("a")->border.w, 150);
+        near("shrink equal b x", d.get("b")->border.x, 150);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:300px", I("a", "width:300px;height:10px") + I("b", "width:100px;height:10px;flex-shrink:0")) + "</body>");
+        near("flex-shrink:0 keeps size", d.get("b")->border.w, 100);
+        near("the other shrinks", d.get("a")->border.w, 200);
+    }
+    for (auto jc : std::vector<std::pair<const char *, std::pair<double, double>>>{
+             { "center", { 100, 150 } }, { "flex-end", { 200, 250 } }, { "space-between", { 0, 250 } },
+             { "space-around", { 50, 200 } }, { "space-evenly", { 200.0 / 3, 550.0 / 3 } } }) {
+        Doc d(std::string(BODY0) + I("f", std::string("display:flex;width:300px;justify-content:") + jc.first, I("a", "width:50px;height:10px") + I("b", "width:50px;height:10px")) + "</body>");
+        near((std::string("justify ") + jc.first + " a").c_str(), d.get("a")->border.x, jc.second.first);
+        near((std::string("justify ") + jc.first + " b").c_str(), d.get("b")->border.x, jc.second.second);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;height:100px;align-items:center", I("a", "width:10px;height:20px")) + I("g", "display:flex;height:100px;align-items:flex-end", I("b", "width:10px;height:20px")) +
+              I("h", "display:flex;height:100px", I("c", "width:10px")) + I("i", "display:flex;height:100px;align-items:flex-start", I("e", "width:10px;height:20px;align-self:flex-end")) + "</body>");
+        near("align center", d.get("a")->border.y, 40);
+        near("align flex-end", d.get("b")->border.y, 100 + 80);
+        near("align stretch height", d.get("c")->border.h, 100);
+        near("align-self wins", d.get("e")->border.y, 300 + 80);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;gap:10px;width:300px", I("a", "width:50px;height:10px") + I("b", "width:50px;height:10px")) + "</body>");
+        near("gap", d.get("b")->border.x, 60);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;flex-wrap:wrap;width:100px;row-gap:5px", I("a", "width:60px;height:20px") + I("b", "width:60px;height:20px")) + "</body>");
+        near("wrap: first line", d.get("a")->border.y, 0);
+        near("wrap: second line with gap", d.get("b")->border.y, 25);
+        near("wrap: second line x", d.get("b")->border.x, 0);
+        near("wrap: container height", d.get("f")->border.h, 45);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;flex-direction:column;height:200px;width:300px", I("a", "height:30px") + I("b", "height:30px")) + "</body>");
+        near("column y b", d.get("b")->border.y, 30);
+        near("column stretch width", d.get("a")->border.w, 300);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;flex-direction:column;height:200px;justify-content:flex-end", I("a", "height:30px") + I("b", "height:30px")) + "</body>");
+        near("column justify end", d.get("a")->border.y, 140);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;flex-direction:column;height:200px", I("a", "flex:1") + I("b", "flex:1")) + "</body>");
+        near("column grow height", d.get("a")->border.h, 100);
+        near("column grow y", d.get("b")->border.y, 100);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;flex-direction:column", I("a", "height:30px") + I("b", "height:40px")) + "</body>");
+        near("column auto height = sum", d.get("f")->border.h, 70);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;flex-direction:row-reverse;width:300px", I("a", "width:50px;height:10px") + I("b", "width:50px;height:10px")) + "</body>");
+        near("row-reverse a", d.get("a")->border.x, 250);
+        near("row-reverse b", d.get("b")->border.x, 200);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:300px", I("a", "width:50px;height:10px") + I("b", "width:50px;height:10px;order:-1")) + "</body>");
+        near("order", d.get("b")->border.x, 0);
+        near("order: a after", d.get("a")->border.x, 50);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:300px", I("a", "width:50px;height:10px") + I("b", "width:50px;height:10px;margin-left:auto")) + "</body>");
+        near("margin-left:auto pushes right", d.get("b")->border.x, 250);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:300px", "abcd") + "</body>");
+        LayoutBox *f = d.get("f");
+        near("anonymous item", double(f->children.size()), 1);
+        near("anonymous item width", f->children[0]->border.w, 32);
+        near("anonymous item height", f->border.h, 19.2);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;padding:10px;border:2px solid;width:200px", I("a", "width:50px;height:10px")) + "</body>");
+        near("padding+border offset x", d.get("a")->border.x, 12);
+        near("padding+border offset y", d.get("a")->border.y, 12);
+        near("padding+border height", d.get("f")->border.h, 10 + 24);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:30px", I("a", "flex:1", "abcdefgh")) + "</body>");
+        near("min-width:auto keeps the longest word", d.get("a")->border.w, 64);
+    }
+    {
+        Doc d(std::string(BODY0) + "<span id=f style=\"display:inline-flex\">" + I("a", "width:50px;height:10px") + I("b", "width:50px;height:10px") + "</span></body>");
+        near("inline-flex shrink-to-fit", d.get("f")->border.w, 100);
+    }
+    {
+        Doc d(std::string(BODY0) + I("f", "display:flex;width:300px;margin-bottom:10px", I("a", "width:50px;height:10px")) + I("g", "height:5px") + "</body>");
+        near("flex container is a block in flow", d.get("g")->border.y, 20);
+    }
     {
         /* 2,000 paragraphs of 60 words in a 600px column */
         std::string html = "<body><div id=col style=\"width:600px\">";
