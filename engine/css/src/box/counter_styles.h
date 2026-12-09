@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-namespace aperture::css {
+namespace veyra::css {
 
 struct CounterStyle {
     enum class System : uint8_t { Cyclic, Numeric, Alphabetic, Symbolic, Additive, Fixed, Extends };
@@ -57,4 +57,4 @@ class CounterStyles {
     std::map<std::string, CounterStyle, std::less<>> styles_;
 };
 
-} // namespace aperture::css
+} // namespace veyra::css

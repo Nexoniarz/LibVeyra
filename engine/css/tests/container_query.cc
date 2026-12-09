@@ -16,7 +16,7 @@ extern "C" {
 #include <cstring>
 #include <string>
 
-using namespace aperture::css;
+using namespace veyra::css;
 
 namespace {
 

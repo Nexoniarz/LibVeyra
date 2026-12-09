@@ -3,7 +3,7 @@
 
 #include <algorithm>
 
-namespace aperture::css {
+namespace veyra::css {
 
 namespace {
 
@@ -214,4 +214,4 @@ std::string marker_text(const ComputedStyle &style, long long value, const Count
     return styles.marker(name, value);
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

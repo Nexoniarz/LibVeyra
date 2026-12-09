@@ -28,7 +28,7 @@
 #include <string_view>
 #include <vector>
 
-namespace aperture::css {
+namespace veyra::css {
 
 /* What the cascade's caller knows about an element as a query container:
    its computed container-type and container-name, its content box when
@@ -73,4 +73,4 @@ std::optional<ContainerQuerySet> parse_container_query_set(std::string_view prel
 bool container_query_set_matches(const ContainerQuerySet &set, ElementHandle start, const MatchDom &dom,
                                  const ContainerLookup &lookup);
 
-} // namespace aperture::css
+} // namespace veyra::css

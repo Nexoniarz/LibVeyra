@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace aperture::css {
+namespace veyra::css {
 
 bool is_color_keyword(ValueId id); /* values/color.cc */
 
@@ -447,4 +447,4 @@ std::string presentational_hints(const ap_node *el)
     return h.take();
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

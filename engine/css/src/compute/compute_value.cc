@@ -11,7 +11,7 @@
 #include <cstring>
 #include <limits>
 
-namespace aperture::css {
+namespace veyra::css {
 
 namespace {
 
@@ -979,4 +979,4 @@ std::string resolved_color_text(const ComputedStyle &style, const Value &v, bool
     return serialize(resolved_colors(style, v, dark, id));
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

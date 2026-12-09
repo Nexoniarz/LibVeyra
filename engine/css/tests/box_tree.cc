@@ -21,7 +21,7 @@ extern "C" {
 #include <string>
 #include <vector>
 
-using namespace aperture::css;
+using namespace veyra::css;
 
 namespace {
 

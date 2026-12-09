@@ -9,7 +9,7 @@
 #include "color.h"
 #include "consume.h"
 
-namespace aperture::css {
+namespace veyra::css {
 
 namespace {
 
@@ -385,4 +385,4 @@ bool spec_only_shorthand(PropertyId id, Stream &s, const Context &ctx, std::vect
     }
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-namespace aperture::css {
+namespace veyra::css {
 
 struct Counter {
     std::string name;
@@ -55,4 +55,4 @@ std::vector<ContentPart> content_parts(const Value &content, CounterSet &set, co
    or a string) for counter value value; empty for none */
 std::string marker_text(const ComputedStyle &style, long long value, const CounterStyles &styles);
 
-} // namespace aperture::css
+} // namespace veyra::css

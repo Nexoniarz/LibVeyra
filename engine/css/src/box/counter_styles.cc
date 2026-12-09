@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <memory>
 
-namespace aperture::css {
+namespace veyra::css {
 
 extern const std::string_view ua_counter_styles_css; /* box/counter_styles.css, embedded */
 
@@ -504,4 +504,4 @@ std::string CounterStyles::representation(const Value &f, long long value, bool 
     return with_affixes ? s.prefix + text + s.suffix : text;
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

@@ -16,7 +16,7 @@
 #include <string>
 #include <string_view>
 
-namespace aperture::css {
+namespace veyra::css {
 
 /* el's hints as declaration text ("background-color: #ff0000; width: 50%"),
    empty when it has none */
@@ -29,4 +29,4 @@ std::optional<std::string> legacy_color(std::string_view value);
    nonzero: zero is an error too ("rules for parsing nonzero dimension values") */
 std::optional<std::string> legacy_dimension(std::string_view value, bool nonzero = false);
 
-} // namespace aperture::css
+} // namespace veyra::css

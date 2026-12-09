@@ -3,7 +3,7 @@
  * indented by depth). */
 #include "box_tree.h"
 
-namespace aperture::css {
+namespace veyra::css {
 
 namespace {
 
@@ -141,4 +141,4 @@ std::vector<std::string> BoxTree::check() const
     return problems;
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

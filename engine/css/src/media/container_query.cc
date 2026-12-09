@@ -5,7 +5,7 @@
 
 #include <algorithm>
 
-namespace aperture::css {
+namespace veyra::css {
 
 namespace {
 
@@ -329,4 +329,4 @@ bool container_query_set_matches(const ContainerQuerySet &set, ElementHandle sta
     return false;
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

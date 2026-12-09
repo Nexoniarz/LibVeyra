@@ -19,7 +19,7 @@
 #include <optional>
 #include <string>
 
-namespace aperture::css {
+namespace veyra::css {
 
 /* after the LayoutNG classes each kind will be laid out by */
 enum class BoxKind : uint8_t {
@@ -120,4 +120,4 @@ class Box {
     void remove(Box *child);
 };
 
-} // namespace aperture::css
+} // namespace veyra::css

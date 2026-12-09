@@ -21,7 +21,7 @@
 #include <cstdint>
 #include <utility>
 
-namespace aperture::css {
+namespace veyra::css {
 
 namespace {
 
@@ -1039,4 +1039,4 @@ std::unique_ptr<StyleSheet> parse_declarations(std::string source, std::vector<D
     return sheet;
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

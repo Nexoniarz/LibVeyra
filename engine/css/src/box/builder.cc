@@ -20,7 +20,7 @@
 
 #include <cstring>
 
-namespace aperture::css {
+namespace veyra::css {
 
 /* --- Box --------------------------------------------------------------- */
 
@@ -551,4 +551,4 @@ void BoxTree::build(const ap_doc *doc, const StyleEngine &engine, const ComputeC
     BoxBuilder(*this, engine, ctx).build(doc);
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

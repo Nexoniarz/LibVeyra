@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace aperture::css {
+namespace veyra::css {
 
 class BoxTree {
   public:
@@ -40,4 +40,4 @@ class BoxTree {
     std::unordered_map<const ap_node *, Box *> by_node_;
 };
 
-} // namespace aperture::css
+} // namespace veyra::css

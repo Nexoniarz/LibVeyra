@@ -13,7 +13,7 @@
 
 #include <vector>
 
-namespace aperture::css {
+namespace veyra::css {
 
 namespace {
 
@@ -164,4 +164,4 @@ class Fixup {
 
 void fixup_tables(Box *root, const AnonymousFactory &make) { Fixup(make).run(root); }
 
-} // namespace aperture::css
+} // namespace veyra::css

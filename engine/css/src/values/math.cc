@@ -25,7 +25,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace aperture::css {
+namespace veyra::css {
 
 namespace {
 
@@ -1146,7 +1146,7 @@ void serialize_node(const Value &v, std::string &out, bool nested)
 
 } // namespace
 
-Value math::simplify(Value tree) { return aperture::css::simplify(std::move(tree)); }
+Value math::simplify(Value tree) { return veyra::css::simplify(std::move(tree)); }
 
 /* the root of a parsed math function: Math(calc) around a simplified tree, or the
    function the tree simplified to */
@@ -1191,4 +1191,4 @@ bool consume_math_function(Stream &s, const Context &ctx, uint8_t flags, Value &
     return true;
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

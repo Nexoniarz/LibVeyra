@@ -1,7 +1,7 @@
 /* ContainerInfo from a computed style: see computed.h. Ours. */
 #include "computed.h"
 
-namespace aperture::css {
+namespace veyra::css {
 
 namespace {
 
@@ -84,4 +84,4 @@ ContainerInfo container_info(const ComputedStyle &style, const ComputedStyle *ro
     return c;
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

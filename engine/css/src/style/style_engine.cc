@@ -9,7 +9,7 @@
 
 #include <cstring>
 
-namespace aperture::css {
+namespace veyra::css {
 
 PseudoElement pseudo_element(StyledPseudo p)
 {
@@ -221,4 +221,4 @@ const ComputedStyle *StyleEngine::style(const ap_node *el) const
     return s ? s->style.get() : nullptr;
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

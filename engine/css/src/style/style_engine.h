@@ -24,7 +24,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace aperture::css {
+namespace veyra::css {
 
 /* the pseudo-elements the style pass styles, in ElementStyle::pseudo */
 enum class StyledPseudo : uint8_t {
@@ -91,4 +91,4 @@ class StyleEngine {
     std::unordered_map<const ap_node *, ElementStyle> styles_;
 };
 
-} // namespace aperture::css
+} // namespace veyra::css

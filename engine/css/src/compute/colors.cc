@@ -8,7 +8,7 @@
 #include <array>
 #include <cmath>
 
-namespace aperture::css {
+namespace veyra::css {
 
 namespace {
 
@@ -889,4 +889,4 @@ std::optional<Value> compute_color(const Value &v, const ColorEnv &env)
     return to_value(*c);
 }
 
-} // namespace aperture::css
+} // namespace veyra::css

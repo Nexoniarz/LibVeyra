@@ -54,8 +54,8 @@ The CMake option `VORTEX_CSS` picks the engine: `old` (the default for now)
 or `new`. `vortex reftest` scores either one.
 
 Until then, the new tokenizer, parser and property grammars already stand in
-front of Prism: Prism asks `aperture_css_declaration_valid()`
-(`engine/css/include/aperture/css/css.h`) about every declaration and drops
+front of Prism: Prism asks `veyra_css_declaration_valid()`
+(`engine/css/include/veyra/css/css.h`) about every declaration and drops
 the ones the new engine rejects. Custom properties and names it doesn't know
 pass. `VORTEX_OLD_CSS=1` turns this off. On the WPT reftests this changed
 nothing for the worse (2026-10-31: css-flexbox 271 -> 272, css-text 97 -> 100,
@@ -65,7 +65,7 @@ Since 2026-11-01 the new **cascade** stands in for Prism's by default, under
 the old layout; `AP_CSS_CASCADE=old` (or `0`) in the environment brings
 Prism's back. Prism's API stays, so the shell, chirp and layout are
 unchanged: `prism_cascade()` hands its sheets (kept as text, parsed by the
-new engine once per standard/quirks mode) to `aperture_css_cascade()`
+new engine once per standard/quirks mode) to `veyra_css_cascade()`
 (`src/cascade_bridge.cc`) and fills its result table from it. What the
 layout gets is Prism's contract: for each element, the declarations that
 apply as written, in cascade order (origins, `!important`, layers, `@scope`
@@ -80,7 +80,7 @@ keeps its own defaults.
   takes only the colours Blink allows (`PropertyInfo::visited`, from Blink's
   `-internal-visited-*` companions).
 - `::before` and `::after`, which Prism never had: the bridge cascades them
-  when some rule styles them (`aperture_css_styles_pseudo_of`, through
+  when some rule styles them (`veyra_css_styles_pseudo_of`, through
   `prism_styles_pseudo_of`), and the old layout puts their `content` (strings,
   `attr()`, quotes; not yet counters or images) in the line, or on a line of
   its own as a block. An empty block that clears (a clearfix) goes below

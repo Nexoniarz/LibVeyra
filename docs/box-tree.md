@@ -62,7 +62,7 @@ engine/css/src/
     controls.cc ... (golden dumps)
 ```
 
-One library still (`aperture_css`). The box tree depends on `doc` (the DOM)
+One library still (`veyra_css`). The box tree depends on `doc` (the DOM)
 and on the style code; layout (Stage 4) will depend on it.
 
 ## Step 1: the document style pass

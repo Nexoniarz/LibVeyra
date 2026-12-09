@@ -9,7 +9,7 @@
 #include <cstdio>
 #include <string>
 
-using namespace aperture::css;
+using namespace veyra::css;
 
 #define CHECK_IS(got, want)                                                                                          \
     do {                                                                                                             \
