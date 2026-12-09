@@ -59,6 +59,8 @@ uint16_t RuleSet::layer_index(const std::string &path, bool anonymous)
 void RuleSet::index(const RuleEntry &e)
 {
     uint32_t at = static_cast<uint32_t>(entries_.size() - 1);
+    if (e.selector->pseudo_element != PseudoElement::None)
+        pseudos_.set(static_cast<size_t>(e.selector->pseudo_element));
     const Compound &c = e.selector->rightmost();
     const Component *id = nullptr, *cls = nullptr, *tag = nullptr;
     for (const Component &p : c.parts) {
@@ -165,7 +167,7 @@ void RuleSet::add_sheet(const SheetInput &in, const RuleConditions &c)
 void RuleSet::build(const std::vector<SheetInput> &sheets, const RuleConditions &conditions)
 {
     owned_.clear(); entries_.clear(); layer_names_.clear(); layer_ids_.clear();
-    by_id_.clear(); by_class_.clear(); by_tag_.clear(); universal_.clear();
+    by_id_.clear(); by_class_.clear(); by_tag_.clear(); universal_.clear(); pseudos_.reset();
     next_order_ = 0; anon_ = 0;
     owned_.reserve(1024);
     for (const SheetInput &s : sheets)
@@ -179,18 +181,26 @@ void RuleSet::candidates(ElementHandle e, const MatchDom &dom, std::vector<const
             out.push_back(&entries_[i]);
     };
     if (auto id = dom.id(e); !id.empty()) {
-        auto it = by_id_.find(std::string(id));
+        auto it = by_id_.find(id);
         if (it != by_id_.end()) take(it->second);
     }
     dom.for_each_class(e, [&](std::string_view cls) {
-        auto it = by_class_.find(std::string(cls));
+        auto it = by_class_.find(cls);
         if (it != by_class_.end()) take(it->second);
     });
     {
-        std::string tag(dom.local_name(e));
-        for (char &ch : tag) ch = ascii_lower(ch);
-        auto it = by_tag_.find(tag);
-        if (it != by_tag_.end()) take(it->second);
+        std::string_view tag = dom.local_name(e);
+        bool upper = false;
+        for (char ch : tag) upper |= ch >= 'A' && ch <= 'Z';
+        if (!upper) {
+            auto it = by_tag_.find(tag);
+            if (it != by_tag_.end()) take(it->second);
+        } else {
+            std::string low(tag);
+            for (char &ch : low) ch = ascii_lower(ch);
+            auto it = by_tag_.find(low);
+            if (it != by_tag_.end()) take(it->second);
+        }
     }
     take(universal_);
 }

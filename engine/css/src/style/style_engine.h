@@ -1,94 +1,69 @@
-/* The document's style pass: every element's computed style and its
- * pseudo-elements', top-down, as the box tree needs them (docs/box-tree.md,
- * Step 1).
+/* Styles a whole document: every element's computed style, and its pseudo-elements',
+ * top-down. This is the engine's front door: give it a MatchDom (the host's read-only
+ * view of its tree), the sheets, and the device, and read computed styles back.
  *
- * Ours. Each element is cascaded (cascade/, with the ancestor bloom
- * filter, its presentational hints and style="") and computed (compute/,
- * with its place among its siblings and a ContainerLookup over the
- * ancestors styled so far, for @container). The RuleSet and the @property
- * and @function registries are kept until the sheets change. */
+ * The UA sheet is built in (style/ua_sheet.cc). Author sheets are the caller's, already
+ * parsed (parse_stylesheet with check_declaration as the check) and kept alive by the
+ * caller. Pseudo-element styles exist only where a rule matched them; the caller decides
+ * whether e.g. ::before generates a box (content). */
 #pragma once
 
-#include "../cascade/function_registry.h"
-#include "../cascade/property_registry.h"
-#include "../cascade/rule_set.h"
+#include "../cascade/cascade.h"
 #include "../compute/computed.h"
-#include "../doc_dom.h"
-
-#include <aperture/doc/doc.h>
+#include "../media/media_query.h"
 
 #include <array>
-#include <cstdint>
-#include <functional>
 #include <memory>
 #include <unordered_map>
 #include <vector>
 
 namespace veyra::css {
 
-/* the pseudo-elements the style pass styles, in ElementStyle::pseudo */
-enum class StyledPseudo : uint8_t {
-    Before, After, Marker, FirstLetter, FirstLine, Placeholder, FileSelectorButton, Backdrop, Count
-};
-PseudoElement pseudo_element(StyledPseudo p);
+enum class StyledPseudo : uint8_t { Before, After, Marker, FirstLine, FirstLetter, Placeholder, Selection, Backdrop, Count };
+PseudoElement pseudo_element_of(StyledPseudo p);
 
 struct ElementStyle {
     std::shared_ptr<const ComputedStyle> style;
-    /* nullptr where no rule styles the pseudo-element (::marker: always for
-       a list item, by the UA sheet) */
     std::array<std::shared_ptr<const ComputedStyle>, size_t(StyledPseudo::Count)> pseudo;
     const ComputedStyle *pseudo_style(StyledPseudo p) const { return pseudo[size_t(p)].get(); }
 };
 
-struct StyleEngineConfig {
-    ComputeContext compute;   /* the viewport, the preferred color scheme */
-    MediaValues media;        /* what @media is evaluated against */
-    /* :hover, :focus... as DocState bits (the shell knows them) */
-    std::function<uint32_t(const ap_node *)> states;
-    bool presentational_hints = true;
+struct StyleConfig {
+    MediaValues media;       /* what @media sees */
+    ComputeContext compute;  /* the viewport and color scheme for units and light-dark() */
+    bool use_ua_sheet = true;
 };
 
 class StyleEngine {
-  public:
-    explicit StyleEngine(StyleEngineConfig config = {});
+public:
+    explicit StyleEngine(const MatchDom &dom, StyleConfig config = {});
+    ~StyleEngine();
 
-    /* the author's (and user's) sheets, in order; the UA sheets come first
-       on their own. The RuleSet is rebuilt on the next update. */
-    void set_sheets(std::vector<SheetInput> sheets, RuleConditions conditions = {});
-    void set_config(StyleEngineConfig config);
+    /* the author (and user) sheets, in order. The rule set is rebuilt on the next update. */
+    void set_sheets(std::vector<SheetInput> sheets);
+    void set_config(StyleConfig config); /* viewport or scheme changed */
 
-    /* styles every element of doc, from scratch */
-    void update(const ap_doc *doc);
+    /* styles root and everything under it from scratch */
+    void update(ElementHandle root);
 
-    /* el's styles after the last update; nullptr for an element not styled
-       (not an element, or not in the document then) */
-    const ElementStyle *get(const ap_node *el) const;
-    const ComputedStyle *style(const ap_node *el) const;
-    const ComputedStyle *root_style() const { return root_.get(); }
+    const ElementStyle *get(ElementHandle e) const;
+    const ComputedStyle *style(ElementHandle e) const;
     const RuleSet &rules() const { return rules_; }
+    size_t styled_count() const { return styles_.size(); }
 
-  private:
-    void rebuild_rules(bool quirks);
-    void element(const ap_node *el, const std::shared_ptr<const ComputedStyle> &parent, WritingDirection direction,
-                 bool in_visited_link);
+private:
+    void rebuild();
+    void element(ElementHandle e, const std::shared_ptr<const ComputedStyle> &parent);
 
-    StyleEngineConfig config_;
+    const MatchDom &dom_;
+    StyleConfig config_;
     std::vector<SheetInput> sheets_;
-    RuleConditions conditions_;
-    bool rules_dirty_ = true;
-    bool rules_quirks_ = false;
+    std::unique_ptr<StyleSheet> ua_;
     RuleSet rules_;
-    PropertyRegistry registry_;
-    FunctionRegistry functions_;
-
-    /* per update */
-    std::unique_ptr<DocDom> dom_;
-    std::unique_ptr<MatchContext> match_;
-    AncestorFilter ancestors_;
-    ContainerLookup containers_;
-    const ap_doc *doc_ = nullptr;
+    bool dirty_ = true;
+    std::unordered_map<ElementHandle, ElementStyle> styles_;
+    std::unordered_map<ElementHandle, std::unique_ptr<DeclBlock>> inline_;
     std::shared_ptr<const ComputedStyle> root_;
-    std::unordered_map<const ap_node *, ElementStyle> styles_;
 };
 
 } // namespace veyra::css

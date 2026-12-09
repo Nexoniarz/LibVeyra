@@ -10,6 +10,7 @@
 
 #include "../cascade/cascade.h"
 
+#include <array>
 #include <map>
 #include <memory>
 #include <string>
@@ -23,19 +24,31 @@ struct ComputeContext {
     double medium_font_px = 16;
 };
 
-struct ComputedStyle {
-    std::vector<Value> values; /* by PropertyId; kind Keyword/Invalid where a property has no initial value yet */
-    std::map<std::string, std::string> custom; /* resolved custom properties */
-    double font_px = 16;
+/* A style holds a pointer per property: to its own value where the element declared or
+   needed one, else to its parent's (inherited properties) or to the shared initial value.
+   Styles keep their parent alive, so the pointers stay valid. */
+class ComputedStyle {
+public:
+    ComputedStyle();
+    const Value &get(PropertyId id) const { return *ptr_[static_cast<size_t>(id)]; }
+    const std::map<std::string, std::string> &custom() const { return custom_; }
+    double font_px() const { return font_px_; }
+    double root_font_px() const { return root_font_px_; }
+    size_t own_count() const { return own_.size(); }
 
-    ComputedStyle() : values(kPropertyCount) {}
-    const Value &get(PropertyId id) const { return values[static_cast<size_t>(id)]; }
+private:
+    friend std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &, std::shared_ptr<const ComputedStyle>,
+                                                        const ComputeContext &, const WritingContext &);
+    std::array<const Value *, kPropertyCount> ptr_;
+    std::vector<Value> own_; /* reserved up front: ptr_ points into it */
+    std::map<std::string, std::string> custom_;
+    std::shared_ptr<const ComputedStyle> parent_;
+    double font_px_ = 16, root_font_px_ = 16;
 };
 
-/* `parent` is the parent element's style (null for the root); `root` the root element's
-   (null when this is it) */
-std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cascaded, const ComputedStyle *parent,
-                                             const ComputedStyle *root, const ComputeContext &context);
+/* `parent` is the parent element's style (null for the root) */
+std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cascaded, std::shared_ptr<const ComputedStyle> parent,
+                                             const ComputeContext &context, const WritingContext &writing = {});
 
 /* the initial value of a property (Keyword/Invalid for ones with none yet) */
 const Value &initial_value(PropertyId id);

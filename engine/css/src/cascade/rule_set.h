@@ -16,9 +16,11 @@
 #include "../selectors/parse.h"
 #include "../values/longhands.h"
 
+#include <bitset>
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -61,6 +63,12 @@ std::unique_ptr<DeclBlock> make_block(const StyleSheet &sheet, const std::vector
 /* a style="" attribute */
 std::unique_ptr<DeclBlock> parse_style_attribute(const std::string &text);
 
+struct StringHash {
+    using is_transparent = void;
+    size_t operator()(std::string_view s) const { return std::hash<std::string_view>{}(s); }
+};
+using Buckets = std::unordered_map<std::string, std::vector<uint32_t>, StringHash, std::equal_to<>>;
+
 class RuleSet {
 public:
     void build(const std::vector<SheetInput> &sheets, const RuleConditions &conditions = {});
@@ -69,6 +77,8 @@ public:
     void candidates(ElementHandle e, const MatchDom &dom, std::vector<const RuleEntry *> &out) const;
 
     size_t size() const { return entries_.size(); }
+    /* does any rule style this pseudo-element? (None: always) */
+    bool has_pseudo(PseudoElement p) const { return p == PseudoElement::None || pseudos_.test(static_cast<size_t>(p)); }
     size_t layer_count() const { return layer_names_.size(); }
 
 private:
@@ -87,7 +97,8 @@ private:
     std::vector<RuleEntry> entries_;
     std::vector<std::string> layer_names_;
     std::unordered_map<std::string, uint16_t> layer_ids_;
-    std::unordered_map<std::string, std::vector<uint32_t>> by_id_, by_class_, by_tag_;
+    Buckets by_id_, by_class_, by_tag_;
+    std::bitset<64> pseudos_;
     std::vector<uint32_t> universal_;
     uint32_t next_order_ = 0;
     uint32_t anon_ = 0;

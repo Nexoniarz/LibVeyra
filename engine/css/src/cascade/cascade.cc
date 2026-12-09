@@ -27,21 +27,31 @@ Key make_key(CascadeOrigin origin, bool important, bool attached, uint16_t layer
 
 struct Applier {
     CascadedStyle &out;
-    std::vector<Key> keys;
+    const WritingContext &writing;
+    int16_t slot[kPropertyCount];
+    std::vector<Key> keys; /* parallel to out.items */
     std::map<std::string, Key> custom_keys;
 
-    explicit Applier(CascadedStyle &o) : out(o), keys(kPropertyCount) {}
+    Applier(CascadedStyle &o, const WritingContext &w) : out(o), writing(w)
+    {
+        for (int16_t &s : slot) s = -1;
+    }
 
     void apply(const DeclBlock &b, CascadeOrigin origin, bool attached, uint16_t layer, uint32_t specificity, uint32_t order)
     {
         for (int imp = 0; imp < 2; imp++) {
             Key k = make_key(origin, imp == 1, attached, layer, specificity, order);
             for (const Longhand &l : imp ? b.important : b.normal) {
-                size_t i = static_cast<size_t>(l.id);
-                if (!out.has[i] || !(k < keys[i])) { /* later declarations at the same key win */
-                    out.values[i] = l.value;
-                    out.has[i] = 1;
-                    keys[i] = k;
+                PropertyId id = logical_to_physical(l.id, writing);
+                size_t i = static_cast<size_t>(id);
+                int16_t at = slot[i];
+                if (at < 0) {
+                    slot[i] = static_cast<int16_t>(out.items.size());
+                    out.items.emplace_back(id, &l.value);
+                    keys.push_back(k);
+                } else if (!(k < keys[at])) { /* later declarations at the same key win */
+                    out.items[at].second = &l.value;
+                    keys[at] = k;
                 }
             }
             for (const CustomDecl &c : imp ? b.custom_important : b.custom_normal) {
@@ -58,9 +68,10 @@ struct Applier {
 } // namespace
 
 void cascade(const RuleSet &rules, ElementHandle element, const MatchContext &context, CascadedStyle &out,
-             PseudoElement pseudo, const DeclBlock *inline_style)
+             PseudoElement pseudo, const DeclBlock *inline_style, const WritingContext &writing)
 {
-    out = CascadedStyle();
+    out.items.clear();
+    out.custom.clear();
     std::vector<const RuleEntry *> cand;
     rules.candidates(element, context.dom, cand);
     /* a rule with several selectors can be a candidate through more than one: the one that
@@ -71,7 +82,7 @@ void cascade(const RuleSet &rules, ElementHandle element, const MatchContext &co
         if (matches(*e->selector, element, context, pseudo))
             hit.push_back(e);
     std::stable_sort(hit.begin(), hit.end(), [](const RuleEntry *a, const RuleEntry *b) { return a->order < b->order; });
-    Applier ap(out);
+    Applier ap(out, writing);
     for (const RuleEntry *e : hit)
         ap.apply(*e->block, e->origin, false, e->layer, e->selector->specificity, e->order);
     if (inline_style && pseudo == PseudoElement::None)

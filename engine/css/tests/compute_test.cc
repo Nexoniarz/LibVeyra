@@ -13,7 +13,7 @@ struct Node {
     std::vector<std::string> classes;
     Node *parent = nullptr;
     std::vector<std::unique_ptr<Node>> kids;
-    std::shared_ptr<ComputedStyle> style;
+    std::shared_ptr<const ComputedStyle> style;
     Node *add(std::string t, std::string i = "", std::vector<std::string> c = {})
     {
         kids.push_back(std::make_unique<Node>());
@@ -52,7 +52,7 @@ void expect(const char *what, const std::string &got, const std::string &want)
 }
 
 /* styles the tree top-down; returns the style of the node with the given id */
-std::shared_ptr<ComputedStyle> style_of(const char *css, Node &root, const char *id, ComputeContext cx = {})
+std::shared_ptr<const ComputedStyle> style_of(const char *css, Node &root, const char *id, ComputeContext cx = {})
 {
     ParseOptions o;
     o.check = check_declaration;
@@ -61,15 +61,15 @@ std::shared_ptr<ComputedStyle> style_of(const char *css, Node &root, const char 
     rs.build({ { sheet.get(), CascadeOrigin::Author } });
     Dom dom;
     MatchContext mc { dom };
-    std::shared_ptr<ComputedStyle> found;
-    std::function<void(Node &, const ComputedStyle *, const ComputedStyle *)> walk = [&](Node &n, const ComputedStyle *p, const ComputedStyle *r) {
+    std::shared_ptr<const ComputedStyle> found;
+    std::function<void(Node &, std::shared_ptr<const ComputedStyle>)> walk = [&](Node &n, std::shared_ptr<const ComputedStyle> p) {
         CascadedStyle c;
         cascade(rs, &n, mc, c);
-        n.style = compute_style(c, p, r, cx);
+        n.style = compute_style(c, p, cx);
         if (n.id == id) found = n.style;
-        for (auto &k : n.kids) walk(*k, n.style.get(), r ? r : n.style.get());
+        for (auto &k : n.kids) walk(*k, n.style);
     };
-    walk(root, nullptr, nullptr);
+    walk(root, nullptr);
     return found;
 }
 
@@ -120,7 +120,7 @@ int main()
     expect("vh", get(*r, PropertyId::Height), "80px");
     expect("in", get(*r, PropertyId::MarginTop), "96px");
     expect("pt border", get(*r, PropertyId::BorderTopWidth), "2.66667px");
-    expect("border color currentcolor", get(*r, PropertyId::BorderTopColor), "rgb(0, 0, 0)");
+    expect("border color stays currentcolor", get(*r, PropertyId::BorderTopColor), "currentcolor");
 
     auto kw = style_of("html{font-size:large} body{font-size:smaller} div{font-size:200%}", root, "d");
     expect("font keyword chain", get(*kw, PropertyId::FontSize), "30px");
@@ -137,7 +137,7 @@ int main()
     expect("var shorthand", get(*v, PropertyId::MarginTop) + " " + get(*v, PropertyId::MarginRight), "8px 4px");
     expect("var fallback color", get(*v, PropertyId::Color), "rgb(0, 128, 0)");
     auto vd = style_of("html{--gap:8px; --pad:calc(var(--gap) * 2)} div{--gap:1px}", root, "d");
-    expect("custom property inherits resolved", vd->custom["--pad"], "calc(8px * 2)");
+    expect("custom property inherits resolved", vd->custom().at("--pad"), "calc(8px * 2)");
     auto vs = style_of("span{width:var(--missing); height:7px}", root, "e");
     expect("invalid var is unset", get(*vs, PropertyId::Width), "auto");
     expect("other declarations survive", get(*vs, PropertyId::Height), "7px");
