@@ -2465,11 +2465,14 @@ struct Layouter {
         double ms = 0, me = 0, cs = 0, ce = 0; /* margins on the main/cross start and end (auto as 0) */
         bool msa = false, mea = false, csa = false, cea = false;
         double m_off = 0, c_off = 0;      /* border-box offsets, in flow-relative axes */
+        double asc = 0;                   /* row, align-self: baseline: margin-box top to first baseline */
+        bool base_aligned = false;
     };
 
     struct FLine {
         std::vector<size_t> items;
         double main_extent = 0; /* outer sizes plus gaps */
+        double base = 0;        /* the line's shared baseline, from the line's cross start */
         double cross = 0;
         double cross_off = 0;
     };
@@ -2718,8 +2721,24 @@ struct Layouter {
         /* 5. line cross sizes, align-content */
         double cross_total = 0;
         for (FLine &l : lines) {
-            double m = 0;
-            for (size_t i : l.items) m = std::max(m, items[i].bc + items[i].cs + items[i].ce);
+            double m = 0, asc = 0, below = 0;
+            bool any_base = false;
+            for (size_t i : l.items) {
+                FItem &it = items[i];
+                if (row && !it.csa && !it.cea && align_of(it) == V::Baseline) {
+                    double bl;
+                    const ComputedStyle *fs = nullptr;
+                    ElementHandle fn = nullptr;
+                    it.asc = it.cs + (first_baseline(*it.box, bl, fs, fn) ? bl - it.box->border.y : it.bc);
+                    it.base_aligned = true;
+                    asc = std::max(asc, it.asc);
+                    below = std::max(below, it.bc + it.cs + it.ce - it.asc);
+                    any_base = true;
+                } else {
+                    m = std::max(m, it.bc + it.cs + it.ce);
+                }
+            }
+            if (any_base) { l.base = asc; m = std::max(m, asc + below); }
             l.cross = m;
         }
         if (lines.size() == 1 && !wrap && !std::isnan(inner_cross)) lines[0].cross = inner_cross;
@@ -2791,6 +2810,8 @@ struct Layouter {
                     else if (it.csa) it.cs = r;
                     else it.ce = r;
                     off = it.cs;
+                } else if (it.base_aligned) {
+                    off = l.base - it.asc + it.cs;
                 } else {
                     switch (align_of(it)) {
                     case V::FlexEnd: case V::End: case V::SelfEnd: off = it.cs + room; break;

@@ -568,6 +568,15 @@ int main()
         if (d.get("a")->border.w <= d.get("b")->border.w * 2) { fail++; std::printf("FAIL auto layout with <col>: %f vs %f\n", d.get("a")->border.w, d.get("b")->border.w); }
     }
 
+
+    /* flex: align-items: baseline */
+    {
+        Doc d(std::string(BODY0) + "<div style=\"display:flex;align-items:baseline;width:400px\"><div id=a style=\"font-size:32px;padding-top:0\">A</div><div id=b style=\"padding-top:10px\">b</div></div></body>", 800);
+        const LayoutBox *a = d.get("a"), *b = d.get("b");
+        near("baselines line up", a->lines[0].baseline, b->lines[0].baseline);
+        if (a->border.y == b->border.y) { fail++; std::printf("FAIL baseline: items should differ in top\n"); }
+    }
+
     /* tables */
     {
         Doc d(std::string(BODY0) + "<table id=t style=\"border-spacing:0\"><tr><td id=a>aaaa</td><td id=b>bb</td></tr><tr><td id=c>cc</td><td id=d>dddddd</td></tr></table></body>", 800, "td{padding:0}");
