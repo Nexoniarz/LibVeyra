@@ -8,6 +8,7 @@
  * whether e.g. ::before generates a box (content). */
 #pragma once
 
+#include "animation.h"
 #include "../cascade/cascade.h"
 #include "../compute/computed.h"
 #include "../media/media_query.h"
@@ -49,6 +50,11 @@ public:
     void set_container_sizes(ContainerSizes sizes) { container_sizes_ = std::move(sizes); }
     const ContainerSizes &container_sizes() const { return container_sizes_; }
 
+    /* animations and transitions: the clock in milliseconds. Restyle (update) after changing it;
+       animating() says whether anything is still running (restyle again next frame). */
+    void set_time(double ms) { animator_.set_time(ms); }
+    bool animating() const { return animator_.animating(); }
+
     /* styles root and everything under it from scratch */
     void update(ElementHandle root);
 
@@ -71,6 +77,7 @@ private:
     std::unordered_map<ElementHandle, std::unique_ptr<DeclBlock>> inline_;
     std::shared_ptr<const ComputedStyle> root_;
     ContainerSizes container_sizes_;
+    Animator animator_;
 };
 
 } // namespace veyra::css

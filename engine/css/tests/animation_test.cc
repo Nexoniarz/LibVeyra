@@ -1,0 +1,195 @@
+/* Animations and transitions: keyframes, easing, fill modes, direction, iteration, transitions
+   on a changed property, colors, transforms. */
+#include "test_support.h"
+#include "../src/paint/color.h"
+#include <cmath>
+#include <cstdio>
+using namespace veyra::css;
+using namespace veyra::css::test;
+
+static int fail = 0;
+static void near(const char *what, double got, double want, double eps = 0.01)
+{
+    if (std::fabs(got - want) > eps) { fail++; std::printf("FAIL %s: got %f want %f\n", what, got, want); }
+}
+
+struct Anim {
+    Node root;
+    Dom dom;
+    StyleEngine styles;
+    std::unique_ptr<StyleSheet> sheet;
+    Anim(const std::string &html, const char *css) : styles(dom)
+    {
+        root.tag = "html";
+        size_t i = 0;
+        parse_html(root, html, i);
+        ParseOptions o;
+        o.check = check_declaration;
+        sheet = parse_stylesheet(css, o);
+        styles.set_sheets({ { sheet.get(), CascadeOrigin::Author } });
+    }
+    Node *by_id(Node &n, const std::string &id)
+    {
+        auto it = n.attrs.find("id");
+        if (!n.is_text && it != n.attrs.end() && it->second == id) return &n;
+        for (auto &k : n.kids) if (Node *r = by_id(*k, id)) return r;
+        return nullptr;
+    }
+    void at(double ms) { styles.set_time(ms); styles.update(&root); }
+    double num(const char *id, PropertyId p) { return styles.style(by_id(root, id))->get(p).number; }
+    const Value &val(const char *id, PropertyId p) { return styles.style(by_id(root, id))->get(p); }
+    double red(const char *id)
+    {
+        Rgba c;
+        to_rgba(val(id, PropertyId::Color), Rgba { 0, 0, 0, 255 }, c);
+        return c.r;
+    }
+};
+
+int main()
+{
+    const char *kf = "@keyframes grow { from { width: 100px; opacity: 0 } to { width: 200px; opacity: 1 } } ";
+    {
+        Anim a("<body><div id=a></div></body>", (std::string(kf) + "#a{animation: grow 1s linear}").c_str());
+        a.at(0);
+        near("t=0 width", a.num("a", PropertyId::Width), 100);
+        a.at(500);
+        near("t=0.5 width", a.num("a", PropertyId::Width), 150);
+        near("t=0.5 opacity", a.num("a", PropertyId::Opacity), 0.5);
+        a.at(1000);
+        near("finished, no fill: back to the base style", a.val("a", PropertyId::Width).kind == ValueKind::Keyword ? -1 : a.num("a", PropertyId::Width), -1);
+        if (a.styles.animating()) { fail++; std::printf("FAIL still animating after the end\n"); }
+    }
+    {
+        Anim a("<body><div id=a></div></body>", (std::string(kf) + "#a{animation: grow 1s linear 1s forwards}").c_str());
+        a.at(0);
+        a.at(500);
+        if (!a.styles.animating()) { fail++; std::printf("FAIL animating during delay\n"); }
+        near("in the delay: nothing applied", a.val("a", PropertyId::Width).kind == ValueKind::Keyword ? -1 : a.num("a", PropertyId::Width), -1);
+        a.at(1500);
+        near("after delay", a.num("a", PropertyId::Width), 150);
+        a.at(5000);
+        near("forwards fill holds the end", a.num("a", PropertyId::Width), 200);
+    }
+    {
+        Anim a("<body><div id=a></div></body>", (std::string(kf) + "#a{animation: grow 1s linear 2 alternate}").c_str());
+        a.at(0);
+        a.at(1250);
+        near("alternate: second iteration runs backwards", a.num("a", PropertyId::Width), 175);
+        a.at(2500);
+        if (a.styles.animating()) { fail++; std::printf("FAIL animating past 2 iterations\n"); }
+    }
+    {
+        Anim a("<body><div id=a></div></body>", (std::string(kf) + "#a{animation: grow 1s linear infinite}").c_str());
+        a.at(0);
+        a.at(10250);
+        near("infinite", a.num("a", PropertyId::Width), 125);
+        if (!a.styles.animating()) { fail++; std::printf("FAIL infinite not animating\n"); }
+    }
+    {
+        Anim a("<body><div id=a></div></body>", (std::string(kf) + "#a{animation: grow 1s ease-in backwards 1s}").c_str());
+        a.at(0);
+        near("backwards fill during delay", a.num("a", PropertyId::Width), 100);
+    }
+    {
+        Anim a("<body><div id=a></div></body>", "@keyframes k { 0% { left: 0px } 50% { left: 100px } 100% { left: 100px; color: red } } #a{color: blue; animation: k 2s linear both}");
+        a.at(0);
+        a.at(500);
+        near("multi-stop", a.num("a", PropertyId::Left), 50);
+        a.at(1500);
+        near("plateau", a.num("a", PropertyId::Left), 100);
+        a.at(2000);
+        near("implicit start keyframe uses the base value (blue -> red)", a.red("a"), 255);
+        a.at(1500);
+        near("color mid blend", a.red("a"), 191, 1);
+    }
+    {
+        Anim a("<body><div id=a></div></body>", "@keyframes s { from { margin-left: 0px } to { margin-left: 100px } } #a{animation: s 1s steps(4, jump-end)}");
+        a.at(0);
+        a.at(600);
+        near("steps", a.num("a", PropertyId::MarginLeft), 50);
+    }
+    {
+        Anim a("<body><div id=a></div></body>", "@keyframes e { from { margin-left: 0px } to { margin-left: 100px } } #a{animation: e 1s cubic-bezier(0, 0, 1, 1)}");
+        a.at(0);
+        a.at(250);
+        near("cubic-bezier as linear", a.num("a", PropertyId::MarginLeft), 25, 0.5);
+    }
+    {
+        Anim a("<body><div id=a></div></body>", "@keyframes e { from { margin-left: 0px } to { margin-left: 100px } } #a{animation: e 1s ease-in-out}");
+        a.at(0);
+        a.at(500);
+        near("ease-in-out midpoint", a.num("a", PropertyId::MarginLeft), 50, 0.5);
+        a.at(250);
+        if (a.num("a", PropertyId::MarginLeft) >= 25) { fail++; std::printf("FAIL ease-in-out starts slow\n"); }
+    }
+    {
+        /* paused */
+        Anim a("<body><div id=a></div></body>", (std::string(kf) + "#a{animation: grow 1s linear; animation-play-state: paused}").c_str());
+        a.at(0);
+        a.at(900);
+        near("paused holds at its start", a.num("a", PropertyId::Width), 100);
+    }
+    {
+        /* transitions: the property changes between two updates */
+        Anim a("<body><div id=a class=x></div></body>", "#a{margin-left: 0px; transition: margin-left 1s linear} #a.y{margin-left: 100px}");
+        a.at(0);
+        near("before", a.num("a", PropertyId::MarginLeft), 0);
+        a.by_id(a.root, "a")->attrs["class"] = "y";
+        a.at(100);
+        near("transition starts from the old value", a.num("a", PropertyId::MarginLeft), 0);
+        a.at(600);
+        near("halfway", a.num("a", PropertyId::MarginLeft), 50);
+        if (!a.styles.animating()) { fail++; std::printf("FAIL transition running not animating\n"); }
+        a.at(1100);
+        near("done", a.num("a", PropertyId::MarginLeft), 100);
+        a.at(1200);
+        if (a.styles.animating()) { fail++; std::printf("FAIL animating after transition end\n"); }
+    }
+    {
+        /* reversing mid-transition starts from where it is */
+        Anim a("<body><div id=a class=x></div></body>", "#a{margin-left: 0px; transition: margin-left 1s linear} #a.y{margin-left: 100px}");
+        a.at(0);
+        a.by_id(a.root, "a")->attrs["class"] = "y";
+        a.at(0);
+        a.at(500);
+        near("mid", a.num("a", PropertyId::MarginLeft), 50);
+        a.by_id(a.root, "a")->attrs["class"] = "x";
+        a.at(500);
+        near("reverse begins at the displayed value", a.num("a", PropertyId::MarginLeft), 50);
+        a.at(1000);
+        near("and heads back", a.num("a", PropertyId::MarginLeft), 25, 0.5);
+    }
+    {
+        Anim a("<body><div id=a class=x></div></body>", "#a{color: rgb(0,0,0); opacity: 1; transition: all 1s linear 1s} #a.y{color: rgb(200,100,0); opacity: 0}");
+        a.at(0);
+        a.by_id(a.root, "a")->attrs["class"] = "y";
+        a.at(0);
+        a.at(500);
+        near("delay: still at the start", a.num("a", PropertyId::Opacity), 1);
+        a.at(1500);
+        near("transition all: opacity", a.num("a", PropertyId::Opacity), 0.5);
+        near("transition all: color", a.red("a"), 100, 1);
+    }
+    {
+        /* children inherit an animated color */
+        Anim a("<body><div id=a><span id=b>x</span></div></body>", "@keyframes c { from { color: rgb(0,0,0) } to { color: rgb(200,0,0) } } #a{animation: c 1s linear}");
+        a.at(0);
+        a.at(500);
+        near("child inherits animated color", a.red("b"), 100, 1);
+    }
+    {
+        /* transform lists interpolate function by function */
+        Anim a("<body><div id=a></div></body>", "@keyframes t { from { transform: translate(0px, 0px) scale(1) } to { transform: translate(100px, 50px) scale(3) } } #a{animation: t 1s linear}");
+        a.at(0);
+        a.at(500);
+        const Value &t = a.val("a", PropertyId::Transform);
+        if (t.kind != ValueKind::List || t.items.size() != 2) { fail++; std::printf("FAIL transform shape\n"); }
+        else {
+            near("translate x", t.items[0].items[0].number, 50);
+            near("scale", t.items[1].items[0].number, 2);
+        }
+    }
+    std::printf("animation: %d failed\n", fail);
+    return fail ? 1 : 0;
+}

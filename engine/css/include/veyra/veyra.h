@@ -45,6 +45,11 @@ public:
     void set_dark_mode(bool dark);
     void set_media(const css::MediaValues &media); /* everything else @media can ask */
 
+    /* Animations and transitions run on a clock you set, in milliseconds (any origin, steadily
+       increasing). Set it, then restyle()/layout(); repeat while animating() is true. */
+    void set_time(double ms) { engine_->set_time(ms); }
+    bool animating() const { return engine_->animating(); }
+
     /* styles root and its descendants */
     void restyle(ElementHandle root);
 

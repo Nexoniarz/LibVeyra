@@ -87,3 +87,17 @@ Styles share values with their parent and with a global initial-value table, so 
 that declares little costs little. The rule set is indexed by id, class and tag of each rule's
 rightmost compound. The next speedups are an ancestor bloom filter for descendant selectors and
 reusing a parent's style for children that match no rule.
+
+## Animations and transitions
+
+`Engine::set_time(ms)` sets the clock; `restyle()` / `layout()` then give the styles at that time, and
+`animating()` says whether to ask again next frame. `@keyframes` (from/to/percentages, per-keyframe
+`animation-timing-function`), `animation-*` (duration, delay, iteration-count incl. infinite, direction,
+fill-mode, play-state, multiple animations) and `transition-*` (property lists, `all`, shorthands,
+delay, reversing mid-flight from the displayed value) are supported, with `ease*`, `linear`,
+`cubic-bezier()`, `steps()` and `linear()` easing. Animated values feed the cascade, so children
+inherit them. Interpolated: numbers, same-unit lengths/percentages, colors (sRGB), and lists/functions
+of the same shape (transform functions, shadows). Others flip at 50% in animations and don't
+transition. Not yet: `transition-behavior: allow-discrete`, `@starting-style`, scroll/view timelines,
+`animation-composition`, `animation-range`, keyframe lists in `@media`, events (`animationend`...).
+Each tick restyles the whole tree (no incremental restyle yet).

@@ -1,0 +1,84 @@
+/* CSS animations (@keyframes + animation-*) and transitions (transition-*): the values an
+ * element's properties take at the current time. Ours.
+ *
+ * The StyleEngine owns an Animator. Each update it asks the animator, element by element,
+ * for the properties animations and transitions override; those go back through the cascade
+ * so children inherit them. The host sets the time (set_time, ms) and restyles while
+ * animating() says something is running.
+ *
+ * Interpolated: numbers, lengths/percentages of the same unit, colors (sRGB, premultiplied),
+ * lists and functions of matching shape (transform functions, shadows, radii pairs). Anything
+ * else flips at the halfway point in an animation and doesn't transition. */
+#pragma once
+
+#include "../cascade/cascade.h"
+#include "../compute/computed.h"
+#include "../paint/color.h"
+
+#include <map>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace veyra::css {
+
+/* the value of an easing (animation-timing-function / transition-timing-function) at x in 0..1 */
+double ease(const Value &timing, double x);
+
+/* a blend of a and b at t; false if the two don't interpolate */
+bool interpolate(const Value &a, const Value &b, double t, const Rgba &current_color, Value &out);
+
+class Animator {
+public:
+    void set_sheets(const std::vector<SheetInput> &sheets);
+    void set_time(double ms) { now_ = ms; }
+    double time() const { return now_; }
+    /* true if something is still running: restyle again at the next frame */
+    bool animating() const { return active_; }
+
+    /* before a full update: remember the last styles so transitions have a "before" */
+    void begin_update(std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous);
+    void end_update();
+
+    /* the properties animations and transitions set on `e` now, given its style without them.
+       Empty when none. The returned values live in the animator until the next call. */
+    const std::vector<Longhand> &overrides(ElementHandle e, const ComputedStyle &base,
+                                           const std::shared_ptr<const ComputedStyle> &parent,
+                                           const ComputeContext &context, const WritingContext &writing);
+
+    bool has_keyframes() const { return !sets_.empty(); }
+
+private:
+    struct Frame {
+        double offset = 0;
+        std::unique_ptr<DeclBlock> block;
+        Value easing;      /* animation-timing-function set inside the keyframe, Invalid kind if none */
+        bool has_easing = false;
+    };
+    struct KeyframeSet { std::vector<Frame> frames; };
+    struct AnimState { std::string name; double start = 0; double paused_at = -1; };
+    struct Transition {
+        Value from, to;
+        double start = 0, duration = 0, delay = 0;
+        Value easing;
+        Value shown; /* the value last displayed */
+    };
+    struct ElementState {
+        std::vector<AnimState> animations;
+        std::map<PropertyId, Transition> transitions;
+        uint64_t epoch = 0;
+    };
+
+    void collect(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules);
+
+    std::unordered_map<std::string, KeyframeSet> sets_;
+    std::unordered_map<ElementHandle, ElementState> state_;
+    std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous_;
+    std::vector<Longhand> out_;
+    double now_ = 0;
+    uint64_t epoch_ = 0;
+    bool active_ = false, active_next_ = false;
+};
+
+} // namespace veyra::css

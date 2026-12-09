@@ -1,0 +1,393 @@
+/* See animation.h */
+#include "animation.h"
+
+#include "../paint/color.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+namespace veyra::css {
+
+namespace {
+
+using P = PropertyId;
+using V = ValueId;
+
+std::string ident_of(const Value &v)
+{
+    if (v.kind == ValueKind::Keyword) return std::string(value_name(v.id));
+    return v.text;
+}
+
+/* the i-th item of a list-valued longhand (lists repeat to fit) */
+const Value &nth(const Value &v, size_t i)
+{
+    if ((v.kind == ValueKind::CommaList || v.kind == ValueKind::List) && !v.items.empty())
+        return v.items[i % v.items.size()];
+    return v;
+}
+size_t count_of(const Value &v)
+{
+    return (v.kind == ValueKind::CommaList || v.kind == ValueKind::List) && !v.items.empty() ? v.items.size() : 1;
+}
+
+double seconds(const Value &v)
+{
+    if (v.kind != ValueKind::Numeric) return 0;
+    return v.unit == Unit::Ms ? v.number / 1000 : v.number;
+}
+
+double bezier(double x1, double y1, double x2, double y2, double x)
+{
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    auto at = [](double a, double b, double t) { return 3 * a * t * (1 - t) * (1 - t) + 3 * b * t * t * (1 - t) + t * t * t; };
+    double lo = 0, hi = 1, t = x;
+    for (int i = 0; i < 40; i++) {
+        t = (lo + hi) / 2;
+        double bx = at(x1, x2, t);
+        if (std::fabs(bx - x) < 1e-7) break;
+        if (bx < x) lo = t; else hi = t;
+    }
+    return at(y1, y2, t);
+}
+
+double steps(int n, const std::string &pos, double x)
+{
+    if (n < 1) n = 1;
+    bool start = pos == "start" || pos == "jump-start", both = pos == "jump-both", none = pos == "jump-none";
+    int jumps = none ? n - 1 : both ? n + 1 : n;
+    if (jumps < 1) jumps = 1;
+    double step = std::floor(x * n);
+    if (start || both) step += 1;
+    if (x >= 1) step = jumps;
+    step = std::min<double>(std::max(step, 0.0), jumps);
+    if (none && x >= 1) return 1;
+    return step / jumps;
+}
+
+bool is_color(const Value &v)
+{
+    return v.kind == ValueKind::Color || v.kind == ValueKind::ColorMix || v.kind == ValueKind::RelativeColor;
+}
+
+} // namespace
+
+double ease(const Value &t, double x)
+{
+    x = std::min(1.0, std::max(0.0, x));
+    if (t.kind == ValueKind::Keyword || t.kind == ValueKind::CustomIdent) {
+        std::string n = ident_of(t);
+        if (n == "linear") return x;
+        if (n == "ease") return bezier(0.25, 0.1, 0.25, 1, x);
+        if (n == "ease-in") return bezier(0.42, 0, 1, 1, x);
+        if (n == "ease-out") return bezier(0, 0, 0.58, 1, x);
+        if (n == "ease-in-out") return bezier(0.42, 0, 0.58, 1, x);
+        if (n == "step-start") return x > 0 ? 1 : 0;
+        if (n == "step-end") return x >= 1 ? 1 : 0;
+        return x;
+    }
+    if (t.kind == ValueKind::Function) {
+        std::string fn = t.text.empty() ? std::string(value_name(t.id)) : t.text;
+        if (fn == "cubic-bezier" && t.items.size() == 4)
+            return bezier(t.items[0].number, t.items[1].number, t.items[2].number, t.items[3].number, x);
+        if (fn == "steps" && !t.items.empty())
+            return steps(static_cast<int>(t.items[0].number), t.items.size() > 1 ? ident_of(t.items[1]) : "end", x);
+        if (fn == "linear") {
+            /* linear(a, b, c): equally spaced outputs (explicit stop positions are ignored) */
+            std::vector<double> ys;
+            for (const Value &i : t.items) {
+                if (i.kind == ValueKind::Numeric) ys.push_back(i.number);
+                else if ((i.kind == ValueKind::Pair || i.kind == ValueKind::List) && !i.items.empty()) ys.push_back(i.items[0].number);
+            }
+            if (ys.size() < 2) return x;
+            double pos = x * (ys.size() - 1);
+            size_t k = std::min<size_t>(static_cast<size_t>(pos), ys.size() - 2);
+            return ys[k] + (ys[k + 1] - ys[k]) * (pos - k);
+        }
+    }
+    return x;
+}
+
+bool interpolate(const Value &a, const Value &b, double t, const Rgba &cur, Value &out)
+{
+    if (a == b) { out = a; return true; }
+    if (a.kind == ValueKind::Numeric && b.kind == ValueKind::Numeric && a.unit == b.unit) {
+        out = a;
+        out.number = a.number + (b.number - a.number) * t;
+        return true;
+    }
+    if (is_color(a) && is_color(b)) {
+        Rgba x, y;
+        if (!to_rgba(a, cur, x) || !to_rgba(b, cur, y)) return false;
+        double ax = x.a / 255.0, ay = y.a / 255.0, ar = ax + (ay - ax) * t;
+        auto ch = [&](uint8_t p, uint8_t q) {
+            if (ar <= 0) return 0.0;
+            double pm = p * ax, qm = q * ay;
+            return (pm + (qm - pm) * t) / ar;
+        };
+        auto cl = [](double v) { return static_cast<uint32_t>(std::lround(std::min(255.0, std::max(0.0, v)))); };
+        uint32_t rgba = (cl(ch(x.r, y.r)) << 24) | (cl(ch(x.g, y.g)) << 16) | (cl(ch(x.b, y.b)) << 8) | cl(ar * 255);
+        out = Value::color(rgba);
+        return true;
+    }
+    if (a.kind == b.kind && a.id == b.id && a.text == b.text && a.items.size() == b.items.size() && !a.items.empty() &&
+        (a.kind == ValueKind::List || a.kind == ValueKind::CommaList || a.kind == ValueKind::Pair ||
+         a.kind == ValueKind::SlashList || a.kind == ValueKind::Function)) {
+        Value r = a;
+        for (size_t i = 0; i < a.items.size(); i++)
+            if (!interpolate(a.items[i], b.items[i], t, cur, r.items[i])) return false;
+        out = std::move(r);
+        return true;
+    }
+    return false;
+}
+
+void Animator::collect(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules)
+{
+    for (const auto &rp : rules) {
+        const Rule &r = *rp;
+        if (r.type == RuleType::Keyframes) {
+            KeyframeSet set;
+            for (const auto &kp : r.children) {
+                if (kp->type != RuleType::Keyframe) continue;
+                for (const KeyframeOffset &k : kp->keys) {
+                    if (!k.range_name.empty()) continue;
+                    Frame f;
+                    f.offset = k.offset;
+                    f.block = make_block(sheet, kp->declarations);
+                    for (const Longhand &l : f.block->normal)
+                        if (l.id == P::AnimationTimingFunction) { f.easing = nth(l.value, 0); f.has_easing = true; }
+                    set.frames.push_back(std::move(f));
+                }
+            }
+            std::stable_sort(set.frames.begin(), set.frames.end(), [](const Frame &a, const Frame &b) { return a.offset < b.offset; });
+            sets_[std::string(r.name)] = std::move(set); /* the last of a name wins */
+        } else if (r.type == RuleType::LayerBlock || r.type == RuleType::Media || r.type == RuleType::Supports) {
+            collect(sheet, r.children);
+        }
+    }
+}
+
+void Animator::set_sheets(const std::vector<SheetInput> &sheets)
+{
+    sets_.clear();
+    for (const SheetInput &s : sheets)
+        if (s.sheet) collect(*s.sheet, s.sheet->rules);
+}
+
+void Animator::begin_update(std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous)
+{
+    previous_ = std::move(previous);
+    epoch_++;
+    active_next_ = false;
+}
+
+void Animator::end_update()
+{
+    for (auto it = state_.begin(); it != state_.end();) {
+        if (it->second.epoch != epoch_) it = state_.erase(it);
+        else ++it;
+    }
+    previous_.clear();
+    active_ = active_next_;
+}
+
+const std::vector<Longhand> &Animator::overrides(ElementHandle e, const ComputedStyle &base,
+                                                 const std::shared_ptr<const ComputedStyle> &parent,
+                                                 const ComputeContext &context, const WritingContext &writing)
+{
+    out_.clear();
+    const Value &names = base.get(P::AnimationName);
+    const Value &durs = base.get(P::TransitionDuration), &tdelays = base.get(P::TransitionDelay);
+    bool want_anim = false;
+    if (!sets_.empty())
+        for (size_t i = 0; i < count_of(names) && !want_anim; i++) {
+            std::string n = ident_of(nth(names, i));
+            want_anim = !n.empty() && n != "none";
+        }
+    bool want_trans = false;
+    for (size_t i = 0; i < count_of(durs) && !want_trans; i++)
+        want_trans = seconds(nth(durs, i)) > 0 || seconds(nth(tdelays, i)) > 0;
+    auto prev_it = previous_.find(e);
+    auto st_it = state_.find(e);
+    if (!want_anim && !want_trans && st_it == state_.end())
+        return out_;
+    if (!want_anim && !want_trans) {
+        state_.erase(st_it);
+        return out_;
+    }
+    ElementState &st = state_[e];
+    st.epoch = epoch_;
+    Rgba cur { 0, 0, 0, 255 };
+    to_rgba(base.get(P::Color), cur, cur);
+
+    auto set_out = [&](PropertyId id, Value v) {
+        for (Longhand &l : out_)
+            if (l.id == id) { l.value = std::move(v); return; }
+        Longhand l;
+        l.id = id;
+        l.value = std::move(v);
+        out_.push_back(std::move(l));
+    };
+
+    /* ---- transitions ---- */
+    if (want_trans || !st.transitions.empty()) {
+        const Value &props = base.get(P::TransitionProperty), &timing = base.get(P::TransitionTimingFunction);
+        auto covers = [&](PropertyId id, size_t &index) -> bool {
+            bool found = false;
+            for (size_t i = 0; i < count_of(props); i++) {
+                const Value &p = nth(props, i);
+                std::string n = ident_of(p);
+                if (n == "none") continue;
+                if (n == "all") { index = i; found = true; continue; }
+                PropertyId pid = property_by_name(n);
+                if (pid == PropertyId::Invalid) continue;
+                if (pid == id) { index = i; found = true; continue; }
+                if (property_is_shorthand(pid)) {
+                    const PropertyInfo &info = property_info(pid);
+                    for (size_t k = 0; k < info.n_longhands; k++)
+                        if (info.longhands[k] == id) { index = i; found = true; }
+                }
+            }
+            return found;
+        };
+        if (prev_it != previous_.end() && want_trans) {
+            const ComputedStyle &before = *prev_it->second;
+            for (unsigned pi = 0; pi < kPropertyCount; pi++) {
+                PropertyId id = static_cast<PropertyId>(pi);
+                if (property_is_shorthand(id) || id == P::TransitionProperty) continue;
+                const Value &nv = base.get(id), &ov = before.get(id);
+                if (&nv == &ov) continue;
+                size_t idx = 0;
+                if (!covers(id, idx)) continue;
+                double dur = seconds(nth(durs, idx)) * 1000, delay = seconds(nth(tdelays, idx)) * 1000;
+                if (dur <= 0 && delay <= 0) continue;
+                auto run = st.transitions.find(id);
+                if (run != st.transitions.end()) {
+                    if (run->second.to == nv) continue; /* still heading there */
+                } else if (nv == ov) {
+                    continue;
+                }
+                Value from = run != st.transitions.end() ? run->second.shown : ov;
+                if (from == nv) { st.transitions.erase(id); continue; }
+                Value probe;
+                if (!interpolate(from, nv, 0.5, cur, probe)) { if (run != st.transitions.end()) st.transitions.erase(run); continue; }
+                Transition tr;
+                tr.from = from; tr.to = nv; tr.shown = from;
+                tr.start = now_; tr.duration = dur; tr.delay = delay;
+                tr.easing = nth(timing, idx);
+                st.transitions[id] = std::move(tr);
+            }
+        }
+        for (auto it = st.transitions.begin(); it != st.transitions.end();) {
+            Transition &tr = it->second;
+            const Value &nv = base.get(it->first);
+            if (!(tr.to == nv)) { it = st.transitions.erase(it); continue; } /* retargeted back or removed */
+            double t = now_ - tr.start - tr.delay;
+            if (t >= tr.duration) { it = st.transitions.erase(it); continue; }
+            active_next_ = true;
+            if (t >= 0) {
+                double p = tr.duration > 0 ? ease(tr.easing, t / tr.duration) : 1;
+                Value v;
+                if (interpolate(tr.from, tr.to, p, cur, v)) { tr.shown = v; set_out(it->first, std::move(v)); }
+            } else {
+                set_out(it->first, tr.from);
+            }
+            ++it;
+        }
+    }
+
+    /* ---- animations ---- */
+    std::vector<AnimState> next;
+    if (want_anim) {
+        const Value &dur = base.get(P::AnimationDuration), &delay = base.get(P::AnimationDelay),
+                    &iters = base.get(P::AnimationIterationCount), &dir = base.get(P::AnimationDirection),
+                    &fill = base.get(P::AnimationFillMode), &play = base.get(P::AnimationPlayState),
+                    &tf = base.get(P::AnimationTimingFunction);
+        size_t n = count_of(names);
+        for (size_t i = 0; i < n; i++) {
+            std::string name = ident_of(nth(names, i));
+            if (name.empty() || name == "none") continue;
+            auto ks = sets_.find(name);
+            AnimState as;
+            as.name = name;
+            as.start = now_;
+            for (const AnimState &old : st.animations)
+                if (old.name == name) { as = old; break; }
+            bool paused = ident_of(nth(play, i)) == "paused";
+            if (paused && as.paused_at < 0) as.paused_at = now_;
+            if (!paused && as.paused_at >= 0) { as.start += now_ - as.paused_at; as.paused_at = -1; }
+            next.push_back(as);
+            if (ks == sets_.end() || ks->second.frames.empty()) continue;
+
+            double d = seconds(nth(dur, i)) * 1000, dl = seconds(nth(delay, i)) * 1000;
+            const Value &icv = nth(iters, i);
+            double count = icv.kind == ValueKind::Numeric ? std::max(0.0, icv.number) : (ident_of(icv) == "infinite" ? INFINITY : 1.0);
+            std::string dirn = ident_of(nth(dir, i)), fillm = ident_of(nth(fill, i));
+            bool fwd = fillm == "forwards" || fillm == "both", back = fillm == "backwards" || fillm == "both";
+            double eff_now = as.paused_at >= 0 ? as.paused_at : now_;
+            double t = eff_now - as.start - dl;
+            double active = d * count;
+            double p;
+            bool apply = true;
+            auto progress = [&](double iter, double frac) {
+                bool rev = dirn == "reverse" || (dirn == "alternate" && std::fmod(iter, 2) == 1) ||
+                           (dirn == "alternate-reverse" && std::fmod(iter, 2) == 0);
+                return rev ? 1 - frac : frac;
+            };
+            if (t < 0) {
+                if (!back) apply = false;
+                p = progress(0, 0);
+                if (!paused) active_next_ = true;
+            } else if (t >= active || d <= 0) {
+                if (!fwd) apply = false;
+                double iter = count > 0 ? std::ceil(count) - 1 : 0, frac = std::fmod(count, 1.0);
+                if (count > 0 && frac == 0) frac = 1;
+                p = progress(iter, frac);
+            } else {
+                double iter = std::floor(t / d);
+                p = progress(iter, t / d - iter);
+                if (!paused) active_next_ = true;
+            }
+            if (!apply) continue;
+
+            /* the tracks: property -> (offset, computed value, easing) */
+            struct Key { double offset; Value value; const Value *easing; };
+            std::map<PropertyId, std::vector<Key>> tracks;
+            const Value &anim_ease = nth(tf, i);
+            for (const Frame &f : ks->second.frames) {
+                CascadedStyle fc;
+                for (const Longhand &l : f.block->normal) {
+                    if (l.id == P::AnimationTimingFunction || property_is_shorthand(l.id)) continue;
+                    if (l.value.kind == ValueKind::Unparsed || l.value.kind == ValueKind::Pending) continue;
+                    fc.items.emplace_back(logical_to_physical(l.id, writing), &l.value);
+                }
+                if (fc.items.empty()) continue;
+                std::shared_ptr<ComputedStyle> fs = compute_style(fc, parent, context, writing);
+                for (const auto &it : fc.items)
+                    tracks[it.first].push_back({ f.offset, fs->get(it.first), f.has_easing ? &f.easing : &anim_ease });
+            }
+            for (auto &[id, keys] : tracks) {
+                if (keys.front().offset > 0) keys.insert(keys.begin(), Key { 0, base.get(id), &anim_ease });
+                if (keys.back().offset < 1) keys.push_back({ 1, base.get(id), &anim_ease });
+                size_t k = 0;
+                while (k + 2 < keys.size() && p >= keys[k + 1].offset) k++;
+                const Key &a = keys[k], &b = keys[k + 1];
+                double span = b.offset - a.offset;
+                double local = span > 0 ? (p - a.offset) / span : 1;
+                local = std::min(1.0, std::max(0.0, local));
+                double eased = ease(*a.easing, local);
+                Value v;
+                if (!interpolate(a.value, b.value, eased, cur, v)) v = eased < 0.5 ? a.value : b.value;
+                set_out(id, std::move(v));
+            }
+        }
+    }
+    st.animations = std::move(next);
+    if (st.animations.empty() && st.transitions.empty()) state_.erase(e);
+    return out_;
+}
+
+} // namespace veyra::css

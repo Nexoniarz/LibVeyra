@@ -49,6 +49,7 @@ void StyleEngine::rebuild()
     }
     all.insert(all.end(), sheets_.begin(), sheets_.end());
     rules_.build(all, rule_conditions(config_.media));
+    animator_.set_sheets(all);
     rules_.container_check = [this](const ContainerChain &chain, ElementHandle element, bool pseudo) {
         ContainerLookup lookup = [this](ElementHandle el, ContainerInfo &out) {
             const ComputedStyle *st = style(el);
@@ -114,6 +115,19 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
     }
     cascade(rules_, e, mc, c, PseudoElement::None, inline_block, wc);
     std::shared_ptr<const ComputedStyle> self = compute_style(c, parent, config_.compute, wc);
+    {
+        const std::vector<Longhand> &ov = animator_.overrides(e, *self, parent, config_.compute, wc);
+        if (!ov.empty()) {
+            for (const Longhand &l : ov) {
+                PropertyId id = logical_to_physical(l.id, wc);
+                bool found = false;
+                for (auto &it : c.items)
+                    if (it.first == id) { it.second = &l.value; found = true; break; }
+                if (!found) c.items.emplace_back(id, &l.value);
+            }
+            self = compute_style(c, parent, config_.compute, wc);
+        }
+    }
     es.style = self;
     if (!root_)
         root_ = self;
@@ -134,10 +148,15 @@ void StyleEngine::update(ElementHandle root)
 {
     if (dirty_)
         rebuild();
+    std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> before;
+    before.reserve(styles_.size());
+    for (const auto &[el, es] : styles_) before.emplace(el, es.style);
+    animator_.begin_update(std::move(before));
     styles_.clear();
     inline_.clear();
     root_.reset();
     element(root, nullptr);
+    animator_.end_update();
 }
 
 const ElementStyle *StyleEngine::get(ElementHandle e) const
