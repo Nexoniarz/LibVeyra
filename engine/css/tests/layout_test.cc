@@ -423,6 +423,73 @@ int main()
         Doc d(std::string(BODY0) + I("f", "display:flex;width:300px;margin-bottom:10px", I("a", "width:50px;height:10px")) + I("g", "height:5px") + "</body>");
         near("flex container is a block in flow", d.get("g")->border.y, 20);
     }
+
+    /* positioned boxes */
+    {
+        Doc d(std::string(BODY0) + I("a", "position:relative;left:10px;top:5px;height:20px") + I("b", "height:10px") + "</body>");
+        near("relative x", d.get("a")->border.x, 10);
+        near("relative y", d.get("a")->border.y, 5);
+        near("relative leaves flow alone", d.get("b")->border.y, 20);
+        Doc e(std::string(BODY0) + I("a", "position:relative;right:10px;bottom:5px;height:20px") + "</body>");
+        near("relative right/bottom", e.get("a")->border.x, -10);
+        near("relative bottom", e.get("a")->border.y, -5);
+    }
+    {
+        Doc d(std::string(BODY0) + I("pad", "height:50px") +
+              I("p", "position:relative;width:200px;height:100px", I("c", "position:absolute;top:10px;left:20px;width:30px;height:15px")) + "</body>");
+        near("abs in relative: x", d.get("c")->border.x, 20);
+        near("abs in relative: y", d.get("c")->border.y, 60);
+        near("abs takes no space", d.get("p")->border.h, 100);
+    }
+    {
+        Doc d(std::string(BODY0) + I("p", "position:relative;width:200px;height:100px", I("c", "position:absolute;right:0;bottom:0;width:30px;height:10px")) + "</body>");
+        near("abs right", d.get("c")->border.x, 170);
+        near("abs bottom", d.get("c")->border.y, 90);
+    }
+    {
+        Doc d(std::string(BODY0) + I("p", "width:200px;height:100px;margin-top:40px", I("c", "position:absolute;top:5px;left:7px;width:10px;height:10px")) + "</body>");
+        near("abs without positioned ancestor: x", d.get("c")->border.x, 7);
+        near("abs without positioned ancestor: y", d.get("c")->border.y, 5);
+    }
+    {
+        Doc d(std::string(BODY0) + I("p", "position:relative;width:200px;height:100px;padding:10px", I("c", "position:absolute;left:10px;right:10px;top:0;bottom:0")) + "</body>");
+        near("abs stretch width", d.get("c")->border.w, 200 + 20 - 20);
+        near("abs stretch height", d.get("c")->border.h, 120);
+        near("abs in padding box origin", d.get("c")->border.x, 10);
+    }
+    {
+        Doc d(std::string(BODY0) + I("p", "position:relative;width:200px;height:100px", I("c", "position:absolute;left:0;right:0;margin:0 auto;width:50px;height:10px")) + "</body>");
+        near("abs auto margins center", d.get("c")->border.x, 75);
+    }
+    {
+        Doc d(std::string(BODY0) + I("p", "position:relative;width:200px;height:100px", I("c", "position:absolute;left:0;top:0", "abcd")) + "</body>");
+        near("abs shrink-to-fit", d.get("c")->border.w, 32);
+        near("abs content height", d.get("c")->border.h, 19.2);
+    }
+    {
+        Doc d(std::string(BODY0) + I("pad", "height:30px") + I("c", "position:absolute;width:10px;height:10px") + I("n", "height:5px") + "</body>");
+        near("abs static position", d.get("c")->border.y, 30);
+        near("abs does not move siblings", d.get("n")->border.y, 30);
+    }
+    {
+        Doc d(std::string(BODY0) + I("pad", "height:900px") + I("c", "position:fixed;bottom:0;right:0;width:20px;height:10px") + "</body>");
+        near("fixed x", d.get("c")->border.x, 780);
+        near("fixed y", d.get("c")->border.y, 590);
+    }
+    {
+        Doc d(std::string(BODY0) + I("p", "position:relative;left:10px;width:100px;height:50px", I("c", "position:absolute;left:0;top:0;width:5px;height:5px")) + "</body>");
+        near("relative offset moves abs descendants", d.get("c")->border.x, 10);
+    }
+    {
+        Doc d(std::string(BODY0) + I("p", "position:relative;width:200px;height:100px", I("c", "position:absolute;width:50%;height:50%")) + "</body>");
+        near("abs percent width", d.get("c")->border.w, 100);
+        near("abs percent height", d.get("c")->border.h, 50);
+    }
+    {
+        Doc d(std::string(BODY0) + I("p", "position:relative;width:200px;height:100px;border:5px solid", I("c", "position:absolute;left:0;top:0;width:5px;height:5px")) + "</body>");
+        near("abs inside the border: x", d.get("c")->border.x, 5);
+        near("abs inside the border: y", d.get("c")->border.y, 5);
+    }
     {
         /* 2,000 paragraphs of 60 words in a 600px column */
         std::string html = "<body><div id=col style=\"width:600px\">";

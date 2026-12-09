@@ -110,6 +110,17 @@ bool out_of_flow(const ComputedStyle &s)
     return is_kw(p, V::Absolute) || is_kw(p, V::Fixed);
 }
 
+bool is_fixed(const ComputedStyle &s) { return is_kw(s.get(P::Position), V::Fixed); }
+
+/* does the element contain absolutely positioned descendants? */
+bool creates_cb(const ComputedStyle &s)
+{
+    const Value &p = s.get(P::Position);
+    if (p.kind == ValueKind::Keyword && p.id != V::Static) return true;
+    const Value &t = s.get(P::Transform);
+    return !(t.kind == ValueKind::Keyword && (t.id == V::None || t.id == V::Invalid));
+}
+
 bool establishes_bfc(const ComputedStyle &s)
 {
     const Value &d = s.get(P::Display);
@@ -309,7 +320,8 @@ struct Layouter {
         const ComputedStyle *cs = style_of(n);
         if (!cs) return;
         Disp d = display_of(*cs);
-        if (d == Disp::None || out_of_flow(*cs)) return;
+        if (d != Disp::None && out_of_flow(*cs)) { if (!c.intrinsic) add_abs(n, *cs, static_x, static_y); return; }
+        if (d == Disp::None) return;
         if (d == Disp::Contents) {
             for (ElementHandle k = host.first_node(n); k; k = host.next_node(k))
                 collect_node(c, k, parent, parent_style);
@@ -547,6 +559,98 @@ struct Layouter {
         /* sit at the origin; the line moves it */
     }
 
+    /* ---- positioned boxes ---- */
+    struct AbsPending {
+        ElementHandle el;
+        const ComputedStyle *st;
+        double sx, sy; /* the static position: where the box would have been in flow */
+    };
+    std::vector<std::vector<AbsPending> *> abs_stack;
+    std::vector<AbsPending> fixed_list;
+    double static_x = 0, static_y = 0; /* for out-of-flow boxes met inside inline content */
+
+    void add_abs(ElementHandle n, const ComputedStyle &cs, double sx, double sy)
+    {
+        if (is_fixed(cs)) fixed_list.push_back({ n, &cs, sx, sy });
+        else if (!abs_stack.empty()) abs_stack.back()->push_back({ n, &cs, sx, sy });
+    }
+
+    static bool offset(const Value &v, double base, double &out)
+    {
+        if (is_kw(v, V::Auto)) return false;
+        return eval_math(v, base, out) && !std::isnan(out);
+    }
+
+    /* lays out an absolutely positioned box in the containing block `cb` (a padding box) */
+    void layout_abs(LayoutBox &owner, const AbsPending &p, const Rect &cb)
+    {
+        const ComputedStyle &st = *p.st;
+        auto box = std::make_unique<LayoutBox>();
+        edges(st, cb.w, *box);
+        double pb_w = box->padding.horizontal() + box->border_width.horizontal();
+        double pb_v = box->padding.vertical() + box->border_width.vertical();
+        bool border_box = is_kw(st.get(P::BoxSizing), V::BorderBox);
+        auto to_content = [&](double v, double pb) { return std::max(0.0, border_box ? v - pb : v); };
+
+        double l = 0, r = 0, t = 0, b = 0;
+        bool has_l = offset(st.get(P::Left), cb.w, l), has_r = offset(st.get(P::Right), cb.w, r);
+        bool has_t = offset(st.get(P::Top), cb.h, t), has_b = offset(st.get(P::Bottom), cb.h, b);
+        const Value &mlv = st.get(P::MarginLeft), &mrv = st.get(P::MarginRight);
+        bool ml_auto = is_kw(mlv, V::Auto), mr_auto = is_kw(mrv, V::Auto);
+        double ml = ml_auto ? 0 : px(mlv, cb.w), mr = mr_auto ? 0 : px(mrv, cb.w);
+
+        /* width */
+        double content_w, v;
+        bool w_given = false;
+        if (eval_math(st.get(P::Width), cb.w, v) && !std::isnan(v)) { content_w = to_content(v, pb_w); w_given = true; }
+        else if (has_l && has_r) content_w = std::max(0.0, cb.w - l - r - ml - mr - pb_w);
+        else {
+            Intr in = intrinsic(p.el, st);
+            double avail = std::max(0.0, cb.w - (has_l ? l : 0) - (has_r ? r : 0) - ml - mr - pb_w);
+            content_w = std::min(std::max(in.min, avail), in.max);
+        }
+        {
+            double mx, mn;
+            if (eval_math(st.get(P::MaxWidth), cb.w, mx) && !std::isnan(mx)) content_w = std::min(content_w, to_content(mx, pb_w));
+            if (eval_math(st.get(P::MinWidth), cb.w, mn) && !std::isnan(mn)) content_w = std::max(content_w, to_content(mn, pb_w));
+        }
+        if (has_l && has_r && (w_given || true) && (ml_auto || mr_auto)) {
+            double rest = std::max(0.0, cb.w - l - r - content_w - pb_w - ml - mr);
+            if (ml_auto && mr_auto) { ml = rest / 2; mr = rest / 2; }
+            else if (ml_auto) ml = rest;
+            else mr = rest;
+        }
+        box->margin.left = ml; box->margin.right = mr;
+
+        /* height: stretched between top and bottom when auto */
+        Force f;
+        f.w = content_w + pb_w;
+        bool h_given = eval_math(st.get(P::Height), cb.h, v) && !std::isnan(v);
+        if (h_given) f.h = to_content(v, pb_v) + pb_v;
+        else if (has_t && has_b) {
+            double mt = px(st.get(P::MarginTop), cb.w), mb = px(st.get(P::MarginBottom), cb.w);
+            f.h = std::max(0.0, cb.h - t - b - mt - mb);
+        }
+        Flow flow;
+        block(*box, p.el, st, cb.w, cb.h, 0, flow, true, false, false, &f);
+
+        double x = has_l ? cb.x + l + box->margin.left
+                         : has_r ? cb.x + cb.w - r - box->margin.right - box->border.w
+                                 : p.sx + box->margin.left;
+        double y = has_t ? cb.y + t + box->margin.top
+                         : has_b ? cb.y + cb.h - b - box->margin.bottom - box->border.h
+                                 : p.sy + box->margin.top;
+        translate(*box, x - box->border.x, y - box->border.y);
+        owner.children.push_back(std::move(box));
+    }
+
+    void flush_abs(LayoutBox &owner, std::vector<AbsPending> &list, const Rect &cb)
+    {
+        for (size_t i = 0; i < list.size(); i++) /* layout may not add to this list, but index anyway */
+            layout_abs(owner, list[i], cb);
+        list.clear();
+    }
+
     struct ChildBlock { ElementHandle el; const ComputedStyle *style; };
 
     /* Lays out `b` (an element's box, or an anonymous one when el is null) with its border box's
@@ -597,6 +701,9 @@ struct Layouter {
             flow.cursor += b.border_width.top + b.padding.top;
         }
 
+        std::vector<AbsPending> my_abs;
+        bool is_cb = !anonymous && creates_cb(s);
+        if (is_cb) abs_stack.push_back(&my_abs);
         double content_x = b.border.x + b.border_width.left + b.padding.left;
         double child_cbh = std::isnan(explicit_h) ? kNaN : explicit_h;
         bool had_content = false;
@@ -622,6 +729,23 @@ struct Layouter {
             flow.cursor = b.border.y + b.border.h;
         } else if (!unresolved_empty) {
             flow.cursor = std::max(flow.cursor, content_top + ch);
+        }
+        if (is_cb) {
+            abs_stack.pop_back();
+            if (!my_abs.empty()) {
+                if (!flow.pending.empty()) flow.resolve(); /* the box's own position must be known */
+                Rect pad { b.border.x + b.border_width.left, b.border.y + b.border_width.top,
+                           b.border.w - b.border_width.horizontal(), b.border.h - b.border_width.vertical() };
+                flush_abs(b, my_abs, pad);
+            }
+        }
+        if (!anonymous && is_kw(s.get(P::Position), V::Relative)) {
+            double l, r, t, bt, dx = 0, dy = 0;
+            bool hl = offset(s.get(P::Left), cbw, l), hr = offset(s.get(P::Right), cbw, r);
+            bool ht = offset(s.get(P::Top), cbh, t), hb = offset(s.get(P::Bottom), cbh, bt);
+            if (hl) dx = l; else if (hr) dx = -r;
+            if (ht) dy = t; else if (hb) dy = -bt;
+            if (dx != 0 || dy != 0) translate(b, dx, dy);
         }
         flow.acc.add(b.margin.bottom);
     }
@@ -659,7 +783,9 @@ struct Layouter {
         };
         each_node(el, [&](ElementHandle n) {
             const ComputedStyle *cs = host.is_text(n) ? nullptr : style_of(n);
-            if (cs && display_of(*cs) == Disp::Block && !out_of_flow(*cs)) {
+            if (cs && display_of(*cs) != Disp::None && out_of_flow(*cs)) {
+                add_abs(n, *cs, cx, flow.cursor + flow.acc.value());
+            } else if (cs && display_of(*cs) == Disp::Block && !out_of_flow(*cs)) {
                 flush();
                 auto child = std::make_unique<LayoutBox>();
                 block(*child, n, *cs, cw, cbh, cx, flow, establishes_bfc(*cs), false, false);
@@ -737,7 +863,8 @@ struct Layouter {
         each_node(el, [&](ElementHandle n) {
             if (host.is_text(n)) { text.push_back(n); return; }
             const ComputedStyle *cs = style_of(n);
-            if (!cs || display_of(*cs) == Disp::None || out_of_flow(*cs)) return;
+            if (cs && display_of(*cs) != Disp::None && out_of_flow(*cs)) { add_abs(n, *cs, cx, content_top); return; }
+            if (!cs || display_of(*cs) == Disp::None) return;
             flush_text();
             FItem it;
             it.el = n; it.st = cs;
@@ -1066,6 +1193,7 @@ struct Layouter {
     {
         Collect c;
         c.atom_avail = cw;
+        static_x = cx; static_y = flow.cursor + flow.acc.value();
         if (nodes) for (ElementHandle n : *nodes) collect_node(c, n, el, s);
         else each_node(el, [&](ElementHandle n) { collect_node(c, n, el, s); });
         for (auto &a : atom_store) b.atoms.push_back(std::move(a));
@@ -1204,8 +1332,14 @@ std::unique_ptr<LayoutBox> layout_document(const LayoutHost &host, const StyleEn
     Layouter L(host, styles, viewport_width, viewport_height);
     auto box = std::make_unique<LayoutBox>();
     Flow flow;
+    std::vector<Layouter::AbsPending> icb;
+    L.abs_stack.push_back(&icb);
     L.block(*box, root, *rs, viewport_width, viewport_height > 0 ? viewport_height : kNaN, 0, flow, true, false, false);
     flow.resolve();
+    L.abs_stack.pop_back();
+    Rect initial { 0, 0, viewport_width, viewport_height > 0 ? viewport_height : box->border.h };
+    L.flush_abs(*box, icb, initial);
+    L.flush_abs(*box, L.fixed_list, initial);
     return box;
 }
 
