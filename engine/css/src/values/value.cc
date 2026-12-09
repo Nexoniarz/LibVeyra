@@ -210,6 +210,86 @@ void join(const std::vector<Value> &items, const char *sep, std::string &out)
     }
 }
 
+/* an alpha the way Chrome writes a legacy color's: of 255 steps, two digits when they read
+   back as the same step, else three */
+void legacy_alpha(double a, std::string &out)
+{
+    a = std::fmax(0, std::fmin(1, a));
+    long step = std::lround(a * 255);
+    for (int digits = 2; digits <= 3; digits++) {
+        double scale = digits == 2 ? 100 : 1000;
+        double rounded = std::round(step / 255.0 * scale) / scale;
+        if (std::lround(rounded * 255) == step || digits == 3) {
+            serialize_number(rounded, out);
+            return;
+        }
+    }
+}
+
+void channel_text(const Value &c, std::string &out)
+{
+    if (c.kind == ValueKind::Numeric)
+        serialize_number(c.number, out);
+    else
+        serialize(c, out); /* none */
+}
+
+void serialize_color(const Value &v, std::string &out)
+{
+    if (v.items.size() != 4) { /* from hex: 0xRRGGBBAA */
+        unsigned r = (v.rgba >> 24) & 0xff, g = (v.rgba >> 16) & 0xff, b = (v.rgba >> 8) & 0xff, a = v.rgba & 0xff;
+        out += a == 255 ? "rgb(" : "rgba(";
+        out += std::to_string(r) + ", " + std::to_string(g) + ", " + std::to_string(b);
+        if (a != 255) {
+            out += ", ";
+            legacy_alpha(a / 255.0, out);
+        }
+        out.push_back(')');
+        return;
+    }
+    const Value &alpha = v.items[3];
+    bool has_alpha = !(alpha.kind == ValueKind::Numeric && alpha.number >= 1);
+    if (v.id == ValueId::Rgb && alpha.kind != ValueKind::Numeric)
+        has_alpha = true; /* none is 0 in the legacy syntax */
+    if (v.id == ValueId::Rgb) { /* legacy: integers, commas */
+        bool opaque = !has_alpha;
+        out += opaque ? "rgb(" : "rgba(";
+        for (int i = 0; i < 3; i++) {
+            if (i)
+                out += ", ";
+            const Value &c = v.items[static_cast<size_t>(i)];
+            /* a missing (none) channel is 0 in the legacy syntax */
+            out += std::to_string(c.kind == ValueKind::Numeric ? std::lround(std::fmax(0, std::fmin(255, c.number))) : 0L);
+        }
+        if (!opaque) {
+            out += ", ";
+            legacy_alpha(alpha.kind == ValueKind::Numeric ? alpha.number : 0, out);
+        }
+        out.push_back(')');
+        return;
+    }
+    bool predefined = v.id != ValueId::Lab && v.id != ValueId::Lch && v.id != ValueId::Oklab &&
+                      v.id != ValueId::Oklch && v.id != ValueId::Hsl && v.id != ValueId::Hwb;
+    if (predefined) {
+        out += "color(";
+        out += value_name(v.id);
+        out.push_back(' ');
+    } else {
+        out += value_name(v.id);
+        out.push_back('(');
+    }
+    for (int i = 0; i < 3; i++) {
+        if (i)
+            out.push_back(' ');
+        channel_text(v.items[static_cast<size_t>(i)], out);
+    }
+    if (has_alpha) {
+        out += " / ";
+        channel_text(alpha, out);
+    }
+    out.push_back(')');
+}
+
 void quote(std::string_view s, std::string &out)
 {
     out.push_back('"');
@@ -252,20 +332,7 @@ void serialize(const Value &v, std::string &out)
         }
         break;
     }
-    case ValueKind::Color: {
-        /* the hex/named form; color functions are serialized by color.cc */
-        char buf[40];
-        unsigned a = v.rgba & 0xff, r = (v.rgba >> 24) & 0xff, g = (v.rgba >> 16) & 0xff, b = (v.rgba >> 8) & 0xff;
-        if (a == 255) {
-            std::snprintf(buf, sizeof buf, "rgb(%u, %u, %u)", r, g, b);
-        } else {
-            std::string alpha;
-            serialize_number(a / 255.0, alpha);
-            std::snprintf(buf, sizeof buf, "rgba(%u, %u, %u, %s)", r, g, b, alpha.c_str());
-        }
-        out += buf;
-        break;
-    }
+    case ValueKind::Color: serialize_color(v, out); break;
     case ValueKind::String: quote(v.text, out); break;
     case ValueKind::Url:
         out += "url(";

@@ -25,12 +25,14 @@ add_library(veyra_css
   engine/css/src/parser/parser.cc
   engine/css/src/values/value.cc
   engine/css/src/values/consume.cc
-  engine/css/src/values/math.cc)
+  engine/css/src/values/math.cc
+  engine/css/src/values/color.cc
+  engine/css/src/compute/colors.cc)
 target_include_directories(veyra_css PUBLIC engine/css/src)
 target_compile_options(veyra_css PRIVATE -Wall -Wextra -Werror)
 
 enable_testing()
-foreach(t keywords_gen_test properties_gen_test tokenizer_test parser_test values_test)
+foreach(t keywords_gen_test properties_gen_test tokenizer_test parser_test values_test colors_test)
   add_executable(${t} engine/css/tests/${t}.cc)
   target_link_libraries(${t} veyra_css)
   target_compile_options(${t} PRIVATE -Wall -Wextra -Werror)
