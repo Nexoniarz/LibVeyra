@@ -418,6 +418,29 @@ int main()
         near("before+after widen the line", d.get("p")->lines[0].runs.back().x + d.get("p")->lines[0].runs.back().width, 7 * 8);
     }
 
+
+    /* counters and attr() */
+    {
+        Doc d(std::string(BODY0) + "<div style=\"counter-reset:sec\"><h2 id=a>x</h2><h2 id=b>y</h2><div style=\"counter-reset:sec\"><h2 id=c>z</h2></div><h2 id=e>w</h2></div></body>", 800,
+              "h2{counter-increment:sec} h2::before{content:counter(sec) \".\"}");
+        auto first = [&](const char *id) { return d.get(id)->lines[0].runs[0].text; };
+        if (first("a") != "1.") { fail++; std::printf("FAIL counter 1: '%s'\n", first("a").c_str()); }
+        if (first("b") != "2.") { fail++; std::printf("FAIL counter 2: '%s'\n", first("b").c_str()); }
+        if (first("c") != "1.") { fail++; std::printf("FAIL nested scope: '%s'\n", first("c").c_str()); }
+        if (first("e") != "2.") { fail++; std::printf("FAIL counter after nested (sibling scope): '%s'\n", first("e").c_str()); }
+    }
+    {
+        Doc d(std::string(BODY0) + "<ol style=\"counter-reset:n\"><li><ol style=\"counter-reset:n\"><li id=a>x</li></ol></li></ol></body>", 800,
+              "ol{list-style:none} li{counter-increment:n} li#a::before{content:counters(n, \"-\", upper-roman)}");
+        if (d.get("a")->lines[0].runs[0].text != "I-I") { fail++; std::printf("FAIL counters(): '%s'\n", d.get("a")->lines[0].runs[0].text.c_str()); }
+    }
+    {
+        Doc d(std::string(BODY0) + "<p id=a title=\"hi\">x</p></body>", 800, "p::after{content:\" (\" attr(title) \")\"}");
+        bool found = false;
+        for (auto &r : d.get("a")->lines.empty() ? std::vector<TextRun>() : d.get("a")->lines[0].runs) if (r.text.find("(hi)") != std::string::npos) found = true;
+        if (!found) { fail++; std::printf("FAIL attr()\n"); }
+    }
+
     /* list markers */
     {
         Doc d(std::string(BODY0) + "<ol><li id=a>x</li><li id=b>y</li><li id=c style=\"list-style-type:lower-roman\">z</li></ol><ul><li id=u>q</li></ul></body>");

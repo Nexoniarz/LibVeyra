@@ -439,6 +439,136 @@ struct Layouter {
 
     /* ::before / ::after with string content, as inline text (block-level generated boxes, counters
        and attr() are not laid out yet) */
+
+    /* ---- counters and generated-content strings ---- */
+    static std::string format_counter(long n, const Value *style)
+    {
+        std::string st = style ? ident_text(*style) : "decimal";
+        if (st == "none") return "";
+        if (st == "decimal-leading-zero") { std::string d = std::to_string(n < 0 ? -n : n); if (d.size() < 2) d = "0" + d; return (n < 0 ? "-" : "") + d; }
+        if (st == "lower-roman") return roman(n, false);
+        if (st == "upper-roman") return roman(n, true);
+        if (st == "lower-alpha" || st == "lower-latin") return alpha(n, false);
+        if (st == "upper-alpha" || st == "upper-latin") return alpha(n, true);
+        if (st == "disc") return "\xE2\x80\xA2";
+        if (st == "circle") return "\xE2\x97\xA6";
+        if (st == "square") return "\xE2\x96\xAA";
+        return std::to_string(n);
+    }
+
+    struct CounterEntry { std::string name; long value; };
+    std::vector<CounterEntry> counter_stack;
+    std::unordered_map<std::string, std::string> counter_text; /* "<element ptr>:<pseudo>" -> content text */
+    bool counters_ready = false;
+    ElementHandle doc_root = nullptr;
+
+    static std::string pseudo_key(ElementHandle e, StyledPseudo w)
+    {
+        return std::to_string(reinterpret_cast<uintptr_t>(e)) + ":" + std::to_string(int(w));
+    }
+
+    static bool uses_counters(const Value &cv)
+    {
+        if (cv.kind != ValueKind::List) return false;
+        for (const Value &i : cv.items)
+            if (i.kind == ValueKind::Function && (i.text == "counter" || i.text == "counters")) return true;
+        return false;
+    }
+
+    std::string eval_content(ElementHandle owner, const Value &cv)
+    {
+        std::string text;
+        for (const Value &i : cv.items) {
+            if (i.kind == ValueKind::String) text += i.text;
+            else if (i.kind == ValueKind::Keyword) {
+                if (i.id == V::OpenQuote) text += "\xE2\x80\x9C";
+                else if (i.id == V::CloseQuote) text += "\xE2\x80\x9D";
+            } else if (i.kind == ValueKind::Function && !i.items.empty()) {
+                if (i.text == "attr") {
+                    std::string_view val;
+                    if (host.attribute(owner, ident_text(i.items[0]), val)) text += val;
+                } else if (i.text == "counter") {
+                    std::string name = ident_text(i.items[0]);
+                    long v = 0;
+                    for (size_t k = counter_stack.size(); k-- > 0;)
+                        if (counter_stack[k].name == name) { v = counter_stack[k].value; break; }
+                    text += format_counter(v, i.items.size() > 1 ? &i.items[1] : nullptr);
+                } else if (i.text == "counters" && i.items.size() >= 2) {
+                    std::string name = ident_text(i.items[0]);
+                    std::string sep = i.items[1].kind == ValueKind::String ? i.items[1].text : ".";
+                    bool first = true;
+                    for (const CounterEntry &e : counter_stack)
+                        if (e.name == name) {
+                            if (!first) text += sep;
+                            first = false;
+                            text += format_counter(e.value, i.items.size() > 2 ? &i.items[2] : nullptr);
+                        }
+                    if (first) text += format_counter(0, i.items.size() > 2 ? &i.items[2] : nullptr);
+                }
+            }
+        }
+        return text;
+    }
+
+    static void each_counter_op(const Value &v, const std::function<void(const std::string &, bool, long)> &fn, long dflt)
+    {
+        if (v.kind != ValueKind::List) return;
+        for (const Value &pr : v.items) {
+            if (pr.kind != ValueKind::List || pr.items.empty()) continue;
+            bool has = pr.items.size() > 1;
+            fn(ident_text(pr.items[0]), has, has ? static_cast<long>(pr.items[1].number) : dflt);
+        }
+    }
+
+    CounterEntry *find_counter(const std::string &name)
+    {
+        for (size_t k = counter_stack.size(); k-- > 0;)
+            if (counter_stack[k].name == name) return &counter_stack[k];
+        return nullptr;
+    }
+
+    void counter_walk(ElementHandle el)
+    {
+        const ComputedStyle *cs = styles.style(el);
+        if (!cs || display_of(*cs) == Disp::None) return;
+        each_counter_op(cs->get(P::CounterReset), [&](const std::string &n, bool, long v) { counter_stack.push_back({ n, v }); }, 0);
+        bool listed = false;
+        each_counter_op(cs->get(P::CounterIncrement), [&](const std::string &n, bool, long v) {
+            if (n == "list-item") listed = true;
+            CounterEntry *e = find_counter(n);
+            if (!e) { counter_stack.push_back({ n, 0 }); e = &counter_stack.back(); }
+            e->value += v;
+        }, 1);
+        if (!listed && is_kw(cs->get(P::Display), V::ListItem)) {
+            CounterEntry *e = find_counter("list-item");
+            if (!e) { counter_stack.push_back({ "list-item", 0 }); e = &counter_stack.back(); }
+            e->value += 1;
+        }
+        each_counter_op(cs->get(P::CounterSet), [&](const std::string &n, bool, long v) {
+            CounterEntry *e = find_counter(n);
+            if (!e) { counter_stack.push_back({ n, 0 }); e = &counter_stack.back(); }
+            e->value = v;
+        }, 0);
+        const ElementStyle *es = styles.get(el);
+        auto pseudo = [&](StyledPseudo w) {
+            const ComputedStyle *ps = es ? es->pseudo_style(w) : nullptr;
+            if (ps && uses_counters(ps->get(P::Content))) counter_text[pseudo_key(el, w)] = eval_content(el, ps->get(P::Content));
+        };
+        size_t mark = counter_stack.size();
+        pseudo(StyledPseudo::Before);
+        for (ElementHandle ch = host.first_child(el); ch; ch = host.next_sibling(ch)) counter_walk(ch);
+        pseudo(StyledPseudo::After);
+        counter_stack.resize(mark);
+    }
+
+    void ensure_counters()
+    {
+        if (counters_ready) return;
+        counters_ready = true;
+        if (doc_root) counter_walk(doc_root);
+        counter_stack.clear();
+    }
+
     void generated(Collect &c, ElementHandle owner, StyledPseudo which)
     {
         const ElementStyle *es = styles.get(owner);
@@ -449,12 +579,12 @@ struct Layouter {
         const Value &cv = ps->get(P::Content);
         if (cv.kind != ValueKind::List) return;
         std::string text;
-        for (const Value &i : cv.items) {
-            if (i.kind == ValueKind::String) text += i.text;
-            else if (i.kind == ValueKind::Keyword) {
-                if (i.id == V::OpenQuote) text += "\xE2\x80\x9C";
-                else if (i.id == V::CloseQuote) text += "\xE2\x80\x9D";
-            }
+        if (uses_counters(cv)) {
+            ensure_counters();
+            auto it = counter_text.find(pseudo_key(owner, which));
+            if (it != counter_text.end()) text = it->second;
+        } else {
+            text = eval_content(owner, cv);
         }
         if (!text.empty()) add_text(c, text, *ps, owner);
     }
@@ -2776,6 +2906,7 @@ std::unique_ptr<LayoutBox> layout_document(const LayoutHost &host, const StyleEn
     if (!rs || display_of(*rs) == Disp::None)
         return nullptr;
     Layouter L(host, styles, viewport_width, viewport_height);
+    L.doc_root = root;
     auto box = std::make_unique<LayoutBox>();
     Flow flow;
     std::vector<Layouter::AbsPending> icb;
