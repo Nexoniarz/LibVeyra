@@ -419,6 +419,29 @@ int main()
     }
 
 
+
+    /* @container */
+    {
+        const char *css = ".box{container-type:inline-size} .in{height:10px;background:red} "
+                          "@container (min-width: 300px){ .in{height:50px} } "
+                          "@container (max-width: 299px){ .in{height:30px} }";
+        Doc wide(std::string(BODY0) + "<div class=box style=\"width:400px\"><div id=i class=in></div></div></body>", 800, css);
+        near("wide container", wide.get("i")->border.h, 50);
+        Doc narrow(std::string(BODY0) + "<div class=box style=\"width:200px\"><div id=i class=in></div></div></body>", 800, css);
+        near("narrow container", narrow.get("i")->border.h, 30);
+        /* the container's width comes from layout (auto width = the viewport here) */
+        Doc fluid(std::string(BODY0) + "<div class=box><div id=i class=in></div></div></body>", 800, css);
+        near("measured container", fluid.get("i")->border.h, 50);
+        Doc named(std::string(BODY0) + "<div class=box style=\"container:card / inline-size;width:350px\"><div id=i class=in></div></div></body>", 800,
+                  ".in{height:1px} @container card (400px <= width <= 500px){ .in{height:7px} } @container card (width > 300px) and (width < 400px){ .in{height:9px} }");
+        near("named container with ranges", named.get("i")->border.h, 9);
+        Doc negated(std::string(BODY0) + "<div class=box style=\"width:100px\"><div id=i class=in></div></div></body>", 800,
+                    ".box{container-type:inline-size} @container not (min-width: 150px){ .in{height:3px} }");
+        near("not()", negated.get("i")->border.h, 3);
+        Doc none(std::string(BODY0) + "<div style=\"width:100px\"><div id=i class=in></div></div></body>", 800, css);
+        near("no container: rules don't apply", none.get("i")->border.h, 10);
+    }
+
     /* counters and attr() */
     {
         Doc d(std::string(BODY0) + "<div style=\"counter-reset:sec\"><h2 id=a>x</h2><h2 id=b>y</h2><div style=\"counter-reset:sec\"><h2 id=c>z</h2></div><h2 id=e>w</h2></div></body>", 800,

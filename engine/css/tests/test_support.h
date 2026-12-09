@@ -89,8 +89,25 @@ struct Dom : LayoutHost {
         auto it = n(h)->attrs.find("id");
         return it == n(h)->attrs.end() ? std::string_view() : std::string_view(it->second);
     }
-    bool has_class(ElementHandle, std::string_view) const override { return false; }
-    void for_each_class(ElementHandle, const std::function<void(std::string_view)> &) const override {}
+    void for_each_class(ElementHandle h, const std::function<void(std::string_view)> &fn) const override
+    {
+        auto it = n(h)->attrs.find("class");
+        if (it == n(h)->attrs.end()) return;
+        std::string_view v = it->second;
+        size_t i = 0;
+        while (i < v.size()) {
+            while (i < v.size() && v[i] == ' ') i++;
+            size_t st = i;
+            while (i < v.size() && v[i] != ' ') i++;
+            if (i > st) fn(v.substr(st, i - st));
+        }
+    }
+    bool has_class(ElementHandle h, std::string_view name) const override
+    {
+        bool found = false;
+        for_each_class(h, [&](std::string_view c) { if (c == name) found = true; });
+        return found;
+    }
     bool attribute(ElementHandle h, std::string_view name, std::string_view &v) const override
     {
         auto it = n(h)->attrs.find(std::string(name));
@@ -136,8 +153,11 @@ struct Doc {
             styles.set_sheets({ { sheet.get(), CascadeOrigin::Author } });
             kept = std::move(sheet);
         }
-        styles.update(&root);
-        box = layout_document(dom, styles, &root, width, 600);
+        for (int pass = 0; pass < 4; pass++) {
+            styles.update(&root);
+            box = layout_document(dom, styles, &root, width, 600);
+            if (!box || !styles.rules().has_container_rules() || !collect_container_sizes(*box, styles)) break;
+        }
     }
     std::unique_ptr<StyleSheet> kept;
 

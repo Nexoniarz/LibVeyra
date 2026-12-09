@@ -2899,6 +2899,43 @@ struct Layouter {
 
 bool resolve_length(const Value &v, double base, double &out) { return eval_math(v, base, out); }
 
+namespace {
+void gather_sizes(const LayoutBox &b, const StyleEngine &styles, StyleEngine::ContainerSizes &out)
+{
+    if (b.node && b.style && !b.anonymous) {
+        const Value &t = b.style->get(P::ContainerType);
+        auto has = [&](V id) {
+            if (is_kw(t, id)) return true;
+            for (const Value &i : t.items) if (is_kw(i, id)) return true;
+            return false;
+        };
+        bool size = has(V::Size), inl = has(V::InlineSize);
+        if (size || inl) {
+            Rect c = b.content();
+            out[b.node] = { c.w, size ? c.h : -1 };
+        }
+    }
+    (void)styles;
+    for (const auto &c : b.children) gather_sizes(*c, styles, out);
+    for (const auto &a : b.atoms) gather_sizes(*a, styles, out);
+}
+} // namespace
+
+bool collect_container_sizes(const LayoutBox &root, StyleEngine &styles)
+{
+    StyleEngine::ContainerSizes now;
+    gather_sizes(root, styles, now);
+    bool same = now.size() == styles.container_sizes().size();
+    if (same)
+        for (const auto &[el, sz] : now) {
+            auto it = styles.container_sizes().find(el);
+            if (it == styles.container_sizes().end() || std::fabs(it->second.first - sz.first) > 0.01 ||
+                std::fabs(it->second.second - sz.second) > 0.01) { same = false; break; }
+        }
+    if (!same) styles.set_container_sizes(std::move(now));
+    return !same;
+}
+
 std::unique_ptr<LayoutBox> layout_document(const LayoutHost &host, const StyleEngine &styles, ElementHandle root,
                                            double viewport_width, double viewport_height)
 {

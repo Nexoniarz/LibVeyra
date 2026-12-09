@@ -79,7 +79,8 @@ void cascade(const RuleSet &rules, ElementHandle element, const MatchContext &co
        rule is applied once per matching selector; the strongest wins on key anyway */
     std::vector<const RuleEntry *> hit;
     for (const RuleEntry *e : cand)
-        if (matches(*e->selector, element, context, pseudo))
+        if (matches(*e->selector, element, context, pseudo) &&
+            (!e->chain || (rules.container_check && rules.container_check(*e->chain, element, pseudo != PseudoElement::None))))
             hit.push_back(e);
     std::stable_sort(hit.begin(), hit.end(), [](const RuleEntry *a, const RuleEntry *b) { return a->order < b->order; });
     Applier ap(out, writing);

@@ -49,6 +49,47 @@ void StyleEngine::rebuild()
     }
     all.insert(all.end(), sheets_.begin(), sheets_.end());
     rules_.build(all, rule_conditions(config_.media));
+    rules_.container_check = [this](const ContainerChain &chain, ElementHandle element, bool pseudo) {
+        ContainerLookup lookup = [this](ElementHandle el, ContainerInfo &out) {
+            const ComputedStyle *st = style(el);
+            if (!st)
+                return false;
+            out = ContainerInfo();
+            auto has = [](const Value &v, ValueId id) {
+                if (v.is(id)) return true;
+                for (const Value &i : v.items)
+                    if (i.is(id)) return true;
+                return false;
+            };
+            const Value &type = st->get(PropertyId::ContainerType);
+            out.size = has(type, ValueId::Size);
+            out.inline_size = has(type, ValueId::InlineSize);
+            const Value &names = st->get(PropertyId::ContainerName);
+            auto name_of = [](const Value &v) { return v.kind == ValueKind::Keyword ? std::string(value_name(v.id)) : v.text; };
+            if (names.kind == ValueKind::List) { for (const Value &n : names.items) out.names.push_back(name_of(n)); }
+            else if (names.kind != ValueKind::Keyword || names.id != ValueId::None) out.names.push_back(name_of(names));
+            out.font_size = st->font_px();
+            out.root_font_size = root_ ? root_->font_px() : st->font_px();
+            out.viewport_w = config_.compute.viewport_width;
+            out.viewport_h = config_.compute.viewport_height;
+            auto it = container_sizes_.find(el);
+            if (it != container_sizes_.end()) {
+                out.width = it->second.first;
+                out.height = it->second.second;
+            } else {
+                const Value &w = st->get(PropertyId::Width), &hh = st->get(PropertyId::Height);
+                if (w.kind == ValueKind::Numeric && w.unit == Unit::Px) out.width = w.number;
+                if (hh.kind == ValueKind::Numeric && hh.unit == Unit::Px) out.height = hh.number;
+            }
+            return true;
+        };
+        /* a pseudo-element is queried from its originating element; an element from its parent */
+        ElementHandle start = pseudo ? element : dom_.parent(element);
+        for (const auto &set : chain)
+            if (!container_query_set_matches(*set, start, dom_, lookup))
+                return false;
+        return true;
+    };
     dirty_ = false;
 }
 

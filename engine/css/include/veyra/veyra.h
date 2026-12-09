@@ -16,6 +16,7 @@
  * Re-run restyle() after the tree, its classes/attributes, or the sheets change. */
 #pragma once
 
+#include "../../src/layout/layout.h"
 #include "../../src/style/style_engine.h"
 
 #include <memory>
@@ -46,6 +47,11 @@ public:
 
     /* styles root and its descendants */
     void restyle(ElementHandle root);
+
+    /* Restyles and lays out the document. With @container rules this repeats (at most a few
+       passes) until the containers' sizes stop changing; without them it is one pass. */
+    std::unique_ptr<css::LayoutBox> layout(const css::LayoutHost &host, ElementHandle root, double viewport_width,
+                                           double viewport_height = 0);
 
     /* a computed property as CSS text ("" if the element has no style or the name is unknown) */
     std::string computed(ElementHandle element, std::string_view property) const;

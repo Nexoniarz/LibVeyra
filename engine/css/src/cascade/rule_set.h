@@ -11,12 +11,14 @@
  * their full dotted name. */
 #pragma once
 
+#include "../media/container.h"
 #include "../parser/rule.h"
 #include "../selectors/match.h"
 #include "../selectors/parse.h"
 #include "../values/longhands.h"
 
 #include <bitset>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <string>
@@ -50,7 +52,11 @@ struct RuleConditions {
     std::function<bool(const StyleSheet &, const Rule &)> applies;
 };
 
+/* the @container queries a rule sits inside, outermost first; all must hold */
+using ContainerChain = std::vector<std::shared_ptr<const ContainerQuerySet>>;
+
 struct RuleEntry {
+    const ContainerChain *chain = nullptr;
     const ComplexSelector *selector = nullptr;
     const DeclBlock *block = nullptr;
     CascadeOrigin origin = CascadeOrigin::Author;
@@ -77,6 +83,10 @@ public:
     void candidates(ElementHandle e, const MatchDom &dom, std::vector<const RuleEntry *> &out) const;
 
     size_t size() const { return entries_.size(); }
+    /* does an element satisfy a rule's @container queries? (the style engine sets this; without
+       it @container rules never apply). `pseudo`: the rule styles a pseudo-element of it. */
+    std::function<bool(const ContainerChain &, ElementHandle, bool pseudo)> container_check;
+    bool has_container_rules() const { return !chains_.empty(); }
     /* does any rule style this pseudo-element? (None: always) */
     bool has_pseudo(PseudoElement p) const { return p == PseudoElement::None || pseudos_.test(static_cast<size_t>(p)); }
     size_t layer_count() const { return layer_names_.size(); }
@@ -89,11 +99,12 @@ private:
     void add_sheet(const SheetInput &in, const RuleConditions &c);
     void add_rules(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, CascadeOrigin origin,
                    const std::shared_ptr<const SelectorList> &parent, const std::vector<uint16_t> &layers_in,
-                   const RuleConditions &c, std::string layer_prefix);
+                   const RuleConditions &c, std::string layer_prefix, const ContainerChain *chain = nullptr);
     uint16_t layer_index(const std::string &path, bool anonymous);
     void index(const RuleEntry &e);
 
     std::vector<Owned> owned_;
+    std::deque<ContainerChain> chains_;
     std::vector<RuleEntry> entries_;
     std::vector<std::string> layer_names_;
     std::unordered_map<std::string, uint16_t> layer_ids_;

@@ -62,6 +62,20 @@ void Engine::set_media(const css::MediaValues &media)
 
 void Engine::restyle(ElementHandle root) { engine_->update(root); }
 
+std::unique_ptr<css::LayoutBox> Engine::layout(const css::LayoutHost &host, ElementHandle root, double viewport_width,
+                                               double viewport_height)
+{
+    std::unique_ptr<css::LayoutBox> box;
+    engine_->set_container_sizes({});
+    for (int pass = 0; pass < 4; pass++) {
+        engine_->update(root);
+        box = css::layout_document(host, *engine_, root, viewport_width, viewport_height);
+        if (!box || !engine_->rules().has_container_rules() || !css::collect_container_sizes(*box, *engine_))
+            break;
+    }
+    return box;
+}
+
 std::string Engine::computed(ElementHandle element, std::string_view property) const
 {
     const ComputedStyle *s = engine_->style(element);

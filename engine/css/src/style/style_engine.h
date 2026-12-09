@@ -43,6 +43,12 @@ public:
     void set_sheets(std::vector<SheetInput> sheets);
     void set_config(StyleConfig config); /* viewport or scheme changed */
 
+    /* the content-box sizes layout measured for the elements that are size containers; @container
+       size queries read them (a fixed-length width and height stand in until there are any) */
+    using ContainerSizes = std::unordered_map<ElementHandle, std::pair<double, double>>;
+    void set_container_sizes(ContainerSizes sizes) { container_sizes_ = std::move(sizes); }
+    const ContainerSizes &container_sizes() const { return container_sizes_; }
+
     /* styles root and everything under it from scratch */
     void update(ElementHandle root);
 
@@ -64,6 +70,7 @@ private:
     std::unordered_map<ElementHandle, ElementStyle> styles_;
     std::unordered_map<ElementHandle, std::unique_ptr<DeclBlock>> inline_;
     std::shared_ptr<const ComputedStyle> root_;
+    ContainerSizes container_sizes_;
 };
 
 } // namespace veyra::css

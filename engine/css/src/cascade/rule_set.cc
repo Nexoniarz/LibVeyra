@@ -76,7 +76,7 @@ void RuleSet::index(const RuleEntry &e)
 
 void RuleSet::add_rules(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, CascadeOrigin origin,
                         const std::shared_ptr<const SelectorList> &parent, const std::vector<uint16_t> &layers_in,
-                        const RuleConditions &c, std::string layer_prefix)
+                        const RuleConditions &c, std::string layer_prefix, const ContainerChain *chain)
 {
     uint16_t layer = layers_in.empty() ? 0xFFFF : layers_in.back();
     for (const std::unique_ptr<Rule> &rp : rules) {
@@ -112,21 +112,31 @@ void RuleSet::add_rules(const StyleSheet &sheet, const std::vector<std::unique_p
                     e.origin = origin;
                     e.layer = layer;
                     e.order = next_order_;
+                    e.chain = chain;
                     entries_.push_back(e);
                     index(e);
                 }
             next_order_++;
             if (r.type == RuleType::Style)
-                add_rules(sheet, r.children, origin, list, layers_in, c, layer_prefix);
+                add_rules(sheet, r.children, origin, list, layers_in, c, layer_prefix, chain);
             break;
         }
         case RuleType::Media: case RuleType::Supports:
             if (!c.applies || c.applies(sheet, r))
-                add_rules(sheet, r.children, origin, parent, layers_in, c, layer_prefix);
+                add_rules(sheet, r.children, origin, parent, layers_in, c, layer_prefix, chain);
             break;
-        case RuleType::Container: case RuleType::Scope: case RuleType::StartingStyle:
+        case RuleType::Container: {
+            std::optional<ContainerQuerySet> set = parse_container_query_set(sheet.text(r.prelude));
+            if (!set)
+                break;
+            chains_.push_back(chain ? *chain : ContainerChain());
+            chains_.back().push_back(std::make_shared<const ContainerQuerySet>(std::move(*set)));
+            add_rules(sheet, r.children, origin, parent, layers_in, c, layer_prefix, &chains_.back());
+            break;
+        }
+        case RuleType::Scope: case RuleType::StartingStyle:
             if (c.applies && c.applies(sheet, r))
-                add_rules(sheet, r.children, origin, parent, layers_in, c, layer_prefix);
+                add_rules(sheet, r.children, origin, parent, layers_in, c, layer_prefix, chain);
             break;
         case RuleType::LayerStatement:
             for (const auto &path : r.layers) {
@@ -150,7 +160,7 @@ void RuleSet::add_rules(const StyleSheet &sheet, const std::vector<std::unique_p
                                     : (layer_prefix.empty() ? name : layer_prefix + "." + name);
             std::vector<uint16_t> next = layers_in;
             next.push_back(layer_index(full, anon));
-            add_rules(sheet, r.children, origin, parent, next, c, anon || !layer_prefix.empty() ? full : name);
+            add_rules(sheet, r.children, origin, parent, next, c, anon || !layer_prefix.empty() ? full : name, chain);
             break;
         }
         default: break; /* @font-face, @keyframes, @property... are collected elsewhere */
@@ -166,7 +176,7 @@ void RuleSet::add_sheet(const SheetInput &in, const RuleConditions &c)
 
 void RuleSet::build(const std::vector<SheetInput> &sheets, const RuleConditions &conditions)
 {
-    owned_.clear(); entries_.clear(); layer_names_.clear(); layer_ids_.clear();
+    owned_.clear(); chains_.clear(); entries_.clear(); layer_names_.clear(); layer_ids_.clear();
     by_id_.clear(); by_class_.clear(); by_tag_.clear(); universal_.clear(); pseudos_.reset();
     next_order_ = 0; anon_ = 0;
     owned_.reserve(1024);

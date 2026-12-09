@@ -124,6 +124,11 @@ struct LayoutBox {
 std::unique_ptr<LayoutBox> layout_document(const LayoutHost &host, const StyleEngine &styles, ElementHandle root,
                                            double viewport_width, double viewport_height = 0);
 
+/* Records the content sizes of the document's query containers (container-type: size or
+   inline-size) for @container size queries. True when they changed since the last call, so the
+   styles are stale: restyle and lay out again (a page settles in a pass or two). */
+bool collect_container_sizes(const LayoutBox &root, StyleEngine &styles);
+
 /* a length-percentage value in px against `base`; false for auto and anything layout must decide */
 bool resolve_length(const Value &v, double base, double &out);
 
