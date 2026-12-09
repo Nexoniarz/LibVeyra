@@ -195,7 +195,7 @@ int main()
         is("float after block backgrounds, before inline text", ops(paint(d)), "F:ff0000 F:0000ff T:t");
     }
     {
-        Doc d(B0 "<table style=\"border-spacing:0\"><tr style=\"background:red\"><td style=\"background:blue\">a</td></tr></table></body>", 800, "td{padding:0}");
+        Doc d(B0 "<table style=\"border-spacing:0\"><tr style=\"background:red\"><td style=\"background:blue\">a</td></tr></table></body>", 800, "html{background-color:transparent} td{padding:0}");
         is("table row background, then cell", ops(paint(d)), "F:ff0000 F:0000ff T:a");
     }
     /* colors in other spaces */
