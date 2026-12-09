@@ -293,7 +293,7 @@ bool bg_position(Stream &s, const Context &c, Value &x, Value &y)
         Maybe k2 = kw();
         if (k2) {
             Maybe o2 = lpv();
-            if (o1 || o2) {
+            if (o1 && o2) {
                 if (k1->id == V::Center && o1) return false;
                 if (k2->id == V::Center && o2) return false;
                 bool swap = is_y(k1) || is_x(k2);
@@ -327,7 +327,13 @@ bool bg_position(Stream &s, const Context &c, Value &x, Value &y)
         else { x = std::move(*a); y = Value::keyword(V::Center); }
         return true;
     }
-    if (is_y(a) || is_x(b)) std::swap(a, b);
+    auto is_c = [](const Maybe &m) { return m && m->kind == ValueKind::Keyword && m->id == V::Center; };
+    auto is_kw = [&](const Maybe &m) { return is_x(m) || is_y(m) || is_c(m); };
+    if (is_y(a) || is_x(b)) {
+        /* keywords in the other order: both must be keywords (`bottom 10%` is not a position) */
+        if (!is_kw(a) || !is_kw(b)) return false;
+        std::swap(a, b);
+    }
     if (is_y(a) || is_x(b))
         return false;
     x = std::move(*a);

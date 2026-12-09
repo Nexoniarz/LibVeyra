@@ -41,6 +41,7 @@ void add_longhand(std::vector<Longhand> &out, PropertyId id, PropertyId shorthan
 }
 
 bool extra_supported(PropertyId id);
+Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled);
 
 namespace {
 
@@ -69,6 +70,26 @@ Maybe keyword_of(PropertyId id, Stream &s)
     if (kw.empty())
         return std::nullopt;
     return consume_ident_of_list(s, kw);
+}
+
+/* CSS-wide keywords and `default` are not allowed as a <custom-ident> */
+bool reserved_ident(std::string_view w)
+{
+    static const char *const names[] = { "initial", "inherit", "unset", "default", "revert", "revert-layer" };
+    std::string l;
+    for (char ch : w) l.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+    for (const char *n : names)
+        if (l == n) return true;
+    return false;
+}
+
+/* a <custom-ident> that is not reserved; the keyword ids of other words are fine */
+Maybe consume_custom_ident(Stream &s)
+{
+    const Token &t = s.peek();
+    if (t.type != TokenType::Ident || reserved_ident(t.value))
+        return std::nullopt;
+    return consume_ident(s);
 }
 
 constexpr ValueRange kAll = ValueRange::All, kNonNeg = ValueRange::NonNegative;
@@ -253,7 +274,7 @@ Maybe transform_function(Stream &s, const Context &c)
     return v;
 }
 
-Maybe transform_origin(Stream &s, const Context &c);
+Maybe transform_origin(Stream &s, const Context &c, bool allow_z = true);
 
 /* <basic-shape>: inset() circle() ellipse() polygon() path(), as Function(text = name, items per shape):
    inset: [lengths List] [radii List]?   circle: radius, position   ellipse: rx, ry, position
@@ -279,7 +300,7 @@ Maybe basic_shape(Stream &s, const Context &c)
     };
     auto position = [&]() -> bool {
         if (Maybe at = consume_ident_of(in, V::At)) {
-            Maybe pos = transform_origin(in, c);
+            Maybe pos = transform_origin(in, c, false);
             if (!pos) return false;
             v.items.push_back(std::move(*pos));
         } else {
@@ -683,11 +704,27 @@ Maybe grid_line(Stream &s, const Context &c)
 }
 
 /* transform-origin: up to three of left|center|right|top|bottom|<lp>, z a length */
-Maybe transform_origin(Stream &s, const Context &c)
+Maybe transform_origin(Stream &s, const Context &c, bool allow_z)
 {
     std::vector<Value> items;
+    auto kw = [&]() { return consume_ident_of(s, V::Left, V::Center, V::Right, V::Top, V::Bottom); };
+    auto is_x = [](const Value &v) { return v.kind == ValueKind::Keyword && (v.id == V::Left || v.id == V::Right); };
+    auto is_y = [](const Value &v) { return v.kind == ValueKind::Keyword && (v.id == V::Top || v.id == V::Bottom); };
+    /* the edge-offset form: [left|right] <lp> [top|bottom] <lp> in either order */
+    {
+        size_t at = s.save();
+        Maybe k1 = kw();
+        Maybe o1 = k1 && k1->id != V::Center ? lp(s, c, kAll) : std::nullopt;
+        Maybe k2 = o1 ? kw() : std::nullopt;
+        Maybe o2 = k2 && k2->id != V::Center ? lp(s, c, kAll) : std::nullopt;
+        if (o1 && o2 && ((is_x(*k1) && is_y(*k2)) || (is_y(*k1) && is_x(*k2)))) {
+            if (!allow_z) { /* a position */ }
+            return Value::list(ValueKind::List, { std::move(*k1), std::move(*o1), std::move(*k2), std::move(*o2) });
+        }
+        s.restore(at);
+    }
     for (int i = 0; i < 2; i++) {
-        Maybe v = consume_ident_of(s, V::Left, V::Center, V::Right, V::Top, V::Bottom);
+        Maybe v = kw();
         if (!v)
             v = lp(s, c, kAll);
         if (!v)
@@ -697,8 +734,20 @@ Maybe transform_origin(Stream &s, const Context &c)
     if (items.empty())
         return std::nullopt;
     if (items.size() == 2) {
-        if (Maybe z = consume_length(s, c, kAll))
-            items.push_back(std::move(*z));
+        const Value &a = items[0], &b = items[1];
+        bool a_kw = a.kind == ValueKind::Keyword, b_kw = b.kind == ValueKind::Keyword;
+        bool a_c = a_kw && a.id == V::Center, b_c = b_kw && b.id == V::Center;
+        bool ok;
+        if (is_y(a)) ok = is_x(b) || b_c;
+        else if (is_x(b)) ok = is_y(a) ? true : (a_c);
+        else if (is_x(a)) ok = is_y(b) || b_c || !b_kw;
+        else if (is_y(b)) ok = a_c || !a_kw;
+        else ok = true;
+        if (!ok)
+            return std::nullopt;
+        if (allow_z)
+            if (Maybe z = consume_length(s, c, kAll))
+                items.push_back(std::move(*z));
     }
     return items.size() == 1 ? std::move(items[0]) : Value::list(ValueKind::List, std::move(items));
 }
@@ -891,7 +940,7 @@ Maybe typed(PropertyId id, Stream &s, const Context &c, bool *known = nullptr)
                 return k;
             if (Maybe str = consume_string(t))
                 return str;
-            return consume_ident(t);
+            return consume_custom_ident(t);
         });
     case P::AnimationIterationCount:
         return comma_list(s, [&](Stream &t) -> Maybe {
@@ -1178,7 +1227,9 @@ Maybe counter_list(Stream &s, const Context &c, bool allow_none)
     for (;;) {
         if (lower_ident(s).empty() || lower_ident(s) == "none")
             break;
-        Maybe name = consume_ident(s);
+        Maybe name = consume_custom_ident(s);
+        if (!name)
+            return std::nullopt;
         std::vector<Value> pair;
         pair.push_back(std::move(*name));
         if (Maybe n = consume_integer(s, c))
@@ -1448,13 +1499,36 @@ Maybe extra_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
     }
     case P::WillChange: {
         if (Maybe k = take_word(s, { "auto" })) return k;
-        return comma_list(s, [&](Stream &t) { return consume_ident(t); });
+        return comma_list(s, [&](Stream &t) -> Maybe {
+            std::string w = lower_ident(t);
+            if (w == "will-change" || w == "none" || w == "all" || w == "auto") return std::nullopt;
+            return consume_custom_ident(t);
+        });
     }
     case P::ColorScheme: {
+        /* normal | [ light | dark | <custom-ident> ]+ && only? */
         if (Maybe k = take_word(s, { "normal" })) return k;
         std::vector<Value> items;
-        while (!lower_ident(s).empty()) items.push_back(std::move(*consume_ident(s)));
-        if (items.empty()) return std::nullopt;
+        bool only = false, scheme = false;
+        for (;;) {
+            std::string w = lower_ident(s);
+            if (w.empty()) break;
+            if (w == "only") {
+                if (only) return std::nullopt;
+                only = true;
+            } else {
+                if (w == "normal" || w == "only") return std::nullopt;
+                bool dup = false;
+                for (const Value &v : items)
+                    if (v.kind == ValueKind::Keyword ? value_name(v.id) == w : v.text == w) dup = true;
+                if (dup) return std::nullopt;
+                scheme = true;
+            }
+            Maybe v = w == "only" ? consume_ident(s) : (w == "light" || w == "dark" ? consume_ident(s) : consume_custom_ident(s));
+            if (!v) return std::nullopt;
+            items.push_back(std::move(*v));
+        }
+        if (!scheme) return std::nullopt;
         return items.size() == 1 ? std::move(items[0]) : Value::list(ValueKind::List, std::move(items));
     }
     case P::ScrollSnapType: {
@@ -1629,7 +1703,7 @@ Maybe parse_longhand(PropertyId id, Stream &s, const Context &ctx, LocalContext 
         return consume_length(s, ctx, kNonNeg);
     }
     if (id == P::PerspectiveOrigin)
-        return transform_origin(s, ctx);
+        return transform_origin(s, ctx, false);
     /* before the keyword path: `auto auto` and `min-content 1fr` start with a keyword */
     if (id == P::GridTemplateColumns || id == P::GridTemplateRows) {
         if (Maybe k = consume_ident_of(s, V::None))
@@ -1644,6 +1718,14 @@ Maybe parse_longhand(PropertyId id, Stream &s, const Context &ctx, LocalContext 
         return lp(s, ctx, kNonNeg);
     if (id == P::TextDecorationLine)
         return text_decoration_line(s);
+    {
+        bool handled = false;
+        size_t at0 = s.save();
+        Maybe v = more_longhand(id, s, ctx, handled);
+        if (handled)
+            return v;
+        s.restore(at0);
+    }
     {
         bool handled = false;
         size_t at0 = s.save();

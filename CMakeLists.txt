@@ -25,6 +25,7 @@ add_library(veyra_css
   engine/css/src/parser/parser.cc
   engine/css/src/values/value.cc
   engine/css/src/values/consume.cc
+  engine/css/src/values/more.cc
   engine/css/src/values/math.cc
   engine/css/src/values/color.cc
   engine/css/src/values/longhands.cc
@@ -68,6 +69,9 @@ foreach(b keywords_bench tokenizer_bench)
   add_executable(${b} engine/css/bench/${b}.cc)
   target_link_libraries(${b} veyra_css)
 endforeach()
+
+add_executable(wpt_parsing engine/css/tests/wpt/wpt_parsing.cc)
+target_link_libraries(wpt_parsing veyra_css)
 
 add_executable(c_api_test engine/css/tests/c_api_test.c)
 target_link_libraries(c_api_test veyra_css)
