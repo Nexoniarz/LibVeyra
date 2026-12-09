@@ -47,7 +47,7 @@ int main(int argc, char **argv)
     std::ifstream in(argv[1]);
     std::string line;
     std::map<std::string, Tally> by_spec;
-    Tally all;
+    Tally all, decl_total, sel_total;
     while (std::getline(in, line)) {
         std::vector<std::string> f;
         std::stringstream ss(line);
@@ -67,9 +67,9 @@ int main(int argc, char **argv)
             SelectorParseOptions so;
             auto list = parse_selector_list(Stream(toks.data(), toks.size()), so);
             bool ok = list.has_value();
-            if (ok == want_valid) { st.pass++; all.pass++; }
+            if (ok == want_valid) { st.pass++; all.pass++; sel_total.pass++; }
             else {
-                st.fail++; all.fail++;
+                st.fail++; all.fail++; sel_total.fail++;
                 if (verbose) std::printf("FAIL should %s: selector: %s  (%s)\n", want_valid ? "accept" : "reject", text.c_str(), f[1].c_str());
             }
             if (want_valid && ok) {
@@ -110,6 +110,8 @@ int main(int argc, char **argv)
     }
     for (auto &[spec, t] : by_spec)
         std::printf("%-28s %5d / %-5d %6.1f%%\n", spec.c_str(), t.pass, t.pass + t.fail, 100.0 * t.pass / std::max(1, t.pass + t.fail));
+    std::printf("declarations %d of %d agree; selectors %d of %d agree\n", all.pass - sel_total.pass, all.pass + all.fail - sel_total.pass - sel_total.fail,
+                sel_total.pass, sel_total.pass + sel_total.fail);
     std::printf("TOTAL %d of %d cases agree (%.1f%%); serialization identical for %d of %d single-longhand values\n", all.pass,
                 all.pass + all.fail, 100.0 * all.pass / std::max(1, all.pass + all.fail), all.ser_ok, all.ser_ok + all.ser_bad);
     return 0;

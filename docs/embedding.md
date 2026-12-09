@@ -1,4 +1,4 @@
-# Using LibVeyra from a browser or toolkit
+# Embedding LibVeyra
 
 The engine never owns a DOM. A host (Loguia, your own browser, a test) gives it a read-only view
 of its tree and gets computed styles back.
@@ -47,17 +47,17 @@ clip-path, outlines), animations and transitions, `@font-face` / `@import` hand-
 
 Not yet:
 
-- Bidirectional text and vertical writing modes in layout (text-transform, letter/word-spacing, overflow-wrap and word-break are done) (the cascade knows them).
+- Bidirectional text and vertical writing modes in layout (the cascade knows them).
 - Grid: subgrid, masonry, baseline alignment, auto margins on items.
 - Floats: BFC boxes avoiding floats beside them, floats in intrinsic widths, `shape-outside`.
 - Multi-column: `column-span`, fragmentation control (`break-*`). Page media (`@page`).
 - `preserve-3d` depth sorting; `mask-composite`; `transition-behavior: allow-discrete`; scroll/view timelines.
 - `@scope`, `@starting-style`, `@property` registration, `@function`.
 - `style()` and `scroll-state()` container queries, container query units.
-- 115 of 637 properties have no value grammar yet (SVG presentation properties, anchor positioning, `offset-*`,
-  `text-emphasis`, `shape-outside`...; see `css-engine.md`).
+- About 110 of 637 properties have no value grammar yet (mostly SVG presentation properties, `text-emphasis`,
+  `view-timeline`/`scroll-timeline`, corner shapes, rule-* gap decorations); declarations of them are dropped.
 - Speed: about 11 µs per element for a full style pass on a 20,000-element test with 800 rules (Release);
-  layout of 14,000 lines takes about 28 ms. No style sharing between siblings yet.
+  layout of 14,000 lines takes about 30 ms. No style sharing between siblings yet.
 
 ## Feature notes
 
@@ -116,8 +116,8 @@ delay, reversing mid-flight from the displayed value) are supported, with `ease*
 inherit them. Interpolated: numbers, same-unit lengths/percentages, colors (sRGB), and lists/functions
 of the same shape (transform functions, shadows). Others flip at 50% in animations and don't
 transition. Not yet: `transition-behavior: allow-discrete`, `@starting-style`, scroll/view timelines,
-`animation-composition`, `animation-range`, keyframe lists in `@media`, events (`animationend`...).
-Each tick restyles the whole tree (no incremental restyle yet).
+`animation-composition`, keyframe lists in `@media`, events (`animationend`...).
+`animation-range` and the other timeline properties parse, but only the document timeline runs.
 
 ## Resources the sheets ask for
 

@@ -15,8 +15,8 @@ if(VEYRA_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
-# Only what compiles so far: the rest of engine/css/src joins as each stage is rebuilt
-# (see docs/css-engine.md).
+# The engine library: every source under engine/css/src.
+# (see docs/architecture.md).
 add_library(veyra_css
   engine/css/src/values/keywords.gen.cc
   engine/css/src/properties/properties.gen.cc

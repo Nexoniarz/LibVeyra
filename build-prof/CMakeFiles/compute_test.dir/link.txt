@@ -1,1 +1,0 @@
-/etc/profiles/per-user/nexoniarz/bin/c++ -pg -O2 -fno-omit-frame-pointer -O3 -DNDEBUG -pg -Wl,--dependency-file=CMakeFiles/compute_test.dir/link.d CMakeFiles/compute_test.dir/engine/css/tests/compute_test.cc.o -o compute_test  libveyra_css.a

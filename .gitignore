@@ -1,4 +1,6 @@
 reference/
-build/
+build*/
 *.o
-build-rel/
+*.a
+gmon.out
+__pycache__/

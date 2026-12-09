@@ -1,1 +1,0 @@
-/etc/profiles/per-user/nexoniarz/bin/c++ -pg -O2 -fno-omit-frame-pointer -O3 -DNDEBUG -pg -Wl,--dependency-file=CMakeFiles/animation_test.dir/link.d CMakeFiles/animation_test.dir/engine/css/tests/animation_test.cc.o -o animation_test  libveyra_css.a

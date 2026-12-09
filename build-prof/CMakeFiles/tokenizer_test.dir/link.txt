@@ -1,1 +1,0 @@
-/etc/profiles/per-user/nexoniarz/bin/c++ -pg -O2 -fno-omit-frame-pointer -O3 -DNDEBUG -pg -Wl,--dependency-file=CMakeFiles/tokenizer_test.dir/link.d CMakeFiles/tokenizer_test.dir/engine/css/tests/tokenizer_test.cc.o -o tokenizer_test  libveyra_css.a
