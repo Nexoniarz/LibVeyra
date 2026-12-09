@@ -69,8 +69,11 @@ double opacity_of(const ComputedStyle &s)
 
 bool has_transform(const ComputedStyle &s)
 {
-    const Value &t = s.get(P::Transform);
-    return !(t.kind == ValueKind::Keyword && (t.id == V::None || t.id == V::Invalid));
+    for (P p : { P::Transform, P::Translate, P::Rotate, P::Scale, P::Perspective }) {
+        const Value &t = s.get(p);
+        if (!(t.kind == ValueKind::Keyword && (t.id == V::None || t.id == V::Invalid))) return true;
+    }
+    return false;
 }
 
 /* z-index of a box that forms a stacking context, or nullopt-like false */
@@ -84,9 +87,125 @@ bool forms_context(const ComputedStyle &s, long &z)
     if (opacity_of(s) < 1 || has_transform(s)) return true;
     const Value &f = s.get(P::Filter);
     if (!(f.kind == ValueKind::Keyword && (f.id == V::None || f.id == V::Invalid))) return true;
-    const Value &d = s.get(P::Display);
-    (void)d;
+    const Value &bm = s.get(P::MixBlendMode);
+    if (bm.kind == ValueKind::Keyword && bm.id != V::Normal) return true;
+    if (is_kw(s.get(P::Isolation), V::Isolate)) return true;
+    const Value &cp = s.get(P::ClipPath);
+    if (!(cp.kind == ValueKind::Keyword && (cp.id == V::None || cp.id == V::Invalid))) return true;
+    const Value &bf = s.get(P::BackdropFilter);
+    if (!(bf.kind == ValueKind::Keyword && (bf.id == V::None || bf.id == V::Invalid))) return true;
     return false;
+}
+
+
+bool kw_none(const Value &v) { return v.kind == ValueKind::Keyword && (v.id == V::None || v.id == V::Invalid); }
+
+std::shared_ptr<const std::vector<FilterOp>> filters_of(const Value &v, const Rgba &current)
+{
+    if (v.kind != ValueKind::List) return nullptr;
+    auto out = std::make_shared<std::vector<FilterOp>>();
+    for (const Value &f : v.items) {
+        FilterOp op;
+        if (f.kind == ValueKind::Url) { op.kind = FilterOp::Kind::Url; op.url = f.text; out->push_back(op); continue; }
+        if (f.kind != ValueKind::Function || f.items.empty()) continue;
+        const std::string &n = f.text;
+        const Value &a = f.items[0];
+        double amt = a.kind == ValueKind::Numeric ? (a.unit == Unit::Percentage ? a.number / 100 : a.number) : 1;
+        if (n == "blur") { op.kind = FilterOp::Kind::Blur; op.amount = a.kind == ValueKind::Numeric ? a.number : 0; }
+        else if (n == "brightness") { op.kind = FilterOp::Kind::Brightness; op.amount = amt; }
+        else if (n == "contrast") { op.kind = FilterOp::Kind::Contrast; op.amount = amt; }
+        else if (n == "grayscale") { op.kind = FilterOp::Kind::Grayscale; op.amount = std::min(1.0, amt); }
+        else if (n == "invert") { op.kind = FilterOp::Kind::Invert; op.amount = std::min(1.0, amt); }
+        else if (n == "opacity") { op.kind = FilterOp::Kind::Opacity; op.amount = std::min(1.0, amt); }
+        else if (n == "saturate") { op.kind = FilterOp::Kind::Saturate; op.amount = amt; }
+        else if (n == "sepia") { op.kind = FilterOp::Kind::Sepia; op.amount = std::min(1.0, amt); }
+        else if (n == "hue-rotate") {
+            op.kind = FilterOp::Kind::HueRotate;
+            double d = a.kind == ValueKind::Numeric ? a.number : 0;
+            op.amount = a.unit == Unit::Rad ? d * 180 / M_PI : a.unit == Unit::Grad ? d * 0.9 : a.unit == Unit::Turn ? d * 360 : d;
+        } else if (n == "drop-shadow") {
+            op.kind = FilterOp::Kind::DropShadow;
+            op.color = current;
+            double nums[3] = { 0, 0, 0 };
+            int k = 0;
+            for (const Value &part : a.items) {
+                if (part.kind == ValueKind::Numeric) { if (k < 3) nums[k++] = part.number; }
+                else { Rgba c; if (to_rgba(part, current, c)) op.color = c; }
+            }
+            op.dx = nums[0]; op.dy = nums[1]; op.blur = std::max(0.0, nums[2]);
+        } else continue;
+        out->push_back(op);
+    }
+    return out->empty() ? nullptr : out;
+}
+
+/* clip-path: the shape in absolute coordinates, or null (none, url, path(), unknown) */
+std::shared_ptr<const ClipShape> clip_shape_of(const LayoutBox &b)
+{
+    const Value &cp = b.style->get(P::ClipPath);
+    const Value *shape = &cp;
+    V box = V::BorderBox;
+    if (cp.kind == ValueKind::List && cp.items.size() == 2) { shape = &cp.items[0]; if (cp.items[1].kind == ValueKind::Keyword) box = cp.items[1].id; }
+    if (shape->kind != ValueKind::Function) return nullptr;
+    Rect ref = b.border;
+    if (box == V::MarginBox) ref = b.margin_box();
+    else if (box == V::PaddingBox) ref = { b.border.x + b.border_width.left, b.border.y + b.border_width.top, b.border.w - b.border_width.horizontal(), b.border.h - b.border_width.vertical() };
+    else if (box == V::ContentBox) ref = b.content();
+    auto out = std::make_shared<ClipShape>();
+    const std::string &n = shape->text;
+    const auto &it = shape->items;
+    auto lenv = [&](const Value &v, double base) { return px_of(v, base); };
+    if (n == "inset" && !it.empty()) {
+        const auto &sd = it[0].items;
+        double t = 0, r = 0, bt = 0, l = 0;
+        auto at = [&](size_t i, double base) { return i < sd.size() ? lenv(sd[i], base) : 0.0; };
+        if (sd.size() == 1) { t = r = bt = l = at(0, ref.h); r = at(0, ref.w); l = r; }
+        else if (sd.size() == 2) { t = bt = at(0, ref.h); r = l = at(1, ref.w); }
+        else if (sd.size() == 3) { t = at(0, ref.h); r = l = at(1, ref.w); bt = at(2, ref.h); }
+        else if (sd.size() == 4) { t = at(0, ref.h); r = at(1, ref.w); bt = at(2, ref.h); l = at(3, ref.w); }
+        out->kind = ClipShape::Kind::Inset;
+        out->rect = { ref.x + l, ref.y + t, std::max(0.0, ref.w - l - r), std::max(0.0, ref.h - t - bt) };
+        if (it.size() > 1) {
+            const auto &rd = it[1].items;
+            auto rr = [&](size_t i) { return i < rd.size() ? std::max(0.0, lenv(rd[i], ref.w)) : 0.0; };
+            double a = rr(0), bq = rd.size() > 1 ? rr(1) : a, c = rd.size() > 2 ? rr(2) : a, d = rd.size() > 3 ? rr(3) : bq;
+            out->radii = { a, a, bq, bq, c, c, d, d };
+        }
+        return out;
+    }
+    if ((n == "circle" && it.size() >= 2) || (n == "ellipse" && it.size() >= 3)) {
+        double ox, oy, oz;
+        resolve_origin(it.back(), ref, ox, oy, oz);
+        if (it.back().kind != ValueKind::List) { ox = ref.w / 2; oy = ref.h / 2; }
+        double cx = ox, cy = oy;
+        double left = cx, right = ref.w - cx, top = cy, bottom = ref.h - cy;
+        auto radius = [&](const Value &v, double base, double closest, double farthest) {
+            if (v.kind == ValueKind::Keyword) return v.id == V::ClosestSide ? closest : farthest;
+            return std::max(0.0, lenv(v, base));
+        };
+        out->kind = ClipShape::Kind::Ellipse;
+        if (n == "circle") {
+            double r = radius(it[0], std::sqrt((ref.w * ref.w + ref.h * ref.h) / 2), std::min(std::min(left, right), std::min(top, bottom)),
+                              std::max(std::max(left, right), std::max(top, bottom)));
+            out->rx = out->ry = r;
+        } else {
+            out->rx = radius(it[0], ref.w, std::min(left, right), std::max(left, right));
+            out->ry = radius(it[1], ref.h, std::min(top, bottom), std::max(top, bottom));
+        }
+        out->cx = ref.x + cx; out->cy = ref.y + cy;
+        out->rect = { out->cx - out->rx, out->cy - out->ry, 2 * out->rx, 2 * out->ry };
+        return out;
+    }
+    if (n == "polygon" && it.size() >= 2) {
+        out->kind = ClipShape::Kind::Polygon;
+        out->evenodd = it[0].kind == ValueKind::Keyword && it[0].id == V::Evenodd;
+        for (size_t i = 1; i < it.size(); i++)
+            if (it[i].kind == ValueKind::Pair && it[i].items.size() == 2)
+                out->points.push_back({ ref.x + lenv(it[i].items[0], ref.w), ref.y + lenv(it[i].items[1], ref.h) });
+        out->rect = ref;
+        return out;
+    }
+    return nullptr;
 }
 
 CornerRadii radii_of(const LayoutBox &b)
@@ -536,8 +655,33 @@ struct Painter {
     {
         double op = b.style ? opacity_of(*b.style) : 1;
         if (op < 1) { PaintItem o; o.kind = Kind::PushOpacity; o.opacity = op; push(o); }
+        Matrix tm, pm;
+        bool has_tm = b.style && !b.anonymous && transform_matrix(*b.style, b.border, tm);
+        if (has_tm) { PaintItem o; o.kind = Kind::PushTransform; o.matrix = tm; push(o); }
+        bool has_blend = false, has_clip_shape = false, has_filter = false;
+        if (b.style && !b.anonymous) {
+            const Value &bm = b.style->get(P::MixBlendMode);
+            if (bm.kind == ValueKind::Keyword && bm.id != V::Normal) {
+                PaintItem o; o.kind = Kind::PushBlend; o.blend = std::string(value_name(bm.id)); push(o);
+                has_blend = true;
+            }
+            if (std::shared_ptr<const ClipShape> cs = kw_none(b.style->get(P::ClipPath)) ? nullptr : clip_shape_of(b)) {
+                PaintItem o; o.kind = Kind::PushShapeClip; o.shape = cs; push(o);
+                has_clip_shape = true;
+            }
+            Rgba cur = style_color(*b.style, P::Color);
+            if (auto f = filters_of(b.style->get(P::Filter), cur)) {
+                PaintItem o; o.kind = Kind::PushFilter; o.filters = f; push(o);
+                has_filter = true;
+            }
+            if (auto f = filters_of(b.style->get(P::BackdropFilter), cur)) {
+                PaintItem o; o.kind = Kind::BackdropFilter; o.filters = f; o.rect = b.border; o.radii = radii_of(b); push(o);
+            }
+        }
         std::vector<PaintItem> outlines;
         decoration(b, &outlines);
+        bool has_pm = b.style && !b.anonymous && perspective_matrix(*b.style, b.border, pm);
+        if (has_pm) { PaintItem o; o.kind = Kind::PushTransform; o.matrix = pm; push(o); }
 
         std::vector<Layered> layers;
         collect(b, layers);
@@ -555,7 +699,12 @@ struct Painter {
         for (const Layered &l : layers)
             if (l.z > 0) context(*l.box, inner, false);
         if (cl) pop_clip();
+        if (has_pm) { PaintItem o; o.kind = Kind::PopTransform; push(o); }
         for (PaintItem &o : outlines) push(std::move(o));
+        if (has_filter) { PaintItem o; o.kind = Kind::PopFilter; push(o); }
+        if (has_clip_shape) { PaintItem o; o.kind = Kind::PopClip; push(o); }
+        if (has_blend) { PaintItem o; o.kind = Kind::PopBlend; push(o); }
+        if (has_tm) { PaintItem o; o.kind = Kind::PopTransform; push(o); }
         if (op < 1) { PaintItem o; o.kind = Kind::PopOpacity; push(o); }
     }
 };

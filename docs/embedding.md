@@ -68,7 +68,14 @@ CSS painting order: `FillRect` (with corner radii), `Border` (per side width, st
 `TextDecoration` (the line rectangles, propagated from ancestors), `Image` and `Gradient` (one item per background layer, bottom layer first: the tile rectangle, repeat per axis, spacing for `space`, clipped to `rect` and its radii; gradients come resolved to geometry and sRGB stops, to interpolate in premultiplied sRGB), `PushClip`/`PopClip` (overflow), `PushOpacity`/
 `PopOpacity`, `Outline`. Colors are sRGB bytes; lab, oklch, display-p3 and the other CSS color
 spaces are converted. Stacking order follows z-index, positioned boxes and opacity contexts.
-`build_display_list(root, sizer)` takes an optional callback that returns a background image's natural size, which `auto`, `cover` and `contain` need. A host renders the list with any 2D library: fill, stroke, draw text, clip, a group alpha.
+`build_display_list(root, sizer)` takes an optional callback that returns a background image's natural size, which `auto`, `cover` and `contain` need. Transforms, filters, blends and clip-paths are bracketed pairs: `PushTransform`/`PopTransform`
+(a 4x4 column-major matrix in the coordinates of the items already drawn, origin applied; boxes with
+`perspective` push the perspective matrix around their children; there is no preserve-3d depth
+sorting), `PushFilter`/`PopFilter` (blur, brightness, contrast, grayscale, hue-rotate, invert,
+opacity, saturate, sepia, drop-shadow, url), `BackdropFilter` (applied to what is behind the box),
+`PushBlend`/`PopBlend` (`mix-blend-mode`), `PushShapeClip`/`PopClip` (`clip-path`: inset, circle,
+ellipse, polygon; `path()` and `url()` are not clipped). `transform_matrix()` and
+`transformed_bounds()` in `paint/transform.h` give hosts what hit testing needs. A host renders the list with any 2D library: fill, stroke, draw text, clip, a group alpha.
 
 ## Speed notes
 

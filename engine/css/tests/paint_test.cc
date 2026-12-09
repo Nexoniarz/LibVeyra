@@ -39,6 +39,14 @@ std::string ops(const DisplayList &dl)
         case PaintItem::Kind::Gradient: o += "G"; break;
         case PaintItem::Kind::PushClip: o += "C("; break;
         case PaintItem::Kind::PopClip: o += "C)"; break;
+        case PaintItem::Kind::PushTransform: o += "X("; break;
+        case PaintItem::Kind::PopTransform: o += "X)"; break;
+        case PaintItem::Kind::PushFilter: o += "f("; break;
+        case PaintItem::Kind::PopFilter: o += "f)"; break;
+        case PaintItem::Kind::BackdropFilter: o += "k"; break;
+        case PaintItem::Kind::PushBlend: o += "b("; break;
+        case PaintItem::Kind::PopBlend: o += "b)"; break;
+        case PaintItem::Kind::PushShapeClip: o += "P("; break;
         case PaintItem::Kind::PushOpacity: o += "O("; break;
         case PaintItem::Kind::PopOpacity: o += "O)"; break;
         case PaintItem::Kind::Outline: o += "L"; break;
@@ -273,6 +281,150 @@ int main()
         near("space starts at the edge", dl.items[0].tile.x, 0);
         Doc e(B0 "<div style=\"width:100px;height:100px;background:url(a.png) 0 0 / 30px 30px round\"></div></body>", 800, kCss);
         near("round stretches to fit", paint(e).items[0].tile.w, 100.0 / 3, 0.01);
+    }
+
+    /* transforms */
+    {
+        Doc d(B0 "<div style=\"width:100px;height:50px;background:red;transform:translate(10px,20px)\"></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        is("transform wraps the box", ops(dl), "X( F:ff0000 X)");
+        const Matrix &m = dl.items[0].matrix;
+        double x, y;
+        m.map(0, 0, x, y);
+        near("translate x", x, 10); near("translate y", y, 20);
+        if (!m.is_2d()) { fail++; std::printf("FAIL translate is 2d\n"); }
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:50px;background:red;transform:rotate(90deg)\"></div></body>", 800, kCss);
+        Matrix m = paint(d).items[0].matrix;
+        double x, y;
+        m.map(50, 25, x, y);
+        near("the center is a fixed point (origin 50% 50%)", x, 50); near("center y", y, 25);
+        m.map(100, 25, x, y);
+        near("90deg: the right middle goes to the bottom middle, x", x, 50, 1e-9); near("y", y, 75, 1e-9);
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:100px;background:red;transform:scale(2);transform-origin:left top\"></div></body>", 800, kCss);
+        Matrix m = paint(d).items[0].matrix;
+        double x, y;
+        m.map(10, 10, x, y);
+        near("scale about the top-left", x, 20); near("scale y", y, 20);
+    }
+    {
+        Doc d(B0 "<div style=\"width:200px;height:100px;background:red;transform:translateX(50%) translateY(-10px)\"></div></body>", 800, kCss);
+        Matrix m = paint(d).items[0].matrix;
+        double x, y;
+        m.map(0, 0, x, y);
+        near("percent translate uses the border box", x, 100); near("translateY", y, -10);
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:100px;background:red;translate:10px 5px;rotate:180deg;scale:2\"></div></body>", 800, kCss);
+        Matrix m = paint(d).items[0].matrix;
+        double x, y;
+        m.map(50, 50, x, y);
+        near("individual properties: center moves by the translate", x, 60); near("center y", y, 55);
+        m.map(0, 0, x, y);
+        near("rotated 180 and doubled about the center", x, 60 + 100, 1e-9); near("corner y", y, 55 + 100, 1e-9);
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:100px;background:red;transform:skewX(45deg);transform-origin:0 0\"></div></body>", 800, kCss);
+        Matrix m = paint(d).items[0].matrix;
+        double x, y;
+        m.map(0, 10, x, y);
+        near("skewX shifts x by y*tan", x, 10, 1e-9);
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:100px;background:red;transform:matrix(1,0,0,1,7,8)\"></div></body>", 800, kCss);
+        Matrix m = paint(d).items[0].matrix;
+        double x, y;
+        m.map(0, 0, x, y);
+        near("matrix e", x, 7); near("matrix f", y, 8);
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:100px;background:red;transform:rotateY(60deg)\"></div></body>", 800, kCss);
+        Matrix m = paint(d).items[0].matrix;
+        if (m.is_2d()) { fail++; std::printf("FAIL rotateY is 3d\n"); }
+        double x, y;
+        m.map(100, 50, x, y);
+        near("rotateY 60 flattens x to cos", x, 50 + 50 * 0.5, 1e-9);
+    }
+    {
+        Doc d(B0 "<div style=\"perspective:100px;width:200px;height:100px\"><div style=\"width:100px;height:100px;background:red;transform:translateZ(50px)\"></div></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        is("perspective wraps the children, the child has its own transform", ops(dl), "X( X( F:ff0000 X) X)");
+        Matrix total = dl.items[0].matrix * dl.items[1].matrix;
+        double x, y;
+        total.map(0, 0, x, y);
+        /* a point at z=50 with perspective 100 about (100,50) moves away from the origin by factor 2 */
+        near("z toward the viewer enlarges about the perspective origin", x, 100 + (0 - 100) * 2, 1e-9);
+    }
+    {
+        Doc d(B0 "<div style=\"width:10px;height:10px;transform:none;background:red\"></div></body>", 800, kCss);
+        is("transform none paints no wrapper", ops(paint(d)), "F:ff0000");
+    }
+    {
+        Doc d(B0 "<div style=\"width:20px;height:20px;transform:translate(2em,10%)\"></div></body>", 800, kCss);
+        (void)d;
+        Doc e(B0 "<div style=\"width:20px;height:40px;background:red;transform:translate(2em,10%)\"></div></body>", 800, kCss);
+        Matrix m = paint(e).items[0].matrix;
+        double x, y;
+        m.map(0, 0, x, y);
+        near("em in a transform", x, 32); near("percent of the height", y, 4);
+        Rect r = transformed_bounds(m, { 0, 0, 20, 40 });
+        near("bounds", r.x, 32);
+    }
+
+    /* filter, backdrop-filter, blend, clip-path */
+    {
+        Doc d(B0 "<div style=\"width:10px;height:10px;background:red;filter:blur(4px) brightness(150%) drop-shadow(2px 3px 4px blue) hue-rotate(0.5turn)\"></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        is("filter wraps the box", ops(dl), "f( F:ff0000 f)");
+        const auto &f = *dl.items[0].filters;
+        near("four ops", double(f.size()), 4);
+        near("blur px", f[0].amount, 4); near("brightness", f[1].amount, 1.5);
+        near("shadow dx", f[2].dx, 2); near("shadow blur", f[2].blur, 4); is("shadow color", hex(f[2].color), "0000ff");
+        near("hue half turn", f[3].amount, 180);
+    }
+    {
+        Doc d(B0 "<div style=\"width:10px;height:10px;backdrop-filter:blur(2px);border-radius:3px\"></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        is("backdrop filter item", ops(dl), "k");
+        near("its rect", dl.items[0].rect.w, 10); near("radii", dl.items[0].radii.tl_x, 3);
+    }
+    {
+        Doc d(B0 "<div style=\"width:10px;height:10px;background:red;mix-blend-mode:multiply\"></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        is("blend wraps the box", ops(dl), "b( F:ff0000 b)");
+        is("blend name", dl.items[0].blend, "multiply");
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:50px;background:red;clip-path:inset(5px 10px round 4px)\"></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        is("clip-path wraps the box", ops(dl), "P( F:ff0000 C)");
+        const ClipShape &c = *dl.items[0].shape;
+        near("inset x", c.rect.x, 10); near("inset y", c.rect.y, 5); near("inset w", c.rect.w, 80); near("inset h", c.rect.h, 40);
+        near("inset radius", c.radii.tl_x, 4);
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:100px;background:red;clip-path:circle(50% at 25% 75%)\"></div></body>", 800, kCss);
+        ClipShape c = *paint(d).items[0].shape;
+        near("circle cx", c.cx, 25); near("circle cy", c.cy, 75); near("50% of the reference radius", c.rx, 50);
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:100px;background:red;clip-path:circle(closest-side at 20px 50px)\"></div></body>", 800, kCss);
+        near("closest-side", paint(d).items[0].shape->rx, 20);
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:60px;background:red;clip-path:polygon(evenodd, 0 0, 100% 0, 50% 100%)\"></div></body>", 800, kCss);
+        ClipShape c = *paint(d).items[0].shape;
+        near("3 points", double(c.points.size()), 3); near("second x", c.points[1].first, 100); near("third y", c.points[2].second, 60);
+        if (!c.evenodd) { fail++; std::printf("FAIL evenodd\n"); }
+    }
+    {
+        Doc d(B0 "<div style=\"width:100px;height:60px;background:red;clip-path:ellipse(30px 10px) content-box;padding:10px\"></div></body>", 800, kCss);
+        ClipShape c = *paint(d).items[0].shape;
+        near("ellipse in the content box", c.cx, 10 + 50);
+        near("rx", c.rx, 30);
     }
     /* colors in other spaces */
     {

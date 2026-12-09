@@ -251,6 +251,162 @@ Maybe transform_function(Stream &s, const Context &c)
     return v;
 }
 
+Maybe transform_origin(Stream &s, const Context &c);
+
+/* <basic-shape>: inset() circle() ellipse() polygon() path(), as Function(text = name, items per shape):
+   inset: [lengths List] [radii List]?   circle: radius, position   ellipse: rx, ry, position
+   polygon: fill-rule keyword, then one Pair per point   path: fill-rule keyword, the path String */
+Maybe basic_shape(Stream &s, const Context &c)
+{
+    const Token &t = s.peek();
+    if (t.type != TokenType::Function)
+        return std::nullopt;
+    std::string name;
+    for (char ch : t.value) name.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+    if (name != "inset" && name != "circle" && name != "ellipse" && name != "polygon" && name != "path")
+        return std::nullopt;
+    Stream in = s.block();
+    in.consume_ws();
+    Value v;
+    v.kind = ValueKind::Function;
+    v.text = name;
+    auto radius = [&]() -> Maybe {
+        if (Maybe k = consume_ident_of(in, V::ClosestSide, V::FarthestSide))
+            return k;
+        return lp(in, c, kNonNeg);
+    };
+    auto position = [&]() -> bool {
+        if (Maybe at = consume_ident_of(in, V::At)) {
+            Maybe pos = transform_origin(in, c);
+            if (!pos) return false;
+            v.items.push_back(std::move(*pos));
+        } else {
+            v.items.push_back(Value::keyword(V::None));
+        }
+        return true;
+    };
+    auto fill_rule = [&]() -> bool {
+        Maybe r = consume_ident_of(in, V::Nonzero, V::Evenodd);
+        if (r) { if (!consume_comma(in)) return false; v.items.push_back(std::move(*r)); }
+        else v.items.push_back(Value::keyword(V::Nonzero));
+        return true;
+    };
+    if (name == "inset") {
+        std::vector<Value> sides;
+        while (sides.size() < 4) { Maybe l = lp(in, c, kAll); if (!l) break; sides.push_back(std::move(*l)); }
+        if (sides.empty()) return std::nullopt;
+        v.items.push_back(Value::list(ValueKind::List, std::move(sides)));
+        if (consume_ident_of(in, V::Round)) {
+            std::vector<Value> radii;
+            while (radii.size() < 4) { Maybe l = lp(in, c, kNonNeg); if (!l) break; radii.push_back(std::move(*l)); }
+            if (radii.empty()) return std::nullopt;
+            v.items.push_back(Value::list(ValueKind::List, std::move(radii)));
+        }
+    } else if (name == "circle") {
+        Maybe r = radius();
+        v.items.push_back(r ? std::move(*r) : Value::keyword(V::FarthestSide));
+        if (!position()) return std::nullopt;
+    } else if (name == "ellipse") {
+        Maybe a = radius();
+        Maybe b = a ? radius() : std::nullopt;
+        if (a && !b) return std::nullopt;
+        v.items.push_back(a ? std::move(*a) : Value::keyword(V::FarthestSide));
+        v.items.push_back(b ? std::move(*b) : Value::keyword(V::FarthestSide));
+        if (!position()) return std::nullopt;
+    } else if (name == "polygon") {
+        if (!fill_rule()) return std::nullopt;
+        for (;;) {
+            Maybe x = lp(in, c, kAll), y = x ? lp(in, c, kAll) : std::nullopt;
+            if (!x || !y) return std::nullopt;
+            v.items.push_back(Value::pair(std::move(*x), std::move(*y), true));
+            if (!consume_comma(in)) break;
+        }
+    } else {
+        if (!fill_rule()) return std::nullopt;
+        Maybe str = consume_string(in);
+        if (!str) return std::nullopt;
+        v.items.push_back(std::move(*str));
+    }
+    in.consume_ws();
+    if (!in.at_end())
+        return std::nullopt;
+    s.consume_ws();
+    return v;
+}
+
+/* clip-path: none | <url> | <basic-shape> || <geometry-box> */
+Maybe clip_path(Stream &s, const Context &c)
+{
+    if (Maybe k = consume_ident_of(s, V::None))
+        return k;
+    if (Maybe u = consume_url(s))
+        return u;
+    Maybe shape = basic_shape(s, c);
+    Maybe box = consume_ident_of(s, V::MarginBox, V::BorderBox, V::PaddingBox, V::ContentBox, V::FillBox, V::StrokeBox, V::ViewBox);
+    if (!shape && !box) {
+        return std::nullopt;
+    }
+    if (!shape) return box;
+    if (!box) {
+        box = consume_ident_of(s, V::MarginBox, V::BorderBox, V::PaddingBox, V::ContentBox, V::FillBox, V::StrokeBox, V::ViewBox);
+    }
+    if (!box) return shape;
+    return Value::list(ValueKind::List, { std::move(*shape), std::move(*box) });
+}
+
+/* none | [ <filter-function> | <url> ]+ ; a function is Function(text = lowercase name, items = its arguments) */
+Maybe filter_list(Stream &s, const Context &c)
+{
+    if (Maybe k = consume_ident_of(s, V::None))
+        return k;
+    std::vector<Value> fns;
+    for (;;) {
+        if (Maybe u = consume_url(s)) { fns.push_back(std::move(*u)); continue; }
+        const Token &t = s.peek();
+        if (t.type != TokenType::Function)
+            break;
+        std::string name;
+        for (char ch : t.value) name.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+        V fn = t.id;
+        Maybe arg;
+        std::vector<Value> args;
+        enum { Length, Amount, Angle, Shadow } kind;
+        if (name == "blur") kind = Length;
+        else if (name == "hue-rotate") kind = Angle;
+        else if (name == "drop-shadow") kind = Shadow;
+        else if (name == "brightness" || name == "contrast" || name == "grayscale" || name == "invert" ||
+                 name == "opacity" || name == "saturate" || name == "sepia") kind = Amount;
+        else
+            return std::nullopt;
+        Stream inner = s.block();
+        inner.consume_ws();
+        switch (kind) {
+        case Length: arg = inner.at_end() ? Maybe(Value::numeric(0, Unit::Px)) : consume_length(inner, c, kNonNeg); break;
+        case Angle: arg = inner.at_end() ? Maybe(Value::numeric(0, Unit::Deg)) : consume_angle(inner, c, UnitlessQuirk::Allow); break;
+        case Shadow: arg = inner.at_end() ? std::nullopt : shadow(inner, c, true); break;
+        case Amount:
+            if (inner.at_end()) { arg = Value::numeric(1, Unit::Number); break; }
+            arg = consume_number(inner, c, kNonNeg);
+            if (!arg) arg = consume_percent(inner, c, kNonNeg);
+            break;
+        }
+        inner.consume_ws();
+        if (!arg || !inner.at_end())
+            return std::nullopt;
+        args.push_back(std::move(*arg));
+        Value v;
+        v.kind = ValueKind::Function;
+        v.id = fn;
+        v.text = name;
+        v.items = std::move(args);
+        s.consume_ws();
+        fns.push_back(std::move(v));
+    }
+    if (fns.empty())
+        return std::nullopt;
+    return Value::list(ValueKind::List, std::move(fns));
+}
+
 Maybe easing(Stream &s, const Context &c)
 {
     if (Maybe k = consume_ident_of(s, V::Linear, V::Ease, V::EaseIn, V::EaseOut, V::EaseInOut, V::StepStart,
@@ -798,6 +954,75 @@ Maybe text_decoration_line(Stream &s)
     return Value::list(ValueKind::List, std::move(items));
 }
 
+/* translate: none | <length-percentage> [ <length-percentage> <length>? ]? (a List) */
+Maybe translate_property(Stream &s, const Context &c)
+{
+    if (Maybe k = consume_ident_of(s, V::None))
+        return k;
+    std::vector<Value> items;
+    Maybe x = lp(s, c, kAll);
+    if (!x)
+        return std::nullopt;
+    items.push_back(std::move(*x));
+    if (Maybe y = lp(s, c, kAll)) {
+        items.push_back(std::move(*y));
+        if (Maybe z = consume_length(s, c, kAll))
+            items.push_back(std::move(*z));
+    }
+    return Value::list(ValueKind::List, std::move(items));
+}
+
+/* rotate: none | <angle> | [ x | y | z | <number>{3} ] && <angle> (a List: the axis, then the angle) */
+Maybe rotate_property(Stream &s, const Context &c)
+{
+    if (Maybe k = consume_ident_of(s, V::None))
+        return k;
+    std::vector<Value> axis;
+    Maybe angle = consume_angle(s, c, UnitlessQuirk::Allow);
+    if (!angle) {
+        if (Maybe k = consume_ident_of(s, V::X, V::Y, V::Z)) {
+            axis.push_back(std::move(*k));
+        } else {
+            for (int i = 0; i < 3; i++) {
+                Maybe n = consume_number(s, c, kAll);
+                if (!n)
+                    return std::nullopt;
+                axis.push_back(std::move(*n));
+            }
+        }
+        angle = consume_angle(s, c, UnitlessQuirk::Allow);
+        if (!angle)
+            return std::nullopt;
+    } else if (Maybe k = consume_ident_of(s, V::X, V::Y, V::Z)) {
+        axis.push_back(std::move(*k));
+    } else {
+        size_t at = s.save();
+        Maybe a = consume_number(s, c, kAll), b = consume_number(s, c, kAll), d = consume_number(s, c, kAll);
+        if (a && b && d) { axis.push_back(std::move(*a)); axis.push_back(std::move(*b)); axis.push_back(std::move(*d)); }
+        else s.restore(at);
+    }
+    axis.push_back(std::move(*angle));
+    return Value::list(ValueKind::List, std::move(axis));
+}
+
+/* scale: none | [ <number> | <percentage> ]{1,3} (a List) */
+Maybe scale_property(Stream &s, const Context &c)
+{
+    if (Maybe k = consume_ident_of(s, V::None))
+        return k;
+    std::vector<Value> items;
+    while (items.size() < 3) {
+        Maybe n = consume_number(s, c, kAll);
+        if (!n) n = consume_percent(s, c, kAll);
+        if (!n)
+            break;
+        items.push_back(std::move(*n));
+    }
+    if (items.empty())
+        return std::nullopt;
+    return Value::list(ValueKind::List, std::move(items));
+}
+
 /* grid-template-areas: none | <string>+ */
 Maybe grid_template_areas(Stream &s)
 {
@@ -862,6 +1087,23 @@ Maybe parse_longhand(PropertyId id, Stream &s, const Context &ctx, LocalContext 
         return list_style_type(s);
     if (id == P::GridTemplateAreas)
         return grid_template_areas(s);
+    if (id == P::Filter || id == P::BackdropFilter)
+        return filter_list(s, ctx);
+    if (id == P::ClipPath)
+        return clip_path(s, ctx);
+    if (id == P::Translate)
+        return translate_property(s, ctx);
+    if (id == P::Rotate)
+        return rotate_property(s, ctx);
+    if (id == P::Scale)
+        return scale_property(s, ctx);
+    if (id == P::Perspective) {
+        if (Maybe k = consume_ident_of(s, V::None))
+            return k;
+        return consume_length(s, ctx, kNonNeg);
+    }
+    if (id == P::PerspectiveOrigin)
+        return transform_origin(s, ctx);
     /* before the keyword path: `auto auto` and `min-content 1fr` start with a keyword */
     if (id == P::GridTemplateColumns || id == P::GridTemplateRows) {
         if (Maybe k = consume_ident_of(s, V::None))

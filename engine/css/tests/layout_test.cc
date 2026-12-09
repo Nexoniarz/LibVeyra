@@ -605,6 +605,13 @@ int main()
         Doc d(std::string(BODY0) + "<div id=g style=\"display:inline-grid;grid-template-columns:30px 40px\"><div></div><div></div></div></body>");
         near("inline-grid shrinks to its tracks", d.get("g")->border.w, 70);
     }
+
+    /* transformed boxes contain absolute descendants */
+    {
+        Doc d(std::string(BODY0) + "<div id=t style=\"margin:50px;width:100px;height:100px;rotate:5deg\"><div id=a style=\"position:absolute;left:0;top:0;width:10px;height:10px\"></div></div></body>");
+        near("abs box is placed against the rotated parent", d.get("a")->border.x, 50);
+        near("y", d.get("a")->border.y, 50);
+    }
     {
         /* 2,000 paragraphs of 60 words in a 600px column */
         std::string html = "<body><div id=col style=\"width:600px\">";

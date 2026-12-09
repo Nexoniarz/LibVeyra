@@ -147,8 +147,12 @@ bool creates_cb(const ComputedStyle &s)
 {
     const Value &p = s.get(P::Position);
     if (p.kind == ValueKind::Keyword && p.id != V::Static) return true;
-    const Value &t = s.get(P::Transform);
-    return !(t.kind == ValueKind::Keyword && (t.id == V::None || t.id == V::Invalid));
+    /* transform, the individual transform properties, perspective and filter make boxes' containing block */
+    for (P q : { P::Transform, P::Translate, P::Rotate, P::Scale, P::Perspective, P::Filter, P::BackdropFilter }) {
+        const Value &t = s.get(q);
+        if (!(t.kind == ValueKind::Keyword && (t.id == V::None || t.id == V::Invalid))) return true;
+    }
+    return false;
 }
 
 bool establishes_bfc(const ComputedStyle &s)
