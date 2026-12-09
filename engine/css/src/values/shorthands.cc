@@ -730,6 +730,110 @@ bool font_synthesis_shorthand(PropertyId sh, Stream &s, const Context &, std::ve
     return true;
 }
 
+/* animation-range: [ <start> <end>? ]# */
+bool animation_range_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    LocalContext local;
+    std::vector<Value> starts, ends;
+    for (;;) {
+        Maybe a = parse_longhand(P::AnimationRangeStart, s, c, local);
+        if (!a)
+            return false;
+        size_t at = s.save();
+        Maybe b = parse_longhand(P::AnimationRangeEnd, s, c, local);
+        if (!b) {
+            s.restore(at);
+            /* a lone named range ends at the same name's 100% */
+            const Value *name = a->kind == ValueKind::Keyword && a->id != V::Normal ? &*a
+                                : (a->kind == ValueKind::List && !a->items.empty() ? &a->items[0] : nullptr);
+            if (name && name->kind == ValueKind::Keyword)
+                b = Value::list(ValueKind::List, { Value::keyword(name->id), Value::numeric(100, Unit::Percentage) });
+            else
+                b = Value::keyword(V::Normal);
+        }
+        starts.push_back(std::move(*a));
+        ends.push_back(std::move(*b));
+        if (!consume_comma(s))
+            break;
+    }
+    add_longhand(out, P::AnimationRangeStart, sh, Value::list(ValueKind::CommaList, std::move(starts)));
+    add_longhand(out, P::AnimationRangeEnd, sh, Value::list(ValueKind::CommaList, std::move(ends)));
+    return true;
+}
+
+/* position-try: <'position-try-order'>? <'position-try-fallbacks'> */
+bool position_try_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    LocalContext local;
+    Maybe order = parse_longhand(P::PositionTryOrder, s, c, local);
+    Maybe fb = parse_longhand(P::PositionTryFallbacks, s, c, local);
+    if (!fb)
+        return false;
+    add_longhand(out, P::PositionTryOrder, sh, order ? std::move(*order) : Value::keyword(V::Normal));
+    add_longhand(out, P::PositionTryFallbacks, sh, std::move(*fb));
+    return true;
+}
+
+/* offset: [ <position>? [ <path> [ <distance> || <rotate> ]? ]? ]! [ / <anchor> ]? */
+bool offset_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    LocalContext local;
+    Maybe pos = parse_longhand(P::OffsetPosition, s, c, local);
+    Maybe path = parse_longhand(P::OffsetPath, s, c, local);
+    Maybe dist, rot;
+    if (path) {
+        for (int i = 0; i < 2; i++) {
+            if (!dist && (dist = parse_longhand(P::OffsetDistance, s, c, local))) continue;
+            if (!rot && (rot = parse_longhand(P::OffsetRotate, s, c, local))) continue;
+            break;
+        }
+    }
+    if (!pos && !path)
+        return false;
+    Maybe anchor;
+    if (consume_slash(s)) {
+        anchor = parse_longhand(P::OffsetAnchor, s, c, local);
+        if (!anchor)
+            return false;
+    }
+    add_longhand(out, P::OffsetPosition, sh, pos ? std::move(*pos) : Value::keyword(V::Normal));
+    add_longhand(out, P::OffsetPath, sh, path ? std::move(*path) : Value::keyword(V::None));
+    add_longhand(out, P::OffsetDistance, sh, dist ? std::move(*dist) : Value::numeric(0, Unit::Px));
+    add_longhand(out, P::OffsetRotate, sh, rot ? std::move(*rot) : Value::keyword(V::Auto));
+    add_longhand(out, P::OffsetAnchor, sh, anchor ? std::move(*anchor) : Value::keyword(V::Auto));
+    return true;
+}
+
+/* columns: [ <column-width> || <column-count> ] [ / <column-height> ]?: `auto` may stand for either */
+bool columns_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    LocalContext local;
+    Maybe width, count;
+    int autos = 0;
+    for (int i = 0; i < 2 && !s.at_end(); i++) {
+        if (Maybe a = consume_ident_of(s, V::Auto)) { autos++; continue; }
+        if (!width && (width = consume_length(s, c, ValueRange::NonNegative))) continue;
+        if (!count && (count = consume_integer(s, c, 1))) continue;
+        break;
+    }
+    int given = (width ? 1 : 0) + (count ? 1 : 0) + autos;
+    if (given == 0 || given > 2 || autos > 2 || (width && count && autos))
+        return false;
+    if (!width) width = Value::keyword(V::Auto);
+    if (!count) count = Value::keyword(V::Auto);
+    Maybe height;
+    if (consume_slash(s)) {
+        height = parse_longhand(P::ColumnHeight, s, c, local);
+        if (!height)
+            return false;
+    }
+    add_longhand(out, P::ColumnWidth, sh, std::move(*width));
+    add_longhand(out, P::ColumnCount, sh, std::move(*count));
+    add_longhand(out, P::ColumnHeight, sh, height ? std::move(*height) : Value::keyword(V::Auto));
+    add_longhand(out, P::ColumnWrap, sh, Value::keyword(V::Auto));
+    return true;
+}
+
 bool container_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
 {
     LocalContext local;
@@ -1056,7 +1160,10 @@ bool parse_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Lon
     case P::Container: return container_shorthand(sh, s, c, out);
     case P::FontSynthesis: return font_synthesis_shorthand(sh, s, c, out);
     case P::FontVariant: return font_variant_shorthand(sh, s, c, out);
-    case P::Columns: return any_order(sh, s, c, { { P::ColumnWidth, { P::ColumnWidth } }, { P::ColumnCount, { P::ColumnCount } } }, out);
+    case P::Columns: return columns_shorthand(sh, s, c, out);
+    case P::AnimationRange: return animation_range_shorthand(sh, s, c, out);
+    case P::PositionTry: return position_try_shorthand(sh, s, c, out);
+    case P::Offset: return offset_shorthand(sh, s, c, out);
     case P::ContainIntrinsicSize: return two_values(sh, s, c, out);
     case P::WebkitTextStroke:
         return any_order(sh, s, c, { { P::WebkitTextStrokeWidth, { P::WebkitTextStrokeWidth } }, { P::WebkitTextStrokeColor, { P::WebkitTextStrokeColor } } }, out);
@@ -1093,7 +1200,7 @@ bool shorthand_supported(PropertyId id)
         P::Transition, P::Animation, P::TextDecoration, P::ListStyle, P::BorderClip, P::BorderTopRadius,
         P::BorderRightRadius, P::BorderBottomRadius, P::BorderLeftRadius, P::MinSize, P::MaxSize, P::TextSpacing,
         P::WhiteSpace, P::TextWrap, P::GridTemplate, P::Grid, P::Container, P::FontVariant, P::Columns,
-        P::ContainIntrinsicSize, P::FontSynthesis, P::WebkitTextStroke, P::All, P::GridRow, P::GridColumn, P::GridArea, P::BackgroundPosition, P::MaskPosition, P::Mask, P::BorderImage,
+        P::ContainIntrinsicSize, P::FontSynthesis, P::AnimationRange, P::PositionTry, P::Offset, P::WebkitTextStroke, P::All, P::GridRow, P::GridColumn, P::GridArea, P::BackgroundPosition, P::MaskPosition, P::Mask, P::BorderImage,
     };
     return std::find(std::begin(kList), std::end(kList), id) != std::end(kList);
 }

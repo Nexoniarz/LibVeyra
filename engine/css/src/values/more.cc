@@ -471,6 +471,7 @@ Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
         return range_offset(s, c, named);
     }
     case P::PositionTryFallbacks: return position_try_fallbacks(s);
+    case P::PositionTryOrder: return take(s, { "normal", "most-width", "most-height", "most-block-size", "most-inline-size" });
     case P::PositionVisibility: {
         if (Maybe k = take(s, { "always" })) return k;
         return keyword_set(s, { "anchors-valid", "anchor-valid", "anchors-visible", "anchor-visible", "no-overflow" });

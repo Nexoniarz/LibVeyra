@@ -495,6 +495,55 @@ Maybe easing(Stream &s, const Context &c)
     return std::nullopt;
 }
 
+Maybe image(Stream &s, const Context &c);
+
+/* image(), image-set(), cross-fade(), light-dark() and paint(): checked, then kept as their source */
+bool valid_image_function(const std::string &name, Stream in, const Context &c)
+{
+    auto color = [&](Stream &t) { return consume_color(t, c).has_value(); };
+    auto img = [&](Stream &t) {
+        size_t at = t.save();
+        if (image(t, c)) return true;
+        t.restore(at);
+        return consume_string(t).has_value();
+    };
+    if (name == "paint") {
+        if (!consume_ident(in)) return false;
+        while (!in.at_end()) { if (!consume_comma(in)) return false; in.consume_ws(); while (!in.at_end() && !(in.peek().type == TokenType::Comma)) in.consume(); }
+        return true;
+    }
+    if (name == "element" || name == "-webkit-canvas")
+        return !in.at_end();
+    if (name == "image") {
+        if (in.at_end()) return false;
+        Maybe u = consume_url(in);
+        if (!u) { if (consume_string(in)) { /* a string is a url */ } else if (!color(in)) return false; }
+        if (consume_comma(in)) return color(in) && in.at_end();
+        return in.at_end();
+    }
+    if (name == "light-dark") {
+        if (!img(in) || !consume_comma(in) || !img(in)) return false;
+        return in.at_end();
+    }
+    if (name == "cross-fade" || name == "-webkit-cross-fade") {
+        do {
+            size_t at = in.save();
+            bool lead = consume_percent(in, c, ValueRange::NonNegative).has_value();
+            if (!img(in) && !color(in)) return false;
+            if (!lead) consume_percent(in, c, ValueRange::NonNegative);
+            (void)at;
+        } while (consume_comma(in));
+        return in.at_end();
+    }
+    /* image-set */
+    do {
+        if (!img(in)) return false;
+        consume_resolution(in, c);
+        if (in.peek().is_function("type")) in.block(), in.consume_ws();
+    } while (consume_comma(in));
+    return in.at_end();
+}
+
 /* an <image>: url() for now, and gradients kept as their source until images.cc exists */
 Maybe image(Stream &s, const Context &c)
 {
@@ -521,6 +570,25 @@ Maybe image(Stream &s, const Context &c)
         v.text = s.text_since(at); /* the source, until images.cc parses it */
         s.consume_ws();
         return v;
+    }
+    if (t.type == TokenType::Function) {
+        std::string fname(t.value);
+        for (char &ch : fname) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        if (fname == "image" || fname == "image-set" || fname == "-webkit-image-set" || fname == "cross-fade" || fname == "-webkit-cross-fade" ||
+            fname == "light-dark" || fname == "paint" || fname == "element" || fname == "-webkit-canvas") {
+            size_t at = s.save();
+            Stream probe = s;
+            Stream in = probe.block();
+            in.consume_ws();
+            if (!valid_image_function(fname, in, c))
+                return std::nullopt;
+            s.block();
+            Value v;
+            v.kind = ValueKind::Shape;
+            v.text = s.text_since(at);
+            s.consume_ws();
+            return v;
+        }
     }
     return std::nullopt;
 }
@@ -1786,6 +1854,30 @@ Maybe list_style_type(Stream &s)
                 return Value::custom_ident(lower);
             }
     }
+    if (s.peek().is_function("symbols")) { /* symbols( <type>? [ <string> | <image> ]+ ) */
+        size_t at2 = s.save();
+        Stream probe = s;
+        Stream in = probe.block();
+        in.consume_ws();
+        std::string type = lower_ident(in);
+        bool typed_sym = type == "cyclic" || type == "numeric" || type == "alphabetic" || type == "symbolic" || type == "fixed";
+        if (typed_sym) in.consume_including_ws();
+        int n = 0;
+        for (;;) {
+            if (consume_string(in)) { n++; continue; }
+            Context cc;
+            if (consume_url(in)) { n++; continue; }
+            break;
+        }
+        if (!in.at_end() || n == 0 || ((type == "numeric" || type == "alphabetic") && n < 2))
+            return std::nullopt;
+        s.block();
+        Value v; v.kind = ValueKind::Shape; v.text = s.text_since(at2);
+        s.consume_ws();
+        return v;
+    }
+    if (s.peek().type == TokenType::Ident && !reserved_ident(s.peek().value) && lower_ident(s) != "none")
+        return consume_ident(s); /* a counter style by name: case-sensitive */
     return std::nullopt;
 }
 
