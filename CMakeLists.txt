@@ -28,6 +28,10 @@ add_library(veyra_css
   engine/css/src/values/math.cc
   engine/css/src/values/color.cc
   engine/css/src/values/longhands.cc
+  engine/css/src/selectors/selector.cc
+  engine/css/src/selectors/parse.cc
+  engine/css/src/selectors/match.cc
+  engine/css/src/selectors/pseudo.gen.cc
   engine/css/src/values/shorthands.cc
   engine/css/src/values/spec_only.cc
   engine/css/src/compute/colors.cc)
@@ -35,7 +39,7 @@ target_include_directories(veyra_css PUBLIC engine/css/src)
 target_compile_options(veyra_css PRIVATE -Wall -Wextra -Werror)
 
 enable_testing()
-foreach(t keywords_gen_test properties_gen_test tokenizer_test parser_test values_test colors_test declarations_test)
+foreach(t keywords_gen_test properties_gen_test tokenizer_test parser_test values_test colors_test declarations_test selectors_test)
   add_executable(${t} engine/css/tests/${t}.cc)
   target_link_libraries(${t} veyra_css)
   target_compile_options(${t} PRIVATE -Wall -Wextra -Werror)
