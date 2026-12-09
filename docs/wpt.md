@@ -31,15 +31,14 @@ WPT revision `e5b00f715626d61db54ff95327243ca1ab29502a` (2026-12-10):
 
 | | cases | agree |
 |---|---|---|
-| declaration validity (`css/*/parsing`) | 7,722 | 94.2% (7,273) |
+| declaration validity (`css/*/parsing`) | 7,722 | 96.5% (7,452) |
 | selectors (`css/selectors`, `css/*/parsing`) | 445 | 81.1% (361) |
-| **all** | **8,167** | **93.5%** |
+| **all** | **8,167** | **95.7%** (7,813) |
 
-Serialization of valid single-longhand values matches in 2,862 of 3,286 cases (87%). Spec directories at 100%:
-compositing, css-borders, css-cascade, css-contain, css-gaps, css-overscroll-behavior, css-paint-api,
-css-position, css-size-adjust, css-will-change, css-writing-modes and filter-effects; the full table
-is the output of the script.
-
+Serialization of valid single-longhand values matches in 2,950 of 3,402 cases (87%). Spec directories at 100%: compositing, css-borders, css-cascade, css-color-hdr, css-contain, css-forced-color-adjust,
+css-gaps, css-overscroll-behavior, css-paint-api, css-position, css-rhythm, css-scroll-anchoring, css-size-adjust,
+css-text-decor, css-will-change, css-writing-modes, cssom-view and filter-effects; the full table is the output of
+the script.
 
 ## What 100% would mean, and why this is not it
 
