@@ -1,0 +1,40 @@
+cmake_minimum_required(VERSION 3.20)
+project(LibVeyra CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+option(VEYRA_SANITIZE "build everything with ASan and UBSan" OFF)
+if(VEYRA_SANITIZE)
+  add_compile_options(-fsanitize=address,undefined -g)
+  add_link_options(-fsanitize=address,undefined)
+endif()
+
+# Only what compiles so far: the rest of engine/css/src joins as each stage is rebuilt
+# (see docs/css-engine.md).
+add_library(veyra_css
+  engine/css/src/values/keywords.gen.cc
+  engine/css/src/properties/properties.gen.cc
+  engine/css/src/parser/tokenizer.cc
+  engine/css/src/parser/token.cc
+  engine/css/src/parser/parser.cc)
+target_include_directories(veyra_css PUBLIC engine/css/src)
+target_compile_options(veyra_css PRIVATE -Wall -Wextra -Werror)
+
+enable_testing()
+foreach(t keywords_gen_test properties_gen_test tokenizer_test parser_test)
+  add_executable(${t} engine/css/tests/${t}.cc)
+  target_link_libraries(${t} veyra_css)
+  target_compile_options(${t} PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+foreach(b keywords_bench tokenizer_bench)
+  add_executable(${b} engine/css/bench/${b}.cc)
+  target_link_libraries(${b} veyra_css)
+endforeach()

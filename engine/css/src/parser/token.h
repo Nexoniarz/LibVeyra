@@ -9,6 +9,7 @@
 #include "../values/keywords.gen.h"
 
 #include <cstdint>
+#include <string>
 #include <string_view>
 
 namespace veyra::css {
@@ -79,6 +80,8 @@ struct Token {
     /* case-insensitive against a lowercase ASCII name */
     bool is_ident(std::string_view lower) const;
     bool is_function(std::string_view lower) const;
+    /* CSSOM-style text (Blink's CSSParserToken::Serialize); never End or Comment */
+    void serialize(std::string &out) const;
 };
 
 } // namespace veyra::css

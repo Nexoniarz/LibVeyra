@@ -18,6 +18,8 @@
  * (@mixin, @custom-media, @location, @navigation) are unknown at-rules here. */
 #include "rule.h"
 
+#include "../values/strings.h"
+
 #include <cstdint>
 #include <utility>
 
@@ -377,7 +379,7 @@ bool Parser::consume_string_or_url(size_t &i, size_t end, std::string_view &out)
         i = skip_ws(i + 1, end);
         return true;
     }
-    if (tok.type == TokenType::Function && tok.is_ident("url")) { /* url("...") */
+    if (tok.is_function("url")) { /* url("...") */
         size_t close = block_close(i), j = skip_ws(i + 1, close);
         if (j >= close || t()[j].type != TokenType::String)
             return false;
@@ -444,7 +446,7 @@ std::unique_ptr<Rule> Parser::consume_at_rule_contents(AtRule id, std::string_vi
             rule->import_layer = true;
             rule->layers.push_back({ std::string_view() }); /* anonymous */
             i = skip_ws(i + 1, end);
-        } else if (type(i, end) == TokenType::Function && t()[i].is_ident("layer")) {
+        } else if (t()[i].is_function("layer")) {
             size_t close = block_close(i), j = skip_ws(i + 1, close);
             std::vector<std::string_view> layer;
             if (consume_layer_name(j, close, layer) && j == close) {
@@ -453,7 +455,7 @@ std::unique_ptr<Rule> Parser::consume_at_rule_contents(AtRule id, std::string_vi
                 i = skip_ws(next(i), end);
             } /* else: <general-enclosed>, for the media query list */
         }
-        if (type(i, end) == TokenType::Function && t()[i].is_ident("supports")) {
+        if (t()[i].is_function("supports")) {
             size_t close = block_close(i);
             rule->import_supports = trimmed(i + 1, close);
             i = skip_ws(next(i), end);
