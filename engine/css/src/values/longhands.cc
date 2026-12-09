@@ -1603,7 +1603,7 @@ Maybe extra_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
         return std::nullopt;
     }
     case P::AspectRatio: return aspect_ratio(s, c);
-    case P::Width: case P::Height: case P::MinWidth: case P::MinHeight: case P::MaxWidth: case P::MaxHeight: {
+    case P::Width: case P::Height: case P::MinWidth: case P::MinHeight: case P::MaxWidth: case P::MaxHeight: case P::FlexBasis: {
         if (!s.peek().is_function("fit-content")) { handled = false; return std::nullopt; }
         Stream in = s.block();
         in.consume_ws();

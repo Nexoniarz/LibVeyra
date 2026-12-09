@@ -15,6 +15,13 @@ namespace {
 using P = PropertyId;
 using V = ValueId;
 
+std::string lower(std::string_view v)
+{
+    std::string w;
+    for (char ch : v) w.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+    return w;
+}
+
 std::string word(const Stream &s)
 {
     std::string w;
@@ -298,6 +305,39 @@ Maybe offset_rotate(Stream &s, const Context &c)
     return Value::list(ValueKind::List, { std::move(*kw), std::move(*ang) });
 }
 
+bool palette_mix(Stream &s, const Context &c);
+
+/* <palette> = normal | light | dark | <dashed-ident> | palette-mix() */
+bool palette(Stream &s, const Context &c)
+{
+    if (take(s, { "normal", "light", "dark" })) return true;
+    if (consume_dashed_ident(s)) return true;
+    return s.peek().is_function("palette-mix") && palette_mix(s, c);
+}
+
+/* palette-mix( [ in <space> [ <hue> hue ]? , ]? [ <palette> <pct>? | <pct> <palette> ]# ) */
+bool palette_mix(Stream &s, const Context &c)
+{
+    Stream in = s.block();
+    in.consume_ws();
+    if (word(in) == "in") {
+        if (!valid_interpolation(in) || !consume_comma(in)) return false;
+    }
+    int n = 0;
+    do {
+        Maybe lead = consume_percent(in, c, ValueRange::NonNegative);
+        if (lead && lead->number > 100) return false;
+        if (!palette(in, c)) return false;
+        if (!lead) {
+            Maybe tail = consume_percent(in, c, ValueRange::NonNegative);
+            if (tail && tail->number > 100) return false;
+        }
+        n++;
+    } while (consume_comma(in));
+    s.consume_ws();
+    return n >= 1 && in.at_end();
+}
+
 Maybe list_of(std::vector<Value> items)
 {
     if (items.empty()) return std::nullopt;
@@ -381,6 +421,20 @@ Maybe rotate_value(Stream &s, const Context &c)
     if (Maybe k = take(s, { "none" })) return k;
     Maybe axis;
     std::vector<Value> items;
+    {   /* x y z <angle> */
+        size_t at = s.save();
+        std::vector<Value> xyz;
+        for (int i = 0; i < 3; i++)
+            if (Maybe n = consume_number(s, c, ValueRange::All)) xyz.push_back(std::move(*n));
+        if (xyz.size() == 3) {
+            if (Maybe a = consume_angle(s, c, UnitlessQuirk::Allow)) {
+                xyz.push_back(std::move(*a));
+                return Value::list(ValueKind::List, std::move(xyz));
+            }
+            return std::nullopt;
+        }
+        s.restore(at);
+    }
     Maybe ang = consume_angle(s, c, UnitlessQuirk::Allow);
     if (!ang) {
         if ((axis = take(s, { "x", "y", "z" }))) {
@@ -422,6 +476,81 @@ Maybe font_variation_settings(Stream &s, const Context &c)
         items.push_back(Value::pair(std::move(*tag), std::move(*n), true));
     } while (consume_comma(s));
     return Value::list(ValueKind::CommaList, std::move(items));
+}
+
+/* normal | [ stylistic(<ident>) || historical-forms || styleset(<ident>#) || character-variant(<ident>#) || swash(<ident>)
+   || ornaments(<ident>) || annotation(<ident>) ] */
+Maybe font_variant_alternates(Stream &s)
+{
+    if (Maybe k = take(s, { "normal" })) return k;
+    std::vector<Value> items;
+    std::vector<std::string> seen;
+    for (;;) {
+        const Token &t = s.peek();
+        std::string name;
+        if (t.type == TokenType::Function) name = lower(t.value);
+        else name = word(s);
+        bool one = name == "stylistic" || name == "swash" || name == "ornaments" || name == "annotation";
+        bool many = name == "styleset" || name == "character-variant";
+        if (name != "historical-forms" && !one && !many) break;
+        if (std::find(seen.begin(), seen.end(), name) != seen.end()) return std::nullopt;
+        seen.push_back(name);
+        if (name == "historical-forms") { items.push_back(std::move(*consume_ident(s))); continue; }
+        if (t.type != TokenType::Function) return std::nullopt;
+        Stream in = s.block();
+        in.consume_ws();
+        Value v;
+        v.kind = ValueKind::Function;
+        v.text = name;
+        do {
+            Maybe id = consume_ident(in);
+            if (!id) return std::nullopt;
+            v.items.push_back(std::move(*id));
+        } while (many && consume_comma(in));
+        if (!in.at_end()) return std::nullopt;
+        s.consume_ws();
+        items.push_back(std::move(v));
+    }
+    return list_of(std::move(items));
+}
+
+/* [ auto | <integer> ]{1,3} */
+Maybe hyphenate_limit_chars(Stream &s, const Context &c)
+{
+    std::vector<Value> items;
+    while (items.size() < 3) {
+        if (Maybe k = take(s, { "auto" })) { items.push_back(std::move(*k)); continue; }
+        if (Maybe n = consume_integer(s, c, 1)) { items.push_back(std::move(*n)); continue; }
+        break;
+    }
+    return list_of(std::move(items));
+}
+
+/* vertical-align as css-inline-3 has it: [ first | last ]? || <alignment-baseline> || <baseline-shift> */
+Maybe vertical_align(Stream &s, const Context &c)
+{
+    std::vector<Value> items;
+    bool source = false, kw = false, kw2 = false, shift = false;
+    for (int i = 0; i < 3; i++) {
+        std::string w = word(s);
+        if (!source && (w == "first" || w == "last")) { source = true; items.push_back(std::move(*consume_ident(s))); continue; }
+        if (is_one_of(w, { "baseline", "sub", "super", "text-top", "text-bottom", "middle", "top", "center", "bottom", "alphabetic",
+                           "ideographic", "central", "mathematical" })) {
+            if (kw && kw2) break;
+            (kw ? kw2 : kw) = true;
+            items.push_back(std::move(*consume_ident(s)));
+            continue;
+        }
+        if (!shift) {
+            if (Maybe l = consume_length_or_percent(s, c, ValueRange::All, UnitlessQuirk::Allow, AllowCalcSize::Forbid)) {
+                shift = true;
+                items.push_back(std::move(*l));
+                continue;
+            }
+        }
+        break;
+    }
+    return list_of(std::move(items));
 }
 
 } // namespace
@@ -551,19 +680,7 @@ Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
         if (t.type == TokenType::Function && t.is_function("palette-mix")) {
             size_t at = s.save();
             Stream probe = s;
-            Stream in = probe.block();
-            in.consume_ws();
-            /* palette-mix( in <space> [ <hue> hue ]?, <palette> <pct>?, <palette> <pct>? ) */
-            if (!valid_interpolation(in) || !consume_comma(in)) return std::nullopt;
-            for (int i = 0; i < 2; i++) {
-                Maybe pal = take(in, { "normal", "light", "dark" });
-                if (!pal) pal = consume_dashed_ident(in);
-                if (!pal) return std::nullopt;
-                if (Maybe pc = consume_percent(in, c, ValueRange::NonNegative))
-                    if (pc->number > 100) return std::nullopt;
-                if (i == 0 && !consume_comma(in)) return std::nullopt;
-            }
-            if (!in.at_end()) return std::nullopt;
+            if (!palette_mix(probe, c)) return std::nullopt;
             s.block();
             Value v; v.kind = ValueKind::Shape; v.text = s.text_since(at);
             s.consume_ws();
@@ -572,6 +689,9 @@ Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
         return std::nullopt;
     }
     case P::Rotate: return rotate_value(s, c);
+    case P::FontVariantAlternates: return font_variant_alternates(s);
+    case P::HyphenateLimitChars: return hyphenate_limit_chars(s, c);
+    case P::VerticalAlign: return vertical_align(s, c);
     case P::FontVariationSettings: return font_variation_settings(s, c);
     case P::MarginTrim: {
         if (Maybe k = take(s, { "none" })) return k;
