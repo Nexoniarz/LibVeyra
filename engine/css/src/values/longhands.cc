@@ -40,6 +40,8 @@ void add_longhand(std::vector<Longhand> &out, PropertyId id, PropertyId shorthan
     out.push_back(Longhand { id, shorthand, std::move(value) });
 }
 
+bool extra_supported(PropertyId id);
+
 namespace {
 
 /* the keywords Blink's table lists for a longhand, as ids */
@@ -923,6 +925,17 @@ bool longhand_supported(PropertyId id)
         return shorthand_supported(id);
     if (!keywords_of(id).empty())
         return true;
+    switch (id) { /* the grammars parse_longhand handles before the generic path */
+    case P::ListStyleType: case P::GridTemplateAreas: case P::GridAutoFlow: case P::Translate: case P::Rotate:
+    case P::Scale: case P::Perspective: case P::PerspectiveOrigin: case P::Filter: case P::BackdropFilter:
+    case P::ClipPath: case P::WebkitBorderHorizontalSpacing: case P::WebkitBorderVerticalSpacing:
+    case P::TextDecorationLine: case P::GridTemplateColumns: case P::GridTemplateRows: case P::GridAutoColumns:
+    case P::GridAutoRows:
+        return true;
+    default: break;
+    }
+    if (extra_supported(id))
+        return true;
     bool known = false;
     Stream empty;
     Context ctx;
@@ -1023,6 +1036,463 @@ Maybe scale_property(Stream &s, const Context &c)
     return Value::list(ValueKind::List, std::move(items));
 }
 
+/* ---- more grammars: sets of words, counters, content, aspect-ratio, fonts, containment, ... ---- */
+
+std::string lower_ident(const Stream &s)
+{
+    std::string w;
+    const Token &t = s.peek();
+    if (t.type != TokenType::Ident)
+        return w;
+    for (char ch : t.value) w.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+    return w;
+}
+
+Maybe take_word(Stream &s, std::initializer_list<const char *> words)
+{
+    std::string w = lower_ident(s);
+    if (w.empty())
+        return std::nullopt;
+    for (const char *x : words)
+        if (w == x)
+            return consume_ident(s);
+    return std::nullopt;
+}
+
+/* [ a | b ] || [ c | d ] ...: each group at most once, any order; a lone `solo` word stands alone */
+Maybe word_groups(Stream &s, const std::vector<std::vector<const char *>> &groups, std::initializer_list<const char *> solo)
+{
+    if (Maybe k = take_word(s, solo))
+        return k;
+    std::vector<char> used(groups.size(), 0);
+    std::vector<Value> items;
+    for (;;) {
+        bool progressed = false;
+        for (size_t i = 0; i < groups.size() && !progressed; i++) {
+            if (used[i])
+                continue;
+            std::string w = lower_ident(s);
+            if (w.empty())
+                break;
+            for (const char *x : groups[i])
+                if (w == x) {
+                    Maybe v = consume_ident(s);
+                    items.push_back(std::move(*v));
+                    used[i] = 1;
+                    progressed = true;
+                    break;
+                }
+        }
+        if (!progressed)
+            break;
+    }
+    if (items.empty())
+        return std::nullopt;
+    return items.size() == 1 ? std::move(items[0]) : Value::list(ValueKind::List, std::move(items));
+}
+
+/* the groups of a font-variant longhand, and its solo words */
+bool font_variant_groups(PropertyId id, std::vector<std::vector<const char *>> &g, std::vector<const char *> &solo)
+{
+    switch (id) {
+    case P::FontVariantLigatures:
+        g = { { "common-ligatures", "no-common-ligatures" }, { "discretionary-ligatures", "no-discretionary-ligatures" },
+              { "historical-ligatures", "no-historical-ligatures" }, { "contextual", "no-contextual" } };
+        solo = { "normal", "none" };
+        return true;
+    case P::FontVariantNumeric:
+        g = { { "lining-nums", "oldstyle-nums" }, { "proportional-nums", "tabular-nums" },
+              { "diagonal-fractions", "stacked-fractions" }, { "ordinal" }, { "slashed-zero" } };
+        solo = { "normal" };
+        return true;
+    case P::FontVariantEastAsian:
+        g = { { "jis78", "jis83", "jis90", "jis04", "simplified", "traditional" }, { "full-width", "proportional-width" }, { "ruby" } };
+        solo = { "normal" };
+        return true;
+    case P::FontVariantCaps:
+        g = { { "small-caps", "all-small-caps", "petite-caps", "all-petite-caps", "unicase", "titling-caps" } };
+        solo = { "normal" };
+        return true;
+    case P::FontVariantPosition:
+        g = { { "sub", "super" } };
+        solo = { "normal" };
+        return true;
+    case P::FontVariantEmoji:
+        g = { { "text", "emoji", "unicode" } };
+        solo = { "normal" };
+        return true;
+    case P::FontVariantAlternates:
+        g = { { "historical-forms" } };
+        solo = { "normal" };
+        return true;
+    default: return false;
+    }
+}
+
+Maybe aspect_ratio(Stream &s, const Context &c)
+{
+    Maybe aut = take_word(s, { "auto" });
+    Maybe w = consume_number(s, c, kNonNeg);
+    Maybe ratio;
+    if (w) {
+        Maybe h = Value::numeric(1, Unit::Number);
+        size_t at = s.save();
+        if (consume_slash(s)) {
+            h = consume_number(s, c, kNonNeg);
+            if (!h) { s.restore(at); return std::nullopt; }
+        }
+        ratio = Value::pair(std::move(*w), std::move(*h), true);
+    }
+    if (!aut && !ratio)
+        return std::nullopt;
+    if (!ratio)
+        return aut;
+    if (!aut) {
+        aut = take_word(s, { "auto" });
+        if (!aut)
+            return ratio;
+    }
+    return Value::list(ValueKind::List, { std::move(*aut), std::move(*ratio) });
+}
+
+Maybe counter_list(Stream &s, const Context &c, bool allow_none)
+{
+    if (allow_none)
+        if (Maybe k = take_word(s, { "none" }))
+            return k;
+    std::vector<Value> items;
+    for (;;) {
+        if (lower_ident(s).empty() || lower_ident(s) == "none")
+            break;
+        Maybe name = consume_ident(s);
+        std::vector<Value> pair;
+        pair.push_back(std::move(*name));
+        if (Maybe n = consume_integer(s, c))
+            pair.push_back(std::move(*n));
+        items.push_back(Value::list(ValueKind::List, std::move(pair)));
+    }
+    if (items.empty())
+        return std::nullopt;
+    return Value::list(ValueKind::List, std::move(items));
+}
+
+/* normal | none | [ <string> | <url> | <counter()> | attr() | open-quote... ]+ [ / <string>+ ]? */
+Maybe content_value(Stream &s, const Context &c)
+{
+    if (Maybe k = take_word(s, { "normal", "none" }))
+        return k;
+    std::vector<Value> items;
+    for (;;) {
+        if (Maybe str = consume_string(s)) { items.push_back(std::move(*str)); continue; }
+        if (Maybe u = consume_image_or_none(s, c)) { if (u->kind == ValueKind::Keyword) break; items.push_back(std::move(*u)); continue; }
+        if (Maybe k = take_word(s, { "open-quote", "close-quote", "no-open-quote", "no-close-quote" })) { items.push_back(std::move(*k)); continue; }
+        const Token &t = s.peek();
+        if (t.type == TokenType::Function) {
+            std::string name;
+            for (char ch : t.value) name.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+            if (name == "counter" || name == "counters" || name == "attr") {
+                Stream in = s.block();
+                in.consume_ws();
+                Value v;
+                v.kind = ValueKind::Function;
+                v.text = name;
+                while (!in.at_end()) {
+                    if (Maybe str = consume_string(in)) v.items.push_back(std::move(*str));
+                    else if (Maybe id = consume_ident(in)) v.items.push_back(std::move(*id));
+                    else if (Maybe n = consume_number(in, c, kAll)) v.items.push_back(std::move(*n));
+                    else if (!consume_comma(in)) return std::nullopt;
+                    in.consume_ws();
+                }
+                if (v.items.empty())
+                    return std::nullopt;
+                s.consume_ws();
+                items.push_back(std::move(v));
+                continue;
+            }
+        }
+        break;
+    }
+    if (items.empty())
+        return std::nullopt;
+    if (consume_slash(s)) { /* alternative text: read and kept as a trailing SlashList marker is not needed; dropped */
+        bool any = false;
+        while (consume_string(s)) any = true;
+        if (!any)
+            return std::nullopt;
+    }
+    return Value::list(ValueKind::List, std::move(items));
+}
+
+/* the grammars below return true in `handled` when the property is theirs */
+Maybe extra_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
+{
+    handled = true;
+    switch (id) {
+    case P::ColumnWidth:
+        if (Maybe k = take_word(s, { "auto" })) return k;
+        return consume_length(s, c, kNonNeg);
+    case P::ColumnCount:
+        if (Maybe k = take_word(s, { "auto" })) return k;
+        return consume_integer(s, c, 1);
+    case P::ContainerName: {
+        if (Maybe k = take_word(s, { "none" })) return k;
+        std::vector<Value> names;
+        while (!lower_ident(s).empty()) names.push_back(std::move(*consume_ident(s)));
+        if (names.empty()) return std::nullopt;
+        return names.size() == 1 ? std::move(names[0]) : Value::list(ValueKind::List, std::move(names));
+    }
+    case P::FontVariantLigatures: case P::FontVariantNumeric: case P::FontVariantEastAsian: case P::FontVariantCaps:
+    case P::FontVariantPosition: case P::FontVariantEmoji: case P::FontVariantAlternates: {
+        std::vector<std::vector<const char *>> g;
+        std::vector<const char *> solo;
+        font_variant_groups(id, g, solo);
+        std::initializer_list<const char *> il = { solo[0], solo.size() > 1 ? solo[1] : solo[0] };
+        return word_groups(s, g, il);
+    }
+    case P::FontFeatureSettings: case P::FontVariationSettings: {
+        if (Maybe k = take_word(s, { "normal" })) return k;
+        bool feature = id == P::FontFeatureSettings;
+        return comma_list(s, [&](Stream &t) -> Maybe {
+            Maybe tag = consume_string(t);
+            if (!tag) return std::nullopt;
+            Maybe val;
+            if (feature) {
+                val = consume_integer(t, c, 0);
+                if (!val) val = take_word(t, { "on", "off" });
+            } else {
+                val = consume_number(t, c, kAll);
+                if (!val) return std::nullopt;
+            }
+            std::vector<Value> parts;
+            parts.push_back(std::move(*tag));
+            if (val) parts.push_back(std::move(*val));
+            return Value::list(ValueKind::List, std::move(parts));
+        });
+    }
+    case P::FontSizeAdjust: {
+        if (Maybe k = take_word(s, { "none" })) return k;
+        Maybe metric = take_word(s, { "ex-height", "cap-height", "ch-width", "ic-width", "ic-height" });
+        Maybe v = take_word(s, { "from-font" });
+        if (!v) v = consume_number(s, c, kNonNeg);
+        if (!v) return std::nullopt;
+        if (!metric) return v;
+        return Value::list(ValueKind::List, { std::move(*metric), std::move(*v) });
+    }
+    case P::FontStretch: {
+        if (Maybe p = consume_percent(s, c, kNonNeg)) return p;
+        handled = false;
+        return std::nullopt;
+    }
+    case P::FontStyle: {
+        if (lower_ident(s) == "oblique") {
+            Maybe k = consume_ident(s);
+            if (Maybe a = consume_angle(s, c, UnitlessQuirk::Allow))
+                return Value::list(ValueKind::List, { std::move(*k), std::move(*a) });
+            return k;
+        }
+        handled = false;
+        return std::nullopt;
+    }
+    case P::TextIndent: {
+        Maybe len = lp(s, c, kAll);
+        Maybe hang, each;
+        for (int i = 0; i < 2; i++) {
+            if (!hang && (hang = take_word(s, { "hanging" }))) continue;
+            if (!each && (each = take_word(s, { "each-line" }))) continue;
+            if (!len && (len = lp(s, c, kAll))) continue;
+            break;
+        }
+        if (!len) return std::nullopt;
+        if (!hang && !each) return len;
+        std::vector<Value> items;
+        items.push_back(std::move(*len));
+        if (hang) items.push_back(std::move(*hang));
+        if (each) items.push_back(std::move(*each));
+        return Value::list(ValueKind::List, std::move(items));
+    }
+    case P::TextDecorationThickness: {
+        if (Maybe k = take_word(s, { "auto", "from-font" })) return k;
+        return lp(s, c, kNonNeg);
+    }
+    case P::TextUnderlineOffset: {
+        if (Maybe k = take_word(s, { "auto" })) return k;
+        return lp(s, c, kAll);
+    }
+    case P::VerticalAlign: {
+        if (Maybe v = lp(s, c, kAll)) return v;
+        handled = false;
+        return std::nullopt;
+    }
+    case P::AspectRatio: return aspect_ratio(s, c);
+    case P::Width: case P::Height: case P::MinWidth: case P::MinHeight: case P::MaxWidth: case P::MaxHeight: {
+        if (!s.peek().is_function("fit-content")) { handled = false; return std::nullopt; }
+        Stream in = s.block();
+        in.consume_ws();
+        Maybe l = lp(in, c, kNonNeg);
+        in.consume_ws();
+        if (!l || !in.at_end()) return std::nullopt;
+        s.consume_ws();
+        Value v;
+        v.kind = ValueKind::Function;
+        v.id = V::FitContent;
+        v.text = "fit-content";
+        v.items.push_back(std::move(*l));
+        return v;
+    }
+    case P::ListStyleImage: {
+        if (Maybe k = take_word(s, { "none" })) return k;
+        return image(s, c);
+    }
+    case P::CounterReset: case P::CounterSet: return counter_list(s, c, true);
+    case P::CounterIncrement: return counter_list(s, c, true);
+    case P::Quotes: {
+        if (Maybe k = take_word(s, { "auto", "none" })) return k;
+        std::vector<Value> items;
+        while (Maybe str = consume_string(s)) items.push_back(std::move(*str));
+        if (items.empty() || items.size() % 2) return std::nullopt;
+        return Value::list(ValueKind::List, std::move(items));
+    }
+    case P::Content: return content_value(s, c);
+    case P::BackgroundBlendMode:
+        return comma_list(s, [&](Stream &t) { return consume_ident_of_list(t, keywords_of(P::MixBlendMode)); });
+    case P::WebkitTextStrokeWidth: {
+        if (Maybe k = take_word(s, { "thin", "medium", "thick" })) return k;
+        return consume_length(s, c, kNonNeg);
+    }
+    case P::WebkitLineClamp: {
+        if (Maybe k = take_word(s, { "none" })) return k;
+        return consume_integer(s, c, 1);
+    }
+    case P::OverflowBlock: case P::OverflowInline:
+        return consume_ident_of_list(s, keywords_of(P::OverflowX));
+    case P::OverscrollBehaviorBlock: case P::OverscrollBehaviorInline:
+        return consume_ident_of_list(s, keywords_of(P::OverscrollBehaviorX));
+    case P::OverflowClipMargin: {
+        Maybe box = take_word(s, { "content-box", "padding-box", "border-box" });
+        Maybe l = consume_length(s, c, kNonNeg);
+        if (!box && !l) return std::nullopt;
+        if (!l) return box;
+        if (!box) box = take_word(s, { "content-box", "padding-box", "border-box" });
+        if (!box) return l;
+        return Value::list(ValueKind::List, { std::move(*box), std::move(*l) });
+    }
+    case P::Contain: {
+        if (Maybe k = take_word(s, { "none", "strict", "content" })) return k;
+        return word_groups(s, { { "size", "inline-size" }, { "layout" }, { "style" }, { "paint" } }, { "none", "none" });
+    }
+    case P::ContainIntrinsicWidth: case P::ContainIntrinsicHeight: {
+        if (Maybe k = take_word(s, { "none" })) return k;
+        Maybe aut = take_word(s, { "auto" });
+        Maybe l = consume_length(s, c, kNonNeg);
+        if (!l) {
+            if (aut) { if (Maybe n = take_word(s, { "none" })) return Value::list(ValueKind::List, { std::move(*aut), std::move(*n) }); }
+            return std::nullopt;
+        }
+        if (!aut) return l;
+        return Value::list(ValueKind::List, { std::move(*aut), std::move(*l) });
+    }
+    case P::WillChange: {
+        if (Maybe k = take_word(s, { "auto" })) return k;
+        return comma_list(s, [&](Stream &t) { return consume_ident(t); });
+    }
+    case P::ColorScheme: {
+        if (Maybe k = take_word(s, { "normal" })) return k;
+        std::vector<Value> items;
+        while (!lower_ident(s).empty()) items.push_back(std::move(*consume_ident(s)));
+        if (items.empty()) return std::nullopt;
+        return items.size() == 1 ? std::move(items[0]) : Value::list(ValueKind::List, std::move(items));
+    }
+    case P::ScrollSnapType: {
+        if (Maybe k = take_word(s, { "none" })) return k;
+        Maybe axis = take_word(s, { "x", "y", "block", "inline", "both" });
+        if (!axis) return std::nullopt;
+        Maybe strict = take_word(s, { "mandatory", "proximity" });
+        if (!strict) return axis;
+        return Value::list(ValueKind::List, { std::move(*axis), std::move(*strict) });
+    }
+    case P::Zoom: {
+        if (Maybe k = take_word(s, { "normal", "reset" })) return k;
+        if (Maybe n = consume_number(s, c, kNonNeg)) return n;
+        return consume_percent(s, c, kNonNeg);
+    }
+    case P::ShapeMargin: return lp(s, c, kNonNeg);
+    case P::ShapeImageThreshold: return consume_number(s, c, kAll);
+    case P::StrokeWidth: {
+        if (Maybe n = consume_number(s, c, kNonNeg)) return n;
+        return lp(s, c, kNonNeg);
+    }
+    case P::InitialLetter: {
+        if (Maybe k = take_word(s, { "normal" })) return k;
+        Maybe n = consume_number(s, c, kNonNeg);
+        if (!n) return std::nullopt;
+        if (Maybe i = consume_integer(s, c, 1)) return Value::list(ValueKind::List, { std::move(*n), std::move(*i) });
+        return n;
+    }
+    case P::ScrollbarColor: {
+        if (Maybe k = take_word(s, { "auto" })) return k;
+        Maybe a = consume_color(s, c), b = a ? consume_color(s, c) : std::nullopt;
+        if (!a || !b) return std::nullopt;
+        return Value::list(ValueKind::List, { std::move(*a), std::move(*b) });
+    }
+    case P::ScrollbarGutter: {
+        if (Maybe k = take_word(s, { "auto" })) return k;
+        Maybe st = take_word(s, { "stable" });
+        if (!st) return std::nullopt;
+        if (Maybe both = take_word(s, { "both-edges" })) return Value::list(ValueKind::List, { std::move(*st), std::move(*both) });
+        return st;
+    }
+    case P::ViewTransitionName: case P::Page: {
+        if (Maybe k = take_word(s, { id == P::Page ? "auto" : "none" })) return k;
+        return consume_ident(s);
+    }
+    case P::PageBreakInside: return take_word(s, { "auto", "avoid" });
+    case P::PageBreakBefore: case P::PageBreakAfter: return take_word(s, { "auto", "always", "avoid", "left", "right" });
+    case P::MarginTrim: return word_groups(s, { { "block", "inline", "block-start", "inline-start" }, { "block-end", "inline-end" } }, { "none", "none" });
+    case P::PaintOrder: return word_groups(s, { { "fill" }, { "stroke" }, { "markers" } }, { "normal", "normal" });
+    case P::Clip: {
+        if (Maybe k = take_word(s, { "auto" })) return k;
+        if (!s.peek().is_function("rect")) return std::nullopt;
+        Stream in = s.block();
+        in.consume_ws();
+        Value v;
+        v.kind = ValueKind::Function;
+        v.text = "rect";
+        for (int i = 0; i < 4; i++) {
+            if (i) consume_comma(in);
+            Maybe e = take_word(in, { "auto" });
+            if (!e) e = consume_length(in, c, kAll);
+            if (!e) return std::nullopt;
+            v.items.push_back(std::move(*e));
+        }
+        in.consume_ws();
+        if (!in.at_end()) return std::nullopt;
+        s.consume_ws();
+        return v;
+    }
+    default: handled = false; return std::nullopt;
+    }
+}
+
+bool extra_supported(PropertyId id)
+{
+    switch (id) {
+    case P::TextDecorationThickness: case P::ColumnWidth: case P::ColumnCount: case P::ContainerName: case P::FontVariantLigatures:
+    case P::FontVariantNumeric: case P::FontVariantEastAsian: case P::FontVariantCaps: case P::FontVariantPosition:
+    case P::FontVariantEmoji: case P::FontVariantAlternates: case P::FontFeatureSettings: case P::FontVariationSettings:
+    case P::FontSizeAdjust: case P::FontStretch: case P::FontStyle: case P::TextIndent: case P::TextUnderlineOffset:
+    case P::VerticalAlign: case P::AspectRatio: case P::ListStyleImage: case P::CounterReset: case P::CounterSet:
+    case P::CounterIncrement: case P::Quotes: case P::Content: case P::BackgroundBlendMode: case P::WebkitTextStrokeWidth:
+    case P::WebkitLineClamp: case P::OverflowBlock: case P::OverflowInline: case P::OverscrollBehaviorBlock:
+    case P::OverscrollBehaviorInline: case P::OverflowClipMargin: case P::Contain: case P::ContainIntrinsicWidth:
+    case P::ContainIntrinsicHeight: case P::WillChange: case P::ColorScheme: case P::ScrollSnapType: case P::Zoom:
+    case P::ShapeMargin: case P::ShapeImageThreshold: case P::StrokeWidth: case P::InitialLetter: case P::ScrollbarColor:
+    case P::ScrollbarGutter: case P::ViewTransitionName: case P::Page: case P::PageBreakInside: case P::PageBreakBefore:
+    case P::PageBreakAfter: case P::MarginTrim: case P::PaintOrder: case P::Clip:
+        return true;
+    default: return false;
+    }
+}
+
 /* grid-template-areas: none | <string>+ */
 Maybe grid_template_areas(Stream &s)
 {
@@ -1118,6 +1588,14 @@ Maybe parse_longhand(PropertyId id, Stream &s, const Context &ctx, LocalContext 
         return lp(s, ctx, kNonNeg);
     if (id == P::TextDecorationLine)
         return text_decoration_line(s);
+    {
+        bool handled = false;
+        size_t at0 = s.save();
+        Maybe v = extra_longhand(id, s, ctx, handled);
+        if (handled)
+            return v;
+        s.restore(at0);
+    }
     bool ported = true;
     if (Maybe v = spec_only_longhand(id, s, ctx, ported))
         return v;
@@ -1126,13 +1604,24 @@ Maybe parse_longhand(PropertyId id, Stream &s, const Context &ctx, LocalContext 
     }
     if (keyword_list_property(id))
         return comma_list(s, [&](Stream &t) { return keyword_of(id, t); });
-    if (Maybe v = keyword_of(id, s))
+    size_t at = s.save();
+    if (Maybe v = keyword_of(id, s)) {
+        /* `auto 100px`, `normal 2px`: a typed grammar that goes on past the keyword wins */
+        size_t after = s.save();
+        s.restore(at);
+        if (Maybe t = typed(id, s, ctx))
+            if (s.save() > after)
+                return t;
+        s.restore(after);
         return v;
+    }
     return typed(id, s, ctx);
 }
 
 Maybe consume_easing(Stream &s, const Context &ctx) { return easing(s, ctx); }
 Maybe consume_grid_line(Stream &s, const Context &ctx) { return grid_line(s, ctx); }
+Maybe consume_line_names(Stream &s) { return line_names(s); }
+Maybe consume_track_size(Stream &s, const Context &ctx) { return track_size(s, ctx); }
 
 Maybe consume_image_or_none(Stream &s, const Context &ctx)
 {

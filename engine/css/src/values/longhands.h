@@ -48,6 +48,8 @@ bool parse_declaration(PropertyId id, const Token *value, size_t count, const Co
 Maybe consume_easing(Stream &s, const Context &ctx);
 Maybe consume_image_or_none(Stream &s, const Context &ctx);
 Maybe consume_grid_line(Stream &s, const Context &ctx);
+Maybe consume_line_names(Stream &s);
+Maybe consume_track_size(Stream &s, const Context &ctx);
 
 /* ParseOptions::check: drops declarations whose value isn't valid for the property */
 bool check_declaration(void *ctx, PropertyId id, const Token *value, size_t count);

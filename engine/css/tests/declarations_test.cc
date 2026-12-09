@@ -97,9 +97,49 @@ static std::string run(const char *prop, const char *value)
     return r.substr(1);
 }
 
+/* values that must be accepted (the serialization is not checked), and a few that must not */
+static const struct { const char *prop, *value; bool valid; } kAccept[] = {
+    { "column-width", "3em", true }, { "column-count", "3", true }, { "column-count", "0", false },
+    { "columns", "3 12em", true }, { "container-name", "foo bar", true }, { "container", "card / inline-size", true },
+    { "font-variant-ligatures", "no-common-ligatures discretionary-ligatures", true },
+    { "font-variant-ligatures", "common-ligatures no-common-ligatures", false },
+    { "font-variant-numeric", "tabular-nums slashed-zero", true }, { "font-variant", "small-caps", true },
+    { "font-variant", "normal", true }, { "font-variant", "none", true },
+    { "font-feature-settings", "\"liga\" 0, \"kern\"", true }, { "font-variation-settings", "\"wght\" 700", true },
+    { "font-size-adjust", "0.5", true }, { "font-stretch", "75%", true }, { "font-style", "oblique 10deg", true },
+    { "text-indent", "2em each-line", true }, { "text-underline-offset", "3px", true },
+    { "text-decoration", "underline wavy red 2px", true }, { "vertical-align", "10px", true },
+    { "aspect-ratio", "16 / 9", true }, { "aspect-ratio", "auto 4/3", true }, { "aspect-ratio", "2", true },
+    { "aspect-ratio", "16 / -9", false }, { "width", "fit-content(200px)", true },
+    { "grid-template", "\"a b\" 1fr \"c d\" 2fr / auto 1fr", true }, { "grid-template", "repeat(2, 1fr) / auto", true },
+    { "grid", "auto-flow dense / 1fr 1fr", true }, { "grid", "repeat(2, 1fr) / auto-flow 100px", true },
+    { "list-style", "square inside url(x.png)", true }, { "list-style-image", "linear-gradient(red, blue)", true },
+    { "counter-reset", "item 0 other", true }, { "counter-increment", "item 2", true }, { "quotes", "\"«\" \"»\"", true },
+    { "quotes", "\"«\"", false }, { "content", "counter(item) \". \" attr(title) \"x\"", true },
+    { "content", "url(x.png) / \"alt\"", true }, { "content", "open-quote", true },
+    { "background-blend-mode", "multiply, screen", true }, { "background-size", "auto 100px", true },
+    { "-webkit-text-stroke", "1px red", true }, { "-webkit-line-clamp", "3", true }, { "overflow-block", "auto", true },
+    { "contain", "layout paint", true }, { "contain", "strict", true }, { "contain-intrinsic-size", "auto 300px", true },
+    { "will-change", "transform, opacity", true }, { "color-scheme", "light dark", true }, { "scroll-snap-type", "x mandatory", true },
+    { "clip", "rect(0 0 0 0)", true }, { "zoom", "1.5", true }, { "scrollbar-color", "red blue", true },
+    { "translate", "10px 20px", true }, { "rotate", "x 30deg", true }, { "scale", "2 3", true },
+    { "filter", "blur(4px) brightness(120%)", true }, { "filter", "blur(-1px)", false },
+    { "clip-path", "polygon(50% 0, 100% 100%, 0 100%)", true }, { "clip-path", "inset(10px round 5px)", true },
+    { "grid-auto-flow", "row dense", true }, { "grid-template-areas", "\"a b\" \"c d\"", true },
+    { "grid-template-columns", "auto auto", true }, { "background-position", "left 10px top 20px", true },
+    { "list-style-type", "lower-roman", true }, { "border-spacing", "2px 3px", true },
+};
+
 int main()
 {
     int fail = 0;
+    for (const auto &a : kAccept) {
+        bool ok = run(a.prop, a.value) != "INVALID";
+        if (ok != a.valid) {
+            fail++;
+            std::printf("FAIL %s: %s should be %s\n", a.prop, a.value, a.valid ? "accepted" : "rejected");
+        }
+    }
     for (const Case &c : kCases) {
         std::string got = run(c.prop, c.value);
         if (got != c.want) {

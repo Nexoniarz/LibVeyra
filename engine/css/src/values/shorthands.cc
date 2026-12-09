@@ -585,6 +585,196 @@ bool grid_lines(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand
     return true;
 }
 
+
+/* container: <container-name> [ / <container-type> ]? */
+bool container_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    LocalContext local;
+    Maybe name = parse_longhand(P::ContainerName, s, c, local);
+    if (!name)
+        return false;
+    Maybe type;
+    if (consume_slash(s)) {
+        type = parse_longhand(P::ContainerType, s, c, local);
+        if (!type)
+            return false;
+    }
+    add_longhand(out, P::ContainerName, sh, std::move(*name));
+    add_longhand(out, P::ContainerType, sh, type ? std::move(*type) : Value::keyword(V::Normal));
+    return true;
+}
+
+/* font-variant: normal | none | any of the longhands' words, in any order */
+bool font_variant_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    static const PropertyId props[] = { P::FontVariantLigatures, P::FontVariantCaps, P::FontVariantAlternates,
+                                        P::FontVariantNumeric, P::FontVariantEastAsian, P::FontVariantPosition,
+                                        P::FontVariantEmoji };
+    LocalContext local;
+    std::vector<Maybe> got(std::size(props));
+    if (s.peek().type == TokenType::Ident) {
+        std::string w;
+        for (char ch : s.peek().value) w.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+        if (w == "normal" || w == "none") {
+            s.consume_including_ws();
+            for (size_t i = 0; i < std::size(props); i++)
+                add_longhand(out, props[i], sh, Value::keyword(i == 0 && w == "none" ? V::None : V::Normal));
+            return true;
+        }
+    }
+    bool any = false;
+    std::vector<std::vector<Value>> words(std::size(props));
+    while (!s.at_end()) {
+        bool progressed = false;
+        for (size_t i = 0; i < std::size(props) && !progressed; i++) {
+            size_t at = s.save();
+            /* one word at a time: parse the property's grammar, and take its words */
+            Maybe v = parse_longhand(props[i], s, c, local);
+            if (!v) { s.restore(at); continue; }
+            if (v->kind == ValueKind::Keyword && (v->id == V::Normal || v->id == V::None)) { s.restore(at); continue; }
+            if (got[i]) { s.restore(at); continue; }
+            got[i] = std::move(v);
+            progressed = any = true;
+        }
+        if (!progressed)
+            break;
+    }
+    if (!any)
+        return false;
+    for (size_t i = 0; i < std::size(props); i++)
+        add_longhand(out, props[i], sh, got[i] ? std::move(*got[i]) : Value::keyword(V::Normal));
+    return true;
+}
+
+/* grid-template: none | [ <line-names>? <string> <track-size>? <line-names>? ]+ [ / <track-list> ]? | <track-list> / <track-list> */
+bool grid_template_parts(Stream &s, const Context &c, Maybe &rows, Maybe &cols, Maybe &areas)
+{
+    LocalContext local;
+    if (Maybe k = consume_ident_of(s, V::None)) {
+        rows = k; cols = k; areas = k;
+        return true;
+    }
+    /* the string form starts with a string, or a line-names block then a string */
+    size_t at = s.save();
+    bool strings = s.peek().type == TokenType::String;
+    if (!strings && s.peek().type == TokenType::LeftBracket) {
+        Stream probe = s;
+        probe.block();
+        probe.consume_ws();
+        strings = probe.peek().type == TokenType::String;
+    }
+    s.restore(at);
+    if (!strings) {
+        rows = parse_longhand(P::GridTemplateRows, s, c, local);
+        if (!rows || !consume_slash(s))
+            return false;
+        cols = parse_longhand(P::GridTemplateColumns, s, c, local);
+        areas = Value::keyword(V::None);
+        return cols.has_value();
+    }
+    std::vector<Value> row_items, area_rows;
+    for (;;) {
+        std::vector<Value> before;
+        size_t p0 = s.save();
+        Maybe names = consume_line_names(s);
+        Maybe str = consume_string(s);
+        if (!str) { s.restore(p0); break; }
+        if (names) row_items.push_back(std::move(*names));
+        area_rows.push_back(std::move(*str));
+        Maybe size = consume_track_size(s, c);
+        row_items.push_back(size ? std::move(*size) : Value::keyword(V::Auto));
+        if (Maybe after = consume_line_names(s)) row_items.push_back(std::move(*after));
+    }
+    if (area_rows.empty())
+        return false;
+    rows = Value::list(ValueKind::List, std::move(row_items));
+    areas = Value::list(ValueKind::List, std::move(area_rows));
+    if (consume_slash(s)) {
+        cols = parse_longhand(P::GridTemplateColumns, s, c, local);
+        if (!cols)
+            return false;
+    } else {
+        cols = Value::keyword(V::None);
+    }
+    return true;
+}
+
+bool grid_template_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    Maybe rows, cols, areas;
+    if (!grid_template_parts(s, c, rows, cols, areas))
+        return false;
+    add_longhand(out, P::GridTemplateRows, sh, std::move(*rows));
+    add_longhand(out, P::GridTemplateColumns, sh, std::move(*cols));
+    add_longhand(out, P::GridTemplateAreas, sh, std::move(*areas));
+    return true;
+}
+
+/* grid: <grid-template> | <rows> / auto-flow && dense? <auto-columns>? | auto-flow && dense? <auto-rows>? / <cols> */
+bool grid_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
+{
+    LocalContext local;
+    auto auto_flow = [&](bool column, Maybe &flow) -> bool {
+        bool af = false, dense = false;
+        for (int i = 0; i < 2; i++) {
+            std::string w;
+            if (s.peek().type == TokenType::Ident)
+                for (char ch : s.peek().value) w.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(ch))));
+            if (w == "auto-flow" && !af) { af = true; s.consume_including_ws(); continue; }
+            if (w == "dense" && !dense) { dense = true; s.consume_including_ws(); continue; }
+            break;
+        }
+        if (!af) return false;
+        Value axis = Value::keyword(column ? V::Column : V::Row);
+        flow = dense ? Value::list(ValueKind::List, { std::move(axis), Value::keyword(V::Dense) }) : std::move(axis);
+        return true;
+    };
+    size_t at = s.save();
+    Maybe flow;
+    /* auto-flow rows / explicit columns */
+    if (auto_flow(false, flow)) {
+        Maybe auto_rows = s.peek().type == TokenType::Delimiter ? std::nullopt : parse_longhand(P::GridAutoRows, s, c, local);
+        if (!consume_slash(s))
+            return false;
+        Maybe cols = parse_longhand(P::GridTemplateColumns, s, c, local);
+        if (!cols)
+            return false;
+        add_longhand(out, P::GridAutoFlow, sh, std::move(*flow));
+        add_longhand(out, P::GridAutoRows, sh, auto_rows ? std::move(*auto_rows) : Value::keyword(V::Auto));
+        add_longhand(out, P::GridTemplateColumns, sh, std::move(*cols));
+        add_longhand(out, P::GridTemplateRows, sh, Value::keyword(V::None));
+        add_longhand(out, P::GridTemplateAreas, sh, Value::keyword(V::None));
+        add_longhand(out, P::GridAutoColumns, sh, Value::keyword(V::Auto));
+        return true;
+    }
+    s.restore(at);
+    /* explicit rows / auto-flow columns */
+    {
+        Maybe rows = parse_longhand(P::GridTemplateRows, s, c, local);
+        if (rows && consume_slash(s) && auto_flow(true, flow)) {
+            Maybe auto_cols = s.at_end() ? std::nullopt : parse_longhand(P::GridAutoColumns, s, c, local);
+            add_longhand(out, P::GridAutoFlow, sh, std::move(*flow));
+            add_longhand(out, P::GridAutoColumns, sh, auto_cols ? std::move(*auto_cols) : Value::keyword(V::Auto));
+            add_longhand(out, P::GridTemplateRows, sh, std::move(*rows));
+            add_longhand(out, P::GridTemplateColumns, sh, Value::keyword(V::None));
+            add_longhand(out, P::GridTemplateAreas, sh, Value::keyword(V::None));
+            add_longhand(out, P::GridAutoRows, sh, Value::keyword(V::Auto));
+            return true;
+        }
+    }
+    s.restore(at);
+    Maybe rows, cols, areas;
+    if (!grid_template_parts(s, c, rows, cols, areas))
+        return false;
+    add_longhand(out, P::GridTemplateRows, sh, std::move(*rows));
+    add_longhand(out, P::GridTemplateColumns, sh, std::move(*cols));
+    add_longhand(out, P::GridTemplateAreas, sh, std::move(*areas));
+    add_longhand(out, P::GridAutoFlow, sh, Value::keyword(V::Row));
+    add_longhand(out, P::GridAutoRows, sh, Value::keyword(V::Auto));
+    add_longhand(out, P::GridAutoColumns, sh, Value::keyword(V::Auto));
+    return true;
+}
+
 bool background_position(PropertyId sh, Stream &s, const Context &c, std::vector<Longhand> &out)
 {
     std::vector<Value> xs, ys;
@@ -663,12 +853,21 @@ bool parse_shorthand(PropertyId sh, Stream &s, const Context &c, std::vector<Lon
     case P::WhiteSpace: return white_space(sh, s, c, out);
     case P::TextWrap: return any_order(sh, s, c, { { P::TextWrapMode, { P::TextWrapMode } }, { P::TextWrapStyle, { P::TextWrapStyle } } }, out);
     case P::GridRow: case P::GridColumn: return grid_lines(sh, s, c, out, 2);
+    case P::GridTemplate: return grid_template_shorthand(sh, s, c, out);
+    case P::Grid: return grid_shorthand(sh, s, c, out);
+    case P::Container: return container_shorthand(sh, s, c, out);
+    case P::FontVariant: return font_variant_shorthand(sh, s, c, out);
+    case P::Columns: return any_order(sh, s, c, { { P::ColumnWidth, { P::ColumnWidth } }, { P::ColumnCount, { P::ColumnCount } } }, out);
+    case P::ContainIntrinsicSize: return two_values(sh, s, c, out);
+    case P::WebkitTextStroke:
+        return any_order(sh, s, c, { { P::WebkitTextStrokeWidth, { P::WebkitTextStrokeWidth } }, { P::WebkitTextStrokeColor, { P::WebkitTextStrokeColor } } }, out);
     case P::GridArea: return grid_lines(sh, s, c, out, 4);
     case P::BackgroundPosition: return background_position(sh, s, c, out);
     case P::TextDecoration:
         return any_order(sh, s, c, { { P::TextDecorationLine, { P::TextDecorationLine } },
                                      { P::TextDecorationStyle, { P::TextDecorationStyle } },
-                                     { P::TextDecorationColor, { P::TextDecorationColor } } }, out);
+                                     { P::TextDecorationColor, { P::TextDecorationColor } },
+                                     { P::TextDecorationThickness, { P::TextDecorationThickness } } }, out);
     case P::ListStyle:
         return any_order(sh, s, c, { { P::ListStyleType, { P::ListStyleType } }, { P::ListStylePosition, { P::ListStylePosition } },
                                      { P::ListStyleImage, { P::ListStyleImage } } }, out);
@@ -691,7 +890,8 @@ bool shorthand_supported(PropertyId id)
         P::BorderBlock, P::BorderInline, P::Outline, P::ColumnRule, P::Flex, P::FlexFlow, P::Font, P::Background,
         P::Transition, P::Animation, P::TextDecoration, P::ListStyle, P::BorderClip, P::BorderTopRadius,
         P::BorderRightRadius, P::BorderBottomRadius, P::BorderLeftRadius, P::MinSize, P::MaxSize, P::TextSpacing,
-        P::WhiteSpace, P::TextWrap, P::GridRow, P::GridColumn, P::GridArea, P::BackgroundPosition,
+        P::WhiteSpace, P::TextWrap, P::GridTemplate, P::Grid, P::Container, P::FontVariant, P::Columns,
+        P::ContainIntrinsicSize, P::WebkitTextStroke, P::All, P::GridRow, P::GridColumn, P::GridArea, P::BackgroundPosition,
     };
     return std::find(std::begin(kList), std::end(kList), id) != std::end(kList);
 }
