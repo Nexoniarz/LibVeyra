@@ -14,6 +14,14 @@ Sizes are the 2 Nov line counts, "~" = estimate. No time estimates: step size va
   - M3 Hook the box tree/layout. First keep Ladybird's own layout fed by LibVeyra styles; replace layout with LibVeyra layout (Phase 7) last, behind a flag, suite by suite.
 - Risks to settle in Phase 0: Ladybird's own types (AK, ErrorOr, StyleValue) vs LibVeyra's STL types need a conversion layer; CSSOM/JS bindings are tied to Ladybird's CSS classes; Ladybird keeps changing, so pin a revision and rebase rarely.
 
+## Direction v2 (2026-12-09, supersedes "Direction decided" above)
+The user will not maintain a whole browser (JS, web platform, WASM). So:
+- **LibVeyra = the styling engine of Loguia** (GUI look, Icyus), NOT a web engine. Target: the CSS subset Loguia/Icyus use (selectors, cascade, custom properties, values, block/inline/flex/grid/positioning, text). No WPT-percentage chase; tables, floats, multicol etc. are optional/later.
+- **Novaris = web engine from upstream, unmodified, + Loguia chrome.** Start with CEF (as SchGlide, the user's existing browser: skeleton, old Loguia, Icyus). Possible later backend: Ladybird's engine used as-is (never copied/forked; needs Rust toolchain at build time) behind a thin engine interface.
+- Dropped: copying/forking Ladybird as the base. Its Rust migration (style/layout/JS, from Feb 2026) and the maintenance burden make it a poor base. LibVeyra may still copy BSD-2 code from Ladybird (reference/ladybird-cpp-selectors) with notices.
+- Host seam: `doc_dom.h` gets an adapter for Loguia's widget tree.
+- Open: SchGlide path and the language of its Loguia part.
+
 ## Key facts that make this cheaper than a rewrite
 1. Most missing code was a **port of public, BSD-licensed upstream code**, at pinned revisions:
    - Blink (Chromium) `third_party/blink/renderer/core/css/...` at `281b1cd8e528` (branch 8078, "Chrome 156") - revision taken from the header of the recovered `parser.cc.orig`.
