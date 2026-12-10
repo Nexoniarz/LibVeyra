@@ -131,9 +131,8 @@ of the same shape (transform functions, shadows). Others flip at 50% in animatio
 transition, unless `transition-behavior: allow-discrete`: then they flip at 50%, except `display` and
 `content-visibility`, which keep the visible value for the whole transition. `@starting-style` rules give
 an element that appears (first styled, or leaving `display: none`) the style its transitions start from.
-Not yet: scroll/view timelines,
-`animation-composition`, keyframe lists in `@media`, events (`animationend`...).
-`animation-range` and the other timeline properties parse, but only the document timeline runs.
+Scroll and view timelines run too (see the scroll-driven animations note above).
+Not yet: `animation-composition`, keyframe lists in `@media`, events (`animationend`...).
 
 ## Resources the sheets ask for
 
