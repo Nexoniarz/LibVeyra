@@ -28,7 +28,6 @@ private:
     std::unordered_map<ElementHandle, const LayoutBox *> boxes_;
     mutable std::unordered_map<ElementHandle, Port> ports_;
     ElementHandle root_ = nullptr;
-    double vw_, vh_;
     bool port_of(ElementHandle e, Port *&out) const;
 };
 

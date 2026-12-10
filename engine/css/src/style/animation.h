@@ -146,7 +146,6 @@ private:
     std::vector<std::pair<std::string, std::string>> custom_out_;
     double now_ = 0;
     uint64_t epoch_ = 0;
-    bool active_ = false, active_next_ = false;
     std::unordered_set<ElementHandle> running_; /* elements whose animations or transitions still move */
 };
 

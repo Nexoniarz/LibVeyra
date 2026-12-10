@@ -99,7 +99,7 @@ public:
 private:
     void push();
 
-    const MatchDom &dom_;
+    [[maybe_unused]] const MatchDom &dom_;   /* kept for the layout of the class (ABI) */
     css::StyleConfig config_;
     std::vector<std::unique_ptr<css::StyleSheet>> author_, user_;
     std::unique_ptr<css::StyleEngine> engine_;

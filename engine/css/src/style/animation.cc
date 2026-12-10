@@ -263,7 +263,6 @@ void Animator::begin_update(std::unordered_map<ElementHandle, std::shared_ptr<co
 {
     previous_ = std::move(previous);
     epoch_++;
-    active_next_ = false;
 }
 
 bool Animator::appearing(ElementHandle e) const
