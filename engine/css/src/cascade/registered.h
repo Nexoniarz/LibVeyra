@@ -6,6 +6,7 @@
 #pragma once
 
 #include "../parser/rule.h"
+#include "rule_set.h"
 
 #include <map>
 #include <string>
@@ -44,9 +45,10 @@ struct CustomFunction {
 };
 using FunctionRegistry = std::unordered_map<std::string, CustomFunction>;
 
-/* adds the sheet's @function rules (at top level and in @media / @supports / @layer blocks); conditional
-   rules inside a function's body are not evaluated */
-void collect_functions(const StyleSheet &sheet, FunctionRegistry &out);
+/* adds the sheet's @function rules (at top level and in @media / @supports / @layer blocks that apply);
+   inside a function's body, the declarations of @media / @supports rules that apply count, in order.
+   Without conditions every conditional rule applies. */
+void collect_functions(const StyleSheet &sheet, FunctionRegistry &out, const RuleConditions &conditions = {});
 
 /* is the syntax string (without quotes) one we understand? */
 bool syntax_valid(std::string_view syntax);

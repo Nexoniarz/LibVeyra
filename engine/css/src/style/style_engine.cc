@@ -68,13 +68,14 @@ void StyleEngine::rebuild()
         all.push_back({ ua_.get(), CascadeOrigin::UserAgent });
     }
     all.insert(all.end(), sheets_.begin(), sheets_.end());
-    rules_.build(all, rule_conditions(config_.media));
+    RuleConditions conditions = rule_conditions(config_.media);
+    rules_.build(all, conditions);
     registry_.clear();
     for (const SheetInput &s : all)
         if (s.sheet) collect_registered(*s.sheet, registry_);
     functions_.clear();
     for (const auto &s : sheets_)
-        if (s.sheet) collect_functions(*s.sheet, functions_);
+        if (s.sheet) collect_functions(*s.sheet, functions_, conditions);
     animator_.set_sheets(all);
     rules_.container_check = [this](const ContainerChain &chain, ElementHandle element, bool pseudo) {
         ContainerLookup lookup = [this](ElementHandle el, ContainerInfo &out) {

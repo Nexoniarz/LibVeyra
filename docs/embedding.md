@@ -52,7 +52,6 @@ Not yet:
 - `shape-outside: <image>` (only shapes and boxes).
 - Multi-column: spanners nested below the container's children; `widows`/`orphans` only count a paragraph's own lines (not lines of nested inline-blocks).
 - `preserve-3d`: intersecting planes are not split, and depth is sorted per level, not across nested 3D contexts.
-- `@media`/`@supports` inside an `@function` body (their declarations are ignored).
 
 ## Feature notes
 
@@ -77,7 +76,8 @@ Not yet:
   Parameters and locals are custom properties visible to `var()` in the body, over the caller's own;
   calls nest, and `{...}` wraps an argument that holds commas. An unknown function, a missing argument
   without default, or a value that does not match a parameter or return type makes the declaration
-  invalid at computed-value time.
+  invalid at computed-value time. `@media` and `@supports` rules in the body count where they apply (in body order), as do
+  those around the `@function` rule itself.
 
 - `@scope`: `(<start>) to (<end>)` preludes, no prelude (the document), nesting in style rules (`@scope (&)`) and in other `@scope`s. Rules inside get an implied `:scope` descendant prefix unless they name `:scope` or `&`; declarations directly inside style the root. Between rules of equal specificity, the nearer root wins (scope proximity).
 - `@property`: `syntax` (the data types, `|` alternatives, `+` and `#` lists, idents, `*`), `inherits` and `initial-value`. A registered property that is unset, or set to a value its syntax rejects, takes the inherited or initial value; `<length>` and `<color>` values compute to px and `rgb()`. Registrations with a missing descriptor, an unknown syntax, or a font-relative initial length are ignored. Registered properties whose syntax is one `<length>`, `<length-percentage>`, `<percentage>`, `<number>`, `<integer>` (rounded), `<angle>` or `<color>` transition (named in `transition-property`, or `all`) and animate in `@keyframes` as that type; `var()` users and inheriting children follow.

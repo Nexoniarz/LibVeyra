@@ -1158,6 +1158,16 @@ int main()
         near("@function: unknown function", d.get("g")->border.w, 800);
         near("@function: var() argument", d.get("h")->border.w, 6);
     }
+    {   /* @function: @media and @supports in the body */
+        Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div></body>", 800,
+              "@function --m() { result: 10px; @media (min-width: 100px) { result: 20px } @media (max-width: 100px) { result: 30px } }"
+              "@function --n() { --l: 1px; @supports (display: grid) { --l: 4px } @supports (display: nonsense) { --l: 9px } result: calc(var(--l) * 2) }"
+              "@function --o() { @media all { result: 5px } result: 6px }"
+              "div { height: 1px } #a { width: --m() } #b { width: --n() } #c { width: --o() }");
+        near("@function: @media that applies", d.get("a")->border.w, 20);
+        near("@function: @supports sets a local", d.get("b")->border.w, 8);
+        near("@function: body order", d.get("c")->border.w, 6);
+    }
     {   /* widows and orphans at column breaks: five lines over two balanced columns */
         auto cols = [](const char *extra) {
             return std::string(BODY0 "<div style=\"width:200px;column-count:2;column-gap:0\"><p id=p style=\"margin:0;") + extra +
