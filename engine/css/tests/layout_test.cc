@@ -1157,6 +1157,28 @@ int main()
         near("@function: unknown function", d.get("g")->border.w, 800);
         near("@function: var() argument", d.get("h")->border.w, 6);
     }
+    {   /* widows and orphans at column breaks: five lines over two balanced columns */
+        auto cols = [](const char *extra) {
+            return std::string(BODY0 "<div style=\"width:200px;column-count:2;column-gap:0\"><p id=p style=\"margin:0;") + extra +
+                   "\">aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa</p></div></body>";
+        };
+        Doc a(cols(""));
+        const LayoutBox *p = a.get("p");
+        if (p->lines.size() != 5) { fail++; std::printf("FAIL widows: %zu lines\n", p->lines.size()); }
+        else {
+            near("widows: default split, third line in column 1", p->lines[2].rect.x, 0);
+            near("widows: default split, fourth line in column 2", p->lines[3].rect.x, 100);
+        }
+        Doc b(cols("widows:3"));
+        const LayoutBox *q = b.get("p");
+        if (q->lines.size() == 5) {
+            near("widows: 3 lines move to column 2", q->lines[2].rect.x, 100);
+            near("widows: moved line at the column top", q->lines[2].rect.y, q->lines[0].rect.y);
+        }
+        Doc c(cols("orphans:4;widows:1"));
+        const LayoutBox *r = c.get("p");
+        if (r->lines.size() == 5) near("orphans: 4 lines stay in column 1", r->lines[3].rect.x, 0);
+    }
     std::printf("layout: %d failed\n", fail);
     return fail ? 1 : 0;
 }

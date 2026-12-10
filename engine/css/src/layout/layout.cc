@@ -1764,7 +1764,11 @@ struct Layouter {
         return s.get(P::ColumnCount).kind != ValueKind::Keyword || s.get(P::ColumnWidth).kind != ValueKind::Keyword;
     }
 
-    struct ColUnit { LayoutBox *box; int line; double top, bottom; bool force = false; /* a forced break before it */ };
+    struct ColUnit {
+        LayoutBox *box; int line; double top, bottom;
+        bool force = false; /* a forced break before it */
+        bool keep = false;  /* a soft break before it would leave too few lines (orphans / widows) */
+    };
 
     static bool forced_break(const Value &v)
     {
@@ -1785,8 +1789,17 @@ struct Layouter {
         } else if (!b.children.empty()) {
             for (auto &c : b.children) col_units(*c, out, pending);
         } else if (b.lines.size() > 1 && b.floats.empty() && !b.has_marker && !b.replaced) {
-            for (size_t i = 0; i < b.lines.size(); i++)
-                push({ &b, static_cast<int>(i), b.lines[i].rect.y, b.lines[i].rect.bottom() });
+            /* orphans: lines kept before a break; widows: lines kept after one */
+            auto count = [&](P p) {
+                const Value &v = b.style ? b.style->get(p) : Value();
+                return v.kind == ValueKind::Numeric ? std::max(1, int(v.number)) : 2;
+            };
+            int orphans = count(P::Orphans), widows = count(P::Widows), nl = int(b.lines.size());
+            for (int i = 0; i < nl; i++) {
+                ColUnit u{ &b, i, b.lines[size_t(i)].rect.y, b.lines[size_t(i)].rect.bottom() };
+                u.keep = i > 0 && (i < orphans || nl - i < widows);
+                push(u);
+            }
         } else {
             push({ &b, -1, b.border.y, b.border.bottom() });
         }
@@ -1908,13 +1921,31 @@ struct Layouter {
         auto breaks_before = [&](const ColUnit &u, double start, double h) {
             return u.top > start + 1e-9 && (u.force || u.bottom - start > h + 1e-6);
         };
-        /* columns for a given height: greedy at unit boundaries */
-        auto columns_for = [&](double h) {
-            int cols = 1;
+        /* where the columns start for a given height: greedy at unit boundaries; a soft break that orphans
+           or widows forbid moves back to the nearest allowed one in the column, if there is one */
+        std::vector<size_t> starts;
+        int violations = 0; /* breaks the plan had to take against orphans / widows */
+        auto plan = [&](double h) {
+            starts.clear();
+            violations = 0;
+            size_t cs = 0;
             double start = units[0].top;
-            for (const ColUnit &u : units)
-                if (breaks_before(u, start, h)) { cols++; start = u.top; }
-            return cols;
+            for (size_t k = 1; k < units.size(); k++) {
+                if (!breaks_before(units[k], start, h)) continue;
+                size_t at = k;
+                if (!units[k].force && units[k].keep)
+                    for (size_t j = k - 1; j > cs; j--)
+                        if (!units[j].keep && units[j].top > start + 1e-9) { at = j; break; }
+                if (units[at].keep && !units[at].force) violations++;
+                starts.push_back(at);
+                cs = at;
+                start = units[at].top;
+                k = at;
+            }
+        };
+        auto columns_for = [&](double h) {
+            plan(h);
+            return int(starts.size()) + 1;
         };
         double h;
         if (!std::isnan(explicit_h)) {
@@ -1923,15 +1954,19 @@ struct Layouter {
             double lo = tallest, hi = std::max(total, tallest);
             for (int i = 0; i < 40 && hi - lo > 0.01; i++) {
                 double mid = (lo + hi) / 2;
-                if (columns_for(mid) <= n) hi = mid; else lo = mid;
+                /* balancing: the shortest height that fits, and keeps orphans and widows if any height can */
+                if (columns_for(mid) <= n && violations == 0) hi = mid; else lo = mid;
             }
             h = hi;
         }
+        plan(h);
         double start = units[0].top;
         int col = 0;
         double col_h_used = 0;
-        for (ColUnit &u : units) {
-            if (breaks_before(u, start, h)) { col++; start = u.top; }
+        size_t next = 0;
+        for (size_t k = 0; k < units.size(); k++) {
+            ColUnit &u = units[k];
+            if (next < starts.size() && starts[next] == k) { col++; start = u.top; next++; }
             double ut = u.top;
             double dx = col * (colw + gap);
             double dy = top - start;
