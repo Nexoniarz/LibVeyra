@@ -246,6 +246,17 @@ int main()
         for (const PaintItem &i : paint(t).items) { pushes += i.kind == PaintItem::Kind::PushTransform; pops += i.kind == PaintItem::Kind::PopTransform; }
         if (pushes != pops) { fail++; std::printf("FAIL nested 3D: transforms balanced %d/%d\n", pushes, pops); }
     }
+    {   /* sideways-lr text and combined cells reach the display list */
+        Doc d(B0 "<div style=\"writing-mode:sideways-lr;height:100px\">ab</div>"
+                 "<div style=\"writing-mode:vertical-rl;height:100px\"><span style=\"text-combine-upright:all\">12</span></div></body>", 800, kCss);
+        bool ccw = false, combine = false;
+        for (const PaintItem &i : paint(d).items) {
+            if (i.kind == PaintItem::Kind::Text && i.text == "ab") ccw = i.ccw && i.vertical && i.rect.y >= 0 && i.rect.bottom() <= 100.01;
+            if (i.kind == PaintItem::Kind::Text && i.text == "12") combine = i.combine && i.upright;
+        }
+        if (!ccw) { fail++; std::printf("FAIL sideways-lr paint item\n"); }
+        if (!combine) { fail++; std::printf("FAIL text-combine-upright paint item\n"); }
+    }
     {   /* mask-composite: one marker per layer, bottom first, with its operator and mode */
         Doc d(B0 "<div style=\"width:10px;height:10px;mask-image:linear-gradient(red,blue),linear-gradient(blue,red);"
                  "mask-composite:subtract,add;mask-mode:luminance,alpha\"></div></body>", 800, kCss);

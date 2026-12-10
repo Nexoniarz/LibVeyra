@@ -928,6 +928,55 @@ int main()
         near("vertical-lr width from lines", v->border.w, 38.4);
         if (v->lines.size() == 2) near("lr: first line leftmost", v->lines[0].rect.x, 0);
     }
+    {   /* vertical text: text-orientation (mixed per character, upright, sideways), text-combine-upright,
+           sideways-lr, and horizontal boxes inside vertical ones (orthogonal flows). Upright glyphs advance 1em. */
+        Doc d(BODY0 "<div id=m style=\"writing-mode:vertical-rl;height:200px\">ab\xE6\x97\xA5\xE6\x9C\xAC</div>"
+                    "<div id=u style=\"writing-mode:vertical-rl;height:200px;text-orientation:upright\">ab</div>"
+                    "<div id=s style=\"writing-mode:sideways-rl;height:200px\">\xE6\x97\xA5</div>"
+                    "<div id=c style=\"writing-mode:vertical-rl;height:200px\">x<span style=\"text-combine-upright:all\">12</span>y</div>"
+                    "<div id=l style=\"writing-mode:sideways-lr;height:200px;width:40px\">abc</div>"
+                    "<div id=o style=\"writing-mode:vertical-rl;height:200px;width:100px\"><p id=h style=\"writing-mode:horizontal-tb;margin:0\">abc</p>"
+                    "<p id=h2 style=\"margin:0\">de</p></div></body>");
+        const LayoutBox *m = d.get("m");
+        if (m->lines.empty() || m->lines[0].runs.size() != 2) { fail++; std::printf("FAIL mixed: runs\n"); }
+        else {
+            const TextRun &a = m->lines[0].runs[0], &j = m->lines[0].runs[1];
+            check("mixed: Latin sideways", a.vertical && !a.upright);
+            check("mixed: ideographs upright", j.upright);
+            near("mixed: upright advance 1em each", j.width, 32);
+            near("mixed: upright run follows", j.baseline, a.baseline + a.width);
+        }
+        const LayoutBox *u = d.get("u");
+        check("text-orientation: upright", !u->lines.empty() && u->lines[0].runs[0].upright);
+        if (!u->lines.empty()) near("upright: 1em per letter", u->lines[0].runs[0].width, 32);
+        check("sideways-rl: ideographs turn too", !d.get("s")->lines.empty() && !d.get("s")->lines[0].runs[0].upright);
+        const LayoutBox *c = d.get("c");
+        bool combined = false;
+        for (const TextRun &r : c->lines[0].runs)
+            if (r.combine) { combined = r.text == "12" && std::fabs(r.width - 16) < 0.01 && r.upright; }
+        check("text-combine-upright: one 1em upright cell", combined);
+        const LayoutBox *l = d.get("l");
+        if (l->lines.empty() || l->lines[0].runs.empty()) { fail++; std::printf("FAIL sideways-lr: no runs\n"); }
+        else {
+            const TextRun &r = l->lines[0].runs[0];
+            check("sideways-lr: counter-clockwise", r.vertical && r.ccw);
+            near("sideways-lr: starts at the bottom", r.baseline, l->border.bottom());
+            near("sideways-lr: first line at the left", l->lines[0].rect.x, l->border.x);
+        }
+        const LayoutBox *o = d.get("o"), *h = d.get("h"), *h2 = d.get("h2");
+        if (!h || h->lines.empty() || h->lines[0].runs.empty()) { fail++; std::printf("FAIL orthogonal: no box\n"); }
+        else {
+            check("orthogonal: text stays horizontal", !h->lines[0].runs[0].vertical);
+            near("orthogonal: fit-content width", h->border.w, 24);
+            near("orthogonal: height of its lines", h->border.h, 19.2);
+            near("orthogonal: first block at the right", h->border.right(), o->border.right());
+            near("orthogonal: at the top", h->border.y, o->border.y);
+            if (h2 && !h2->lines.empty() && !h2->lines[0].runs.empty()) {
+                check("the next block is vertical again", h2->lines[0].runs[0].vertical);
+                near("the next block to its left", h2->border.right(), h->border.x);
+            }
+        }
+    }
     {   /* subgrid: the item's columns are the parent's tracks it spans */
         Doc d(BODY0 "<div style=\"display:grid;grid-template-columns:100px 200px 50px;width:350px\">"
                     "<div id=sub style=\"display:grid;grid-column:2 / 4;grid-template-columns:subgrid\">"

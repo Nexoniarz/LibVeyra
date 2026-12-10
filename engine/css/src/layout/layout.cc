@@ -83,6 +83,22 @@ bool eval_math(const Value &v, double base, double &out)
 
 bool is_kw(const Value &v, V id) { return v.kind == ValueKind::Keyword && v.id == id; }
 
+/* UAX #50 Vertical_Orientation, approximately: is the character set upright in vertical text (U, Tu) rather
+   than turned sideways (R, Tr)? CJK ideographs, kana, Hangul, fullwidth forms and CJK punctuation are upright;
+   brackets and the prolonged sound mark turn. */
+bool vertical_upright(uint32_t c)
+{
+    if ((c >= 0x3008 && c <= 0x3011) || (c >= 0x3014 && c <= 0x301B) || c == 0x30FC || c == 0xFF08 || c == 0xFF09 ||
+        c == 0xFF3B || c == 0xFF3D || c == 0xFF5B || c == 0xFF5D || c == 0xFF5F || c == 0xFF60 || c == 0xFF62 || c == 0xFF63 ||
+        c == 0x2013 || c == 0x2014 || c == 0x2026)
+        return false;
+    return (c >= 0x1100 && c <= 0x11FF) || (c >= 0x2E80 && c <= 0xA4CF) || (c >= 0xA960 && c <= 0xA97F) ||
+           (c >= 0xAC00 && c <= 0xD7FF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFE10 && c <= 0xFE1F) ||
+           (c >= 0xFE30 && c <= 0xFE4F) || (c >= 0xFF00 && c <= 0xFFEF) || (c >= 0x1F000 && c <= 0x1FAFF) ||
+           (c >= 0x20000 && c <= 0x3FFFF) || c == 0x00A7 || c == 0x00A9 || c == 0x00AE || c == 0x00B1 || c == 0x00BC ||
+           c == 0x00BD || c == 0x00BE || c == 0x00D7 || c == 0x00F7;
+}
+
 /* does an inline box paint anything of its own: a background, a border, a shadow or an outline? */
 bool visible_inline(const ComputedStyle &s)
 {
@@ -418,6 +434,8 @@ struct Item {
     bool brk = false;          /* Word: may be broken anywhere when it alone is too wide (overflow-wrap) */
     bool hyphen = false;       /* Word: a soft hyphen follows it; a line that breaks there shows a hyphen */
     bool paints = false;       /* Open: the inline box has a background, border, shadow or outline of its own */
+    bool upright = false;      /* Word, in vertical text: set upright (a 1em advance per character) */
+    bool combine = false;      /* Word: text-combine-upright, one 1em cell */
     double shift = 0;          /* vertical-align: how far up the item's baseline sits from the line's */
     uint8_t deco = 0;
     const ComputedStyle *deco_style = nullptr;
@@ -454,11 +472,12 @@ struct Layouter {
         const Value &w = s.get(P::WritingMode);
         return w.id == V::VerticalRl || w.id == V::SidewaysRl;
     }
+    static bool runs_up(const ComputedStyle &s) { return s.get(P::WritingMode).id == V::SidewaysLr; }
     const ComputedStyle *vview(const ComputedStyle *cs) const
     {
         auto it = vcache.find(cs);
         if (it != vcache.end()) return it->second;
-        vstore.push_back(cs->axis_swapped(block_starts_right(*cs)));
+        vstore.push_back(cs->axis_swapped(block_starts_right(*cs), runs_up(*cs)));
         const ComputedStyle *v = &vstore.back();
         vcache[cs] = v;
         vback[v] = cs;
@@ -471,17 +490,42 @@ struct Layouter {
     }
 
     /* maps a box tree laid out in the virtual space (origin ox,oy; block size W) to physical coordinates */
-    void vrotate(LayoutBox &bx, double ox, double oy, double W, bool rl) const
+    /* mode 0: vertical-rl / sideways-rl (blocks from the right, inline down), 1: vertical-lr (from the left,
+       inline down), 2: sideways-lr (from the left, inline up); W the block size, I the inline size */
+    void vrotate(LayoutBox &bx, double ox, double oy, double W, int mode, double I) const
     {
-        auto mapr = [&](const Rect &r) { double rx = r.x - ox, ry = r.y - oy; return Rect{ rl ? W - ry - r.h : ry, rx, r.h, r.w }; };
-        auto mape = [&](const Edges &e) { return rl ? Edges{ e.left, e.top, e.right, e.bottom } : Edges{ e.left, e.bottom, e.right, e.top }; };
+        if (bx.orthogonal) { /* a horizontal box: its own layout, placed where its placeholder lands */
+            Rect pr = mode == 0 ? Rect { W - (bx.border.y - oy) - bx.border.h, bx.border.x - ox, bx.border.h, bx.border.w }
+                    : mode == 1 ? Rect { bx.border.y - oy, bx.border.x - ox, bx.border.h, bx.border.w }
+                                : Rect { bx.border.y - oy, I - (bx.border.x - ox) - bx.border.w, bx.border.h, bx.border.w };
+            std::unique_ptr<LayoutBox> real = std::move(bx.orthogonal);
+            Rect mb = real->margin_box();
+            translate(*real, pr.x - mb.x, pr.y - mb.y);
+            bx = std::move(*real);
+            return;
+        }
+        auto mapr = [&](const Rect &r) {
+            double rx = r.x - ox, ry = r.y - oy;
+            if (mode == 2) return Rect { ry, I - rx - r.w, r.h, r.w };
+            return Rect { mode == 0 ? W - ry - r.h : ry, rx, r.h, r.w };
+        };
+        auto mape = [&](const Edges &e) {
+            if (mode == 2) return Edges { e.right, e.bottom, e.left, e.top };
+            return mode == 0 ? Edges{ e.left, e.top, e.right, e.bottom } : Edges{ e.left, e.bottom, e.right, e.top };
+        };
         auto fix_run = [&](TextRun &r, double line_top, double line_h_x, double line_w) {
             double top_off = r.baseline - line_top;
             double start = r.x - ox;
-            r.x = line_h_x + line_w - top_off;
-            r.baseline = start;
-            r.vertical = true;
-            r.upright = r.style && is_kw(r.style->get(P::TextOrientation), V::Upright);
+            if (mode == 2) { /* ascent to the left, running up from the bottom */
+                r.x = line_h_x + top_off;
+                r.baseline = I - start;
+                r.ccw = true;
+                r.upright = false;
+            } else {
+                r.x = line_h_x + line_w - top_off;
+                r.baseline = start;
+            }
+            r.vertical = true; /* r.upright was set from the items (text-orientation, mixed per character) */
             if (r.deco_style) r.deco_style = vorig(r.deco_style); /* decorations are drawn along the run */
             r.style = vorig(r.style);
         };
@@ -504,8 +548,34 @@ struct Layouter {
         bx.padding = mape(bx.padding);
         bx.style = vorig(bx.style);
         for (const ComputedStyle *&bs : bx.border_src) bs = vorig(bs);
-        for (auto &c : bx.children) vrotate(*c, ox, oy, W, rl);
-        for (auto &a : bx.atoms) vrotate(*a, ox, oy, W, rl);
+        for (auto &c : bx.children) vrotate(*c, ox, oy, W, mode, I);
+        for (auto &a : bx.atoms) vrotate(*a, ox, oy, W, mode, I);
+    }
+
+    /* a horizontal-tb box inside vertical text (an orthogonal flow, css-writing-modes 7.3): laid out upright in
+       its own space, its width fitted to the initial containing block's; in the virtual space it is a placeholder
+       of the rotated size, swapped for the real layout when the vertical box is rotated */
+    std::unique_ptr<LayoutBox> orthogonal_box(ElementHandle n, const ComputedStyle &cs)
+    {
+        int saved = vdepth;
+        vdepth = 0;
+        auto real = std::make_unique<LayoutBox>();
+        Flow f;
+        std::vector<AbsPending> sink;
+        abs_stack.push_back(&sink);
+        double avail = vw > 0 ? vw : 800;
+        block(*real, n, cs, avail, kNaN, 0, f, true, true, false);
+        f.resolve();
+        abs_stack.pop_back();
+        if (!sink.empty()) flush_abs(*real, sink, real->border);
+        vdepth = saved;
+        Rect mb = real->margin_box();
+        auto ph = std::make_unique<LayoutBox>();
+        ph->style = &cs;
+        ph->anonymous = true;
+        ph->border = { 0, 0, mb.h, mb.w };
+        ph->orthogonal = std::move(real);
+        return ph;
     }
 
     void vertical_block(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cbw, double cbh, double x, Flow &flow,
@@ -544,7 +614,7 @@ struct Layouter {
         abs_stack.pop_back();
         if (!sink.empty()) flush_abs(vb, sink, vb.border);
         double Wd = vb.border.h;
-        vrotate(vb, vb.border.x, vb.border.y, Wd, rl);
+        vrotate(vb, vb.border.x, vb.border.y, Wd, runs_up(s) ? 2 : rl ? 0 : 1, vb.border.w);
 
         double rest = cbw - (Wd + mlv + mrv);
         double left = mlv, right = mrv;
@@ -666,6 +736,47 @@ struct Layouter {
         else if (is_kw(lbv, V::Loose)) lb_opts.strictness = LineBreakOptions::Strictness::Loose;
         else if (is_kw(lbv, V::Anywhere)) lb_opts.strictness = LineBreakOptions::Strictness::Anywhere;
         bool hyphenate = wrap && !is_kw(s.get(P::Hyphens), V::None);
+        /* vertical text (laid out in the virtual horizontal space): which characters stand upright, and digit
+           runs combined into one cell */
+        const ComputedStyle *orig = vorig(&s);
+        bool vtext = orig != &s;
+        int orient = 0; /* 0 mixed, 1 upright, 2 sideways */
+        int combine_digits = 0;
+        bool combine_all = false;
+        if (vtext) {
+            const Value &wm = orig->get(P::WritingMode), &to = orig->get(P::TextOrientation);
+            if (is_kw(wm, V::SidewaysRl) || is_kw(wm, V::SidewaysLr) || is_kw(to, V::Sideways)) orient = 2;
+            else if (is_kw(to, V::Upright)) orient = 1;
+            const Value &tcu = orig->get(P::TextCombineUpright);
+            if (is_kw(tcu, V::All)) combine_all = true;
+            else if (is_kw(tcu, V::Digits)) combine_digits = 2;
+            else if (tcu.kind == ValueKind::List && !tcu.items.empty() && is_kw(tcu.items[0], V::Digits))
+                combine_digits = tcu.items.size() > 1 && tcu.items[1].kind == ValueKind::Numeric ? std::clamp(int(tcu.items[1].number), 2, 4) : 2;
+        }
+        if (vtext && combine_all) { /* the whole text in one upright cell */
+            std::string all;
+            for (char ch : t) if (!(ch == '\n' || ch == '\r' || ch == '\t')) all += ch;
+            while (!all.empty() && all.back() == ' ') all.pop_back();
+            size_t lead = all.find_first_not_of(' ');
+            if (lead == std::string::npos) return;
+            Item it;
+            it.kind = Item::Word; it.text = all.substr(lead); it.width = s.font_px();
+            it.style = &s; it.node = node; it.can_wrap = wrap; it.upright = true; it.combine = true;
+            bool g = !c.last_space;
+            if (g) {
+                g = false;
+                for (size_t k = c.items.size(); k-- > 0;) {
+                    if (c.items[k].kind == Item::Open || c.items[k].kind == Item::Close) continue;
+                    g = c.items[k].kind == Item::Word;
+                    break;
+                }
+            }
+            it.glue = g;
+            stamp(it);
+            c.items.push_back(std::move(it));
+            c.last_space = false;
+            return;
+        }
         /* hyphens: auto: soft hyphens where the language's patterns allow, before the break rules see the word */
         const std::string *auto_hyphens = nullptr;
         if (wrap && is_kw(s.get(P::Hyphens), V::Auto)) {
@@ -686,17 +797,57 @@ struct Layouter {
             if (to <= from) return;
             std::string text = transform == V::None ? std::string(t.substr(from, to - from)) : transform_text(t.substr(from, to - from), transform);
             if (auto_hyphens) text = insert_hyphens(text, *auto_hyphens);
-            auto push = [&](const std::string &piece, bool glue, bool hyphen = false) {
+            auto push_one = [&](const std::string &piece, bool glue, bool hyphen, bool upright, bool combine) {
                 Item it;
                 it.hyphen = hyphen;
+                it.upright = upright;
+                it.combine = combine;
                 it.kind = Item::Word;
                 it.text = piece;
                 it.width = host.measure_text(piece, s);
                 if (ls != 0) { std::vector<std::pair<size_t, uint32_t>> n; code_points(piece, n); it.width += ls * double(n.size()); }
                 it.style = &s; it.node = node; it.can_wrap = wrap; it.glue = glue; it.brk = brk && wrap;
+                if (upright) { /* each character, or the combined cell, advances 1em down the line */
+                    std::vector<std::pair<size_t, uint32_t>> n;
+                    code_points(piece, n);
+                    it.width = s.font_px() * double(combine ? 1 : n.size());
+                }
                 stamp(it);
                 c.items.push_back(std::move(it));
                 c.last_space = false;
+            };
+            /* in vertical text a piece splits where characters change between upright and sideways (and at digit
+               runs to combine); the parts stay glued */
+            auto push = [&](const std::string &piece, bool glue, bool hyphen = false) {
+                if (!vtext || (orient == 2 && !combine_digits)) { push_one(piece, glue, hyphen, false, false); return; }
+                std::vector<std::pair<size_t, uint32_t>> n;
+                code_points(piece, n);
+                auto kind = [&](size_t k) { /* 0 sideways, 1 upright, 2 a digit */
+                    uint32_t cp = n[k].second;
+                    if (combine_digits && cp >= '0' && cp <= '9') return 2;
+                    if (orient == 1) return 1;
+                    if (orient == 2) return 0;
+                    return vertical_upright(cp) ? 1 : 0;
+                };
+                size_t k = 0;
+                bool first = true;
+                while (k < n.size()) {
+                    int kd = kind(k);
+                    size_t e = k + 1;
+                    while (e < n.size() && kind(e) == kd) e++;
+                    size_t b0 = n[k].first, b1 = e < n.size() ? n[e].first : piece.size();
+                    std::string part = piece.substr(b0, b1 - b0);
+                    bool last = e == n.size();
+                    if (kd == 2) {
+                        bool fits = int(e - k) <= combine_digits;
+                        bool up = fits || orient == 1 || (orient == 0 && vertical_upright('0'));
+                        push_one(part, first ? glue : true, last && hyphen, up, fits);
+                    } else {
+                        push_one(part, first ? glue : true, last && hyphen, kd == 1, false);
+                    }
+                    first = false;
+                    k = e;
+                }
             };
             /* break opportunities inside the word (UAX #14, as line-break and word-break tailor it); soft hyphens
                are dropped, and with hyphens other than none a break after one shows a hyphen */
@@ -1137,7 +1288,12 @@ struct Layouter {
             a.group = group_stack.empty() ? 0 : group_stack.back();
             a.shift = (shift_stack.empty() ? 0.0 : shift_stack.back()) + own_shift(*cs, parent_style, true);
         }
-        if (c.intrinsic) {
+        if (vdepth > 0 && !vertical_mode(*vorig(cs)) && !c.intrinsic) { /* a horizontal inline-block in vertical text */
+            auto ph = orthogonal_box(n, *cs);
+            a.width = ph->border.w;
+            a.box = ph.get();
+            atom_store.push_back(std::move(ph));
+        } else if (c.intrinsic) {
             Intr in = outer_intrinsic(n, *cs);
             a.width = in.max; a.min_w = in.min;
         } else {
@@ -2569,6 +2725,14 @@ struct Layouter {
             const ComputedStyle *cs = host.is_text(n) ? nullptr : style_of(n);
             if (cs && display_of(*cs) != Disp::None && out_of_flow(*cs)) {
                 add_abs(n, *cs, cx, flow.cursor + flow.acc.value());
+            } else if (cs && vdepth > 0 && !vertical_mode(*vorig(cs)) && display_of(*cs) == Disp::Block && !out_of_flow(*cs) && !float_side(*cs)) {
+                flush(); /* an orthogonal flow: a placeholder in the vertical box's flow */
+                flow.resolve();
+                auto ph = orthogonal_box(n, *cs);
+                translate(*ph, cx, flow.cursor);
+                flow.cursor += ph->border.h;
+                b.children.push_back(std::move(ph));
+                any = true;
             } else if (cs && display_of(*cs) == Disp::Block && !out_of_flow(*cs) && !float_side(*cs)) {
                 flush();
                 bool child_bfc = establishes_bfc(*cs);
@@ -4683,9 +4847,10 @@ struct Layouter {
                 if (i.kind == Item::Word || i.kind == Item::Space) {
                     bool odd = i.level % 2 == 1;
                     if (!cur || odd || cur->rtl || cur->style != i.style || cur->node != i.node || cur->deco != i.deco || cur->deco_style != i.deco_style ||
-                        std::fabs(cur->baseline - base_of(i)) > 1e-9) {
+                        std::fabs(cur->baseline - base_of(i)) > 1e-9 || cur->upright != i.upright || cur->combine || i.combine) {
                         TextRun r;
                         r.x = px_; r.style = i.style; r.node = i.node; r.baseline = base_of(i);
+                        r.upright = i.upright; r.combine = i.combine;
                         r.deco = i.deco; r.deco_style = i.deco_style; r.rtl = odd;
                         FontMetrics m = metrics(*i.style);
                         r.ascent = m.ascent; r.descent = m.descent;

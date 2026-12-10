@@ -106,6 +106,8 @@ struct PaintItem {
     std::string text;
     double baseline = 0;          /* Text: y of the baseline; for `vertical` text its x */
     bool vertical = false, upright = false; /* Text: a vertical writing mode run (rotated a quarter turn clockwise, or upright) */
+    bool combine = false;         /* Text: text-combine-upright: draw it horizontally, scaled into rect (1em square) */
+    bool ccw = false;             /* Text: sideways-lr: rotated a quarter turn counter-clockwise, running up from `baseline`... see TextRun */
     const ComputedStyle *style = nullptr;
     ElementHandle node = nullptr;
     LineStyle line_style = LineStyle::Solid;

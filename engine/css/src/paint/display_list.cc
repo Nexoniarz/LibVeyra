@@ -638,7 +638,8 @@ struct Painter {
                 if (!r.style || hidden(*r.style) || r.text.empty()) return;
                 Rgba color = style_color(*r.style, P::Color);
                 Rect box { r.x, r.baseline - r.ascent, r.width, r.ascent + r.descent };
-                if (r.vertical) box = { r.x - r.descent, r.baseline, r.ascent + r.descent, r.width };
+                if (r.vertical) box = r.ccw ? Rect { r.x - r.ascent, r.baseline - r.width, r.ascent + r.descent, r.width }
+                                            : Rect { r.x - r.descent, r.baseline, r.ascent + r.descent, r.width };
                 auto sh = shadows_of(r.style->get(P::TextShadow), color, false);
                 for (auto it = sh.rbegin(); it != sh.rend(); ++it) {
                     if (!it->color.a) continue;
@@ -646,13 +647,13 @@ struct Painter {
                     p.kind = Kind::Text; p.text = r.text; p.rect = { box.x + it->dx, box.y + it->dy, box.w, box.h };
                     p.baseline = r.baseline + it->dy; p.color = it->color; p.style = r.style; p.node = r.node;
                     p.shadow_dx = it->dx; p.shadow_dy = it->dy; p.shadow_blur = it->blur;
-                    p.vertical = r.vertical; p.upright = r.upright;
+                    p.vertical = r.vertical; p.upright = r.upright; p.combine = r.combine; p.ccw = r.ccw;
                     if (r.vertical) p.baseline = r.x + it->dx;
                     push(p);
                 }
                 PaintItem p;
                 p.kind = Kind::Text; p.text = r.text; p.rect = box; p.baseline = r.vertical ? r.x : r.baseline; p.color = color;
-                p.style = r.style; p.node = r.node; p.vertical = r.vertical; p.upright = r.upright;
+                p.style = r.style; p.node = r.node; p.vertical = r.vertical; p.upright = r.upright; p.combine = r.combine; p.ccw = r.ccw;
                 push(p);
                 if (r.deco && r.deco_style) {
                     const ComputedStyle &ds = *r.deco_style;
@@ -669,7 +670,8 @@ struct Painter {
                     auto line = [&](double at) {
                         PaintItem d;
                         d.kind = Kind::TextDecoration;
-                        if (r.vertical) d.rect = { r.x + at - th, r.baseline, th, r.width };
+                        if (r.vertical && r.ccw) d.rect = { r.x - at, r.baseline - r.width, th, r.width };
+                        else if (r.vertical) d.rect = { r.x + at - th, r.baseline, th, r.width };
                         else d.rect = { r.x, r.baseline - at, r.width, th };
                         d.color = dc; d.line_style = st;
                         d.style = r.style; d.node = r.node;

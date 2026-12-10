@@ -233,7 +233,7 @@ static const std::shared_ptr<const std::map<std::string, std::string>> &empty_cu
 
 ComputedStyle::ComputedStyle() : custom_(empty_custom()) { ptr_.fill(nullptr); }
 
-ComputedStyle ComputedStyle::axis_swapped(bool rl) const
+ComputedStyle ComputedStyle::axis_swapped(bool rl, bool up) const
 {
     ComputedStyle c;
     c.ptr_ = ptr_;
@@ -255,8 +255,8 @@ ComputedStyle ComputedStyle::axis_swapped(bool rl) const
         const Value *t = ptr_[at(sd->t)], *r = ptr_[at(sd->r)], *b = ptr_[at(sd->b)], *l = ptr_[at(sd->l)];
         c.ptr_[at(sd->t)] = rl ? r : l;   /* block-start */
         c.ptr_[at(sd->b)] = rl ? l : r;   /* block-end */
-        c.ptr_[at(sd->l)] = t;            /* inline-start */
-        c.ptr_[at(sd->r)] = b;            /* inline-end */
+        c.ptr_[at(sd->l)] = up ? b : t;   /* inline-start */
+        c.ptr_[at(sd->r)] = up ? t : b;   /* inline-end */
     }
     static const Value horizontal = Value::keyword(ValueId::HorizontalTb);
     c.ptr_[at(PropertyId::WritingMode)] = &horizontal;

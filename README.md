@@ -21,11 +21,11 @@ CSS implementation without taking a whole web engine.
 | selectors | Selectors 4: combinators, attributes, `:is() :where() :not() :has()`, `:nth-*(of S)`, `&`, `::part()`, `::slotted()`, `:host()`, pseudo-elements |
 | values | every known property but `page-orientation`, an `@page` descriptor, all shorthands, `calc()` and the math functions, CSS Color 4/5 (every color space, `color-mix()`, relative colors, `light-dark()`), gradients, shapes, `var()` |
 | cascade | origins, `!important`, layers, custom properties, logical properties, inheritance |
-| layout | block with margin collapsing, floats, inline formatting, flexbox, grid, tables (automatic, fixed, collapsed borders), multi-column, paged media (`@page`, margin boxes), absolute/fixed/sticky positioning, counters, lists, generated content, `aspect-ratio`, container queries |
+| layout | block with margin collapsing, floats, inline formatting (UAX #9 bidi, UAX #14 line breaking, dictionary word breaking, hyphenation), vertical writing modes, flexbox, grid, tables (automatic, fixed, collapsed borders), multi-column, paged media (`@page`, margin boxes), absolute/fixed/sticky positioning, counters, lists, generated content, `aspect-ratio`, container queries |
 | paint | backgrounds, gradients, borders, `border-image`, shadows, text and decorations, clips, opacity, transforms, filters, blend modes, masks, `clip-path`, outlines, stacking order |
 | motion | `@keyframes` animations and transitions with the full easing set |
 
-Known gaps (orthogonal flows...) are listed in
+Details and approximations are in
 [docs/embedding.md](docs/embedding.md#what-is-in-and-what-is-not).
 
 ## Build and test

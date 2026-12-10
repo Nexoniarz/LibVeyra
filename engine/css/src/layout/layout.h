@@ -11,13 +11,11 @@
  * grow/shrink with min/max clamping, gaps, order, justify-content, align-items/self/content,
  * auto margins, anonymous text items, inline-flex).
  * Also: floats, positioning, grid (with subgrid), tables, multi-column, bidirectional text (items on a
- * line are reordered by UAX #9, see bidi.h) and vertical writing modes (a vertical-rl/lr box is laid out
+ * line are reordered by UAX #9, see bidi.h) and vertical writing modes (a vertical-rl/lr or sideways box is laid out
  * as horizontal text in a virtual space and rotated into place; its children's width/height are read as
- * inline/block size).
- * Also: UAX #14 line breaking inside words (linebreak.h), tailored by line-break and word-break; soft
- * hyphens (hyphens: manual / auto break at U+00AD and show a hyphen; no dictionary).
- * Not yet: dictionary hyphenation,
- * orthogonal (horizontal inside vertical) flows, explicit embeddings/isolates inside one word. */
+ * inline/block size; a horizontal box inside one is an orthogonal flow, laid out upright and placed by its
+ * rotated size). Also: UAX #14 line breaking (linebreak.h) with dictionary breaking for Thai, Lao, Khmer and
+ * Myanmar and Liang hyphenation (dictionary.h), tailored by line-break, word-break and hyphens. */
 #pragma once
 
 #include "../style/style_engine.h"
@@ -100,6 +98,11 @@ struct TextRun {
        quarter turn clockwise (`upright`: stacked upright, text-orientation: upright). Its decorations run down the
        page beside it (underline on the descent side, the left). */
     bool vertical = false, upright = false;
+    /* text-combine-upright: the text sits horizontally in one upright 1em cell (scale it to fit) */
+    bool combine = false;
+    /* sideways-lr: the run goes up the page (`baseline` is where it starts, at the bottom) and glyphs turn a
+       quarter counter-clockwise, ascent to the left */
+    bool ccw = false;
     bool rtl = false;                  /* a right-to-left run: text is in logical order, the host shapes and draws it reversed */
     /* text-decoration in effect (it propagates from ancestors): bits 1 underline, 2 overline,
        4 line-through; deco_style is the innermost decorating element's style, which says the
@@ -150,6 +153,8 @@ struct LayoutBox {
     unsigned char border_src_side[4] = { 0, 1, 2, 3 };  /* ... and which of that style's sides */
     const ComputedStyle *border_src[4] = { nullptr, nullptr, nullptr, nullptr }; /* collapsed borders: the style whose color and line style a side takes (top, right, bottom, left) */
     std::vector<std::unique_ptr<LayoutBox>> children; /* block-level children */
+    /* layout-internal: a horizontal box inside vertical text holds its own layout here until rotation */
+    std::unique_ptr<LayoutBox> orthogonal;
     std::vector<std::unique_ptr<LayoutBox>> atoms;    /* inline-blocks in this box's inline content */
     std::vector<LineBox> lines;        /* the inline formatting context, when the box has inline content */
 

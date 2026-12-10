@@ -45,12 +45,11 @@ lists with markers and counters, generated content), painting into a display lis
 border-image, radii, shadows, text and decorations, clips, opacity, transforms, filters, blend modes, masks,
 clip-path, outlines), animations and transitions, `@font-face` / `@import` hand-off, a C API, incremental restyle.
 
-Not yet:
-
-- Vertical writing modes (vertical-rl/lr, sideways-*) lay a box out as horizontal text and rotate it; runs then have `vertical` set (`x` is the baseline's x, `baseline` the start y), and their decorations run down beside them. Horizontal boxes inside vertical ones are laid out vertically too.
+No open items. The feature notes below give each area's details, including where it approximates the specification (for example UAX #50 vertical orientation, or cut blocks around nested column spanners).
 
 ## Feature notes
 
+- Vertical writing modes: `vertical-rl`, `vertical-lr`, `sideways-rl` and `sideways-lr`. A vertical box is laid out in a horizontal virtual space and rotated into place (blocks from the right or the left; `sideways-lr` runs up the page). Runs have `vertical` set (`x` the baseline's x, `baseline` the start y; `ccw`: sideways-lr, glyphs turned counter-clockwise, starting at the bottom); `text-orientation: mixed` sets CJK and other upright characters (UAX #50, approximately) upright with a 1em advance and turns the rest, `upright` and `sideways` all one way; `text-combine-upright` (`all`, `digits`) puts the text in one upright 1em cell (`combine`). A horizontal-tb box inside vertical text is an orthogonal flow: laid out upright at its fit-content width within the initial containing block, and placed in the vertical flow by its rotated size. Decorations run along vertical runs.
 - Floats: `shape-outside` with basic shapes, boxes and images (`url()`: the opaque part of the alpha channel the host gives through `LayoutHost::image_alpha`, above `shape-image-threshold`, stretched over the content box), plus `shape-margin`.
 - Text: `text-align` (start, end, left, right, center, `justify` over the inter-word spaces) and `text-align-last` (`text-justify: none` turns justification off); `text-overflow` (`clip`, `ellipsis` or a string, on lines that run past a box that clips its overflow); `line-clamp` / `max-lines` and `-webkit-line-clamp` (the first N lines of the box's own inline content, the last ending in `…`); `tab-size` (spaces or a length).
 - Bidirectional text (UAX #9): explicit embeddings, overrides and isolates (X1-X10, from `unicode-bidi` on inline boxes and from control characters), weak and neutral types including bracket pairs (W1-W7, N0-N2), implicit levels and reordering per line; a word whose characters resolve to different levels is split there.
