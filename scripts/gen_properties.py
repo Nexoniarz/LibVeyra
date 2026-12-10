@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build LibVeyra's property table from Blink's css_properties.json5.
 
-Input : reference/blink at the pinned revision (see reference/README.md).
+Input : reference/blink at the pinned revision (a Blink checkout, git-ignored).
 Output: engine/css/src/properties/properties.json
 
 Rule (reverse-engineered 2026-12-09; reproduces the counts recorded in

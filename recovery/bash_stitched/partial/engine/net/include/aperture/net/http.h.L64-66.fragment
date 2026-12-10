@@ -1,3 +1,0 @@
-char *ap_http_request(const char *method, const ap_url *url, const ap_http_header *extra, size_t n_extra);
-/* The same with a body (Content-Length added); *len is the request's length. */
-char *ap_http_request_body(const char *method, const ap_url *url, const ap_http_header *extra, size_t n_extra,

@@ -93,5 +93,4 @@ engine/css/tests          unit tests; tests/wpt has the WPT runner
 engine/css/bench          micro-benchmarks
 scripts                   generators for the property/keyword tables; WPT scripts
 docs                      this documentation
-recovery/                 history: how the engine was rebuilt from earlier work (not built)
 ```

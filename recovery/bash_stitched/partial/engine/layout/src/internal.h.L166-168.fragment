@@ -1,3 +1,0 @@
-/* IT_LAYER: what follows until IT_UNLAYER is drawn apart and composited at color's alpha */
-typedef enum { IT_RECT, IT_BORDER, IT_TEXT, IT_LINE, IT_IMAGE, IT_DOT, IT_BOX, IT_CLIP, IT_UNCLIP, IT_SHADOW, IT_LAYER,
-               IT_UNLAYER } ap_item_kind;

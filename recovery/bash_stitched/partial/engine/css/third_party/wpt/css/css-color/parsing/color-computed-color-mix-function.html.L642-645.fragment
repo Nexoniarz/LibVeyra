@@ -1,4 +1,0 @@
-    fuzzy_test_computed_color(`color-mix(in srgb, red)`, `color(srgb 1 0 0)`);
-    fuzzy_test_computed_color(`color-mix(in srgb, red 50%)`, `color(srgb 1 0 0 / 0.5)`);
-    fuzzy_test_computed_color(`color-mix(in srgb, red, green, blue)`, `color(srgb 0.333333 0.16732 0.333333)`);
-    fuzzy_test_computed_color(`color-mix(in srgb, red 50%, green 30%, blue 20%)`, `color(srgb 0.5 0.150588 0.2)`);

@@ -1,3 +1,0 @@
-const char *ap_http_header_get(const ap_http_response *r, const char *name);
-/* Its index-th value, for repeated headers (Set-Cookie); NULL past the end. */
-const char *ap_http_header_nth(const ap_http_response *r, const char *name, size_t index);

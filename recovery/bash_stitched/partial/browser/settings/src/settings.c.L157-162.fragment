@@ -1,6 +1,0 @@
-    { "startup.mode", VX_SET_ENUM, S_GENERAL, "On startup", "Reopen your last tabs, show the home page, or start fresh", "restore", 0, 0, startup_modes, NULL },
-    { "startup.home_url", VX_SET_STRING, S_GENERAL, "Home page address", "Leave empty for the Vortex home page with search", "", 0, 0, NULL, valid_web_url },
-    { "startup.new_tab", VX_SET_ENUM, S_GENERAL, "New tabs open", "The home page with search, or an empty page", "home", 0, 0, new_tab_pages, NULL },
-    { "home.show_search", VX_SET_BOOL, S_GENERAL, "Search box on the home page", "Searches go to your default search engine", "true", 0, 0, NULL, NULL },
-    { "home.show_shortcuts", VX_SET_BOOL, S_GENERAL, "Shortcuts on the home page", "Your most visited and pinned sites", "true", 0, 0, NULL, NULL },
-    { "home.show_shield_stats", VX_SET_BOOL, S_GENERAL, "Blocked-tracker counter on the home page", NULL, "true", 0, 0, NULL, NULL },

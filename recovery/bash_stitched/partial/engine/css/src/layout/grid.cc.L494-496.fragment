@@ -1,3 +1,0 @@
-    void size_tracks(std::vector<Track> &tracks, bool columns, SizingMode mode, std::optional<LayoutUnit> available,
-                     LayoutUnit gap);
-    LayoutUnit area_size(const std::vector<Track> &t, LayoutUnit gap, const Span &s) const;

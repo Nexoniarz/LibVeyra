@@ -1,4 +1,0 @@
-              "\"a\" counter(x) counter(x) counters(y, \".\", upper-roman) open-quote");
-    CHECK_STR(value_of("content", "counter(x, none) counter(x, symbols('*'))"),
-              "counter(x, none) counter(x, symbols(\"*\"))");
-    CHECK_STR(value_of("content", "url(a) / 'alt' counter(x)"), "url(\"a\") / \"alt\" counter(x)");

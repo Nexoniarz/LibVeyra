@@ -1,4 +1,0 @@
-    case ValueId::WebkitActivelink: return dark ? 0xff9e9e : 0xff0000;
-    case ValueId::Buttonface: return dark ? 0x6b6b6b : 0xefefef;
-    case ValueId::Buttonborder: return dark ? 0x6b6b6b : 0x767676;
-    case ValueId::Graytext: return dark ? 0x8e8e8e : 0x808080;

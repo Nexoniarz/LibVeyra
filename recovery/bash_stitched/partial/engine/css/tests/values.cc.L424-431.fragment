@@ -1,8 +1,0 @@
-    CHECK_STR(longhands_of("font-variant", "small-caps none"), "(invalid)");
-    CHECK_STR(longhands_of("font-synthesis", "small-caps weight"),
-              "font-synthesis-weight: auto; font-synthesis-style: none; font-synthesis-small-caps: auto");
-    CHECK_STR(longhands_of("font-synthesis", "none"),
-              "font-synthesis-weight: none; font-synthesis-style: none; font-synthesis-small-caps: none");
-    CHECK_STR(longhands_of("font-synthesis", "style"),
-              "font-synthesis-weight: none; font-synthesis-style: auto; font-synthesis-small-caps: none");
-    CHECK_STR(longhands_of("font-synthesis", "weight weight"), "(invalid)");

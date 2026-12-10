@@ -1,3 +1,0 @@
-typedef struct {
-    size_t max_header; /* status line + headers, bytes (default 64 KiB) */
-    size_t max_body;   /* bytes (default 32 MiB) */

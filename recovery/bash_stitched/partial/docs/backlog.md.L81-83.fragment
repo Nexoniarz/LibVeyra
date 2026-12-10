@@ -1,3 +1,0 @@
-- [ ] CSS animations in the window run per frame without restyling everything (deferred)
-- [ ] Color fonts, `font-display`, oblique angles, `@font-face` inside `@media` (deferred: text)
-- [ ] Flex, grid and table leftovers (deferred: layout)

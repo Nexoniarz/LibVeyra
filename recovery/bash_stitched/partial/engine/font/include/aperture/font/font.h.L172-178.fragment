@@ -1,7 +1,0 @@
-float ap_text_x_at(ap_fonts *fs, const ap_text_style *style, const char *utf8, size_t at);
-size_t ap_text_hit(ap_fonts *fs, const ap_text_style *style, const char *utf8, float x);
-
-/* UTF-8 helpers (invalid bytes decode as U+FFFD, one byte each). */
-uint32_t ap_utf8_next(const char *s, size_t n, size_t *len);
-size_t ap_utf8_prev_boundary(const char *s, size_t at);
-size_t ap_utf8_next_boundary(const char *s, size_t at);

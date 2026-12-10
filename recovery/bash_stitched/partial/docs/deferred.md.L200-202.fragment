@@ -1,3 +1,0 @@
-  shadows and overflow clips (a coverage-mask clip); inset shadows,
-  drawn), `background-clip: text` and `border-area`, SVG images as
-  `will-change` or `mix-blend-mode` alone, `url()` backdrop filters. `clip-path` takes the

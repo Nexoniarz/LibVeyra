@@ -1,4 +1,0 @@
-ap_verdict vx_profile_run_request(vx_profile *p, const ap_request *req, const char *dns_route, char **redirect);
-/* The same, giving the network log entry so the load can finish it. */
-ap_verdict vx_profile_run_request_logged(vx_profile *p, const ap_request *req, const char *dns_route, char **redirect,
-                                         uint64_t *log_id);

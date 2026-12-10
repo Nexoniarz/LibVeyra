@@ -1,4 +1,0 @@
-file(READ ${_logo} _svg)
-string(REPLACE "\\" "\\\\" _svg "${_svg}")
-string(REPLACE "\"" "\\\"" _svg "${_svg}")
-string(REPLACE "\n" "\\n\"\n  \"" _svg "${_svg}")

@@ -1,8 +1,0 @@
-1:/* The document's style pass (style/style_engine.cc): presentational hints,
-9:#include "style/hints.h"
-102:void test_hints()
-105:           "<table id=t border=2 cellpadding=5 width=300><tr><td id=c width=50% bgcolor=ff0000>x</td></tr></table>"
-107:           "<div id=d align=center>d</div><img id=i width=40 height=30 hspace=4 align=left>"
-124:    /* every author rule beats a hint, even a less specific one */
-126:           "<table><tr><td id=c width=50 bgcolor=red>x</td></tr></table>");
-218:    test_hints();

@@ -1,8 +1,0 @@
-bool shell_load(vx_shell *sh, vx_tab *t)
-{
-    shell_cancel_fetches(sh, t->id);
-    shell_unload(t);
-    sh->activation = (ap_activation){ 0 }; /* a click that led here doesn't let the next page open popups */
-    t->hops = 0;
-    t->upgraded = false;
-    vx_initiator from = sh->nav_from;

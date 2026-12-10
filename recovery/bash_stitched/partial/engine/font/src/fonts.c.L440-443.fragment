@@ -1,4 +1,0 @@
-    for (size_t i = 0; i < fs->n_faces; i++) {
-        free(fs->faces[i].path);
-        free(fs->faces[i].family);
-        ap_font_free(fs->faces[i].font);

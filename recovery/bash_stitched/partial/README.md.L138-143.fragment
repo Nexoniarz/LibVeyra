@@ -1,6 +1,0 @@
-```
-
-The window runs on X11 on Linux, the BSDs and SchOS (and on Wayland through XWayland; a native
-Wayland backend comes later) and on Win32. `VORTEX_BACKEND=x11|win32|headless` picks a backend,
-`VORTEX_SCALE=1.5` overrides the scale, and `VORTEX_DARK=1` makes "System" mean dark.
-![The window](docs/screenshots/window/home.png)

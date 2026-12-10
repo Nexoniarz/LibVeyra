@@ -1,6 +1,0 @@
-/* the css.h bits are DocState's; spelled out so a change to either shows */
-28: warning: comparison of different enumeration types ('(unnamed enum at /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/include/aperture/css/css.h:57:1)' and 'aperture::css::DocState') is deprecated [-Wdeprecated-anon-enum-enum-conversion]
-36: warning: comparison of different enumeration types ('(unnamed enum at /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/include/aperture/css/css.h:57:1)' and 'aperture::css::DocState') is deprecated [-Wdeprecated-anon-enum-enum-conversion]
-29: warning: comparison of different enumeration types ('(unnamed enum at /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/include/aperture/css/css.h:57:1)' and 'aperture::css::DocState') is deprecated [-Wdeprecated-anon-enum-enum-conversion]
-36: warning: comparison of different enumeration types ('(unnamed enum at /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/include/aperture/css/css.h:56:1)' and 'aperture::css::DocState') is deprecated [-Wdeprecated-anon-enum-enum-conversion]
-29: warning: comparison of different enumeration types ('(unnamed enum at /home/nexoniarz/Dokumenty/Projects/Vortex_Browser/engine/css/include/aperture/css/css.h:56:1)' and 'aperture::css::DocState') is deprecated [-Wdeprecated-anon-enum-enum-conversion]

@@ -77,7 +77,6 @@ engine/css/include/veyra   public headers (veyra.h, veyra_c.h)
 engine/css/src             the engine, one directory per stage
 engine/css/tests           tests; tests/wpt is the WPT runner
 scripts                    table generators and the WPT scripts
-recovery/                  history of how the engine was rebuilt (not part of the build)
 ```
 
 ## Licence and provenance

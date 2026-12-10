@@ -1,8 +1,0 @@
-    if (ks >= XK_a && ks <= XK_z)
-        return (int)(ks - XK_a) + 'A';
-    if (ks >= XK_A && ks <= XK_Z)
-        return (int)(ks - XK_A) + 'A';
-    if (ks >= XK_0 && ks <= XK_9)
-        return (int)(ks - XK_0) + '0';
-    if (ks >= XK_F1 && ks <= XK_F12)
-        return AP_KEY_F1 + (int)(ks - XK_F1);

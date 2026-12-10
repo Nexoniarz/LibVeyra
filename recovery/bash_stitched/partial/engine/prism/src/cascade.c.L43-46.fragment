@@ -1,4 +1,0 @@
-struct prism_styler {
-    arena a;
-    entry *e;
-    size_t n, cap;

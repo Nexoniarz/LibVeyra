@@ -1,3 +1,0 @@
-    bool conic = strstr(s, "conic-gradient(") != NULL;
-    if (conic)
-        radial = false; /* conic: drawn as its colours from the top down, roughly */

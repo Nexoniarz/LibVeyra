@@ -1,4 +1,0 @@
-    void *(*then)(ap_http_response *r, void *ctx);
-    void (*then_free)(void *extra);
-    void *then_ctx;
-} ap_http_job;

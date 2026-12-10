@@ -1,9 +1,0 @@
-  Not yet: edges mirrored (they're clamped), backdrop roots made by
-  `will-change` or `mix-blend-mode` alone, `url()` backdrop filters. `clip-path` takes the
-  basic shapes (with `round` radii), `path()`, `shape()`, a box keyword
-  and `url(#clipPath)` with path/rect/circle/ellipse/polygon children
-## Painting (Stage 5 leftovers)
-  and `background-blend-mode` aren't drawn. A filter or clip-path on an
-  inline box isn't applied. Transformed layers are kept to 4096 px a side,
-  so a transform on a very tall element loses what's past that.
-- CSS Animations and Transitions don't run. A static frame is drawn

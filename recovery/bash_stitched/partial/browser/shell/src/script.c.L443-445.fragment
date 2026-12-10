@@ -1,3 +1,0 @@
-    free(t->js_nav);
-    t->js_nav = ap_xstrdup(url);
-    t->js_nav_replace = false;

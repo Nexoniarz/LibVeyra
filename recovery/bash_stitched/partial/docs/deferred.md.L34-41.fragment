@@ -1,8 +1,0 @@
-  video posters, `content: url()`) and inline `<svg>` are drawn. Inline
-  svg is written out from the new engine's computed styles (fill, stroke,
-  opacity, display, visibility, CSS transforms with transform-origin and
-  transform-box) and drawn by nanosvg (patched for `<clipPath>` with
-  `<clipPath>`, `<mask>`, `<filter>`, `<text>` or `<marker>`, nor CSS
-  clip-path, mask or filter on SVG elements. Canvas, iframe, embed and
-  no `clipPathUnits="objectBoundingBox"`, nor clip-path set from CSS, mask
-  or filter on SVG elements. `<text>` is written as its glyphs' outlines

@@ -1,6 +1,0 @@
-# aperture_engine(<name> SOURCES ... [DEPS ...]) -> aperture_<name> / aperture::<name>
-function(aperture_engine name)
-  _ap_library(aperture_${name} aperture::${name} ${name} ${ARGN})
-endfunction()
-
-# vortex_module(<name> SOURCES ... [DEPS ...]) -> vortex_<name> / vortex::<name>

@@ -1,4 +1,0 @@
-/* head: the request was HEAD (the response has headers only). */
-ap_http_parser *ap_http_parser_new(bool head, const ap_http_limits *limits);
-void ap_http_parser_free(ap_http_parser *p);
-/* Feeds received bytes; any split is fine. Interim (1xx) responses are

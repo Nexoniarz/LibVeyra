@@ -1,9 +1,0 @@
-      need layout: `*-withcontent.html` grid tracks, `transform-origin` and
-      `perspective-origin` in px, `anchor()`/`anchor-size()`, containers for
-      `cq*` units; they wait for Stage 4.
-    - Not yet: fonts' real metrics (`ex`, `ch`, `cap`, `ic` use
-      css-values-4's fallbacks), `path()` made absolute, `random-item()`,
-      `@container` (Blink's container_query_parser, container_selector and
-      container_query_evaluator are BSD: the next port).
-  - Tokens and their text: a token's `value` may point into its
-    `Tokenizer`'s pool (names and strings with escapes), so the tokenizer

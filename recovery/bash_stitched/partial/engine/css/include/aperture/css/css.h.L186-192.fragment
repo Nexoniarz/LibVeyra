@@ -1,7 +1,0 @@
-    AP_CSS_OP_LAYER,  /* what follows, until UNLAYER, is drawn apart then composited at color's alpha */
-    AP_CSS_OP_UNLAYER,
-    AP_CSS_OP_MASK,   /* in a LAYER, after what it draws: what follows, until the next MASK or the
-                         UNLAYER, is one mask layer (bottom one first), its alpha combined with the
-                         layers before by mask_op; the layer shows through the result (css-masking-1) */
-} ap_css_op_kind;
-

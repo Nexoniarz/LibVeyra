@@ -1,7 +1,0 @@
-- [ ] Canvas 2D: only fillRect/clearRect/image data draw; paths, arcs, text, drawImage, transforms, gradients, `Path2D` and `measureText` (a guess now) are no-ops. Back it with engine/canvas (it has paths, strokes, affine images, text): charts, games, maps (Google Maps disappearing may be this)
-- [ ] `indexedDB` (8 sites; the Doom 3 WASM demo)
-- [ ] Full iframes: same-origin frames reachable from their parent (`contentWindow.document`, `contentDocument`: null now, 30+ sites in the sweep), transparent backgrounds, and clicks that land on the right element inside a frame (hit testing through frames, scrolled and transformed)
-- [ ] Gmail: dark background, the header drawn twice, a faded heading
-- [ ] Google Maps: the map disappears
-- [ ] WebSocket (deferred)
-- [ ] `crypto.subtle` (deferred)

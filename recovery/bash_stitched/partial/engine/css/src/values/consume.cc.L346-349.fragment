@@ -1,4 +1,0 @@
-    case AllowCalcSize::WithAutoAndContent: flags |= math::AllowContentInCalcSize; [[fallthrough]];
-    case AllowCalcSize::WithAuto: flags |= math::AllowAutoInCalcSize; [[fallthrough]];
-    case AllowCalcSize::WithoutAuto: flags |= math::AllowCalcSize; [[fallthrough]];
-    case AllowCalcSize::Forbid: break;

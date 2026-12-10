@@ -1,4 +1,0 @@
-    CHECK_STR(value_of("position-visibility", "always"), "always");
-    CHECK_STR(value_of("position-visibility", "anchor-visible"), "anchor-visible");
-    CHECK_STR(value_of("position-visibility", "anchor-valid"), "(invalid)");
-    CHECK_STR(value_of("position-visibility", "always no-overflow"), "(invalid)");

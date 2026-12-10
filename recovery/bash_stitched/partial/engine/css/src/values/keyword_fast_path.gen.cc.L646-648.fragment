@@ -1,3 +1,0 @@
-             value_id == ValueId::TrimStart ||
-             value_id == ValueId::SpaceAll ||
-             value_id == ValueId::SpaceFirst;

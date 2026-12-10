@@ -1,9 +1,0 @@
-117:struct NaturalSize {
-118-    std::optional<float> width, height, ratio;
-119-};
-120-NaturalSize natural_size_of(const Box &box, const LayoutContext &ctx);
-121-LayoutResult layout_replaced(const Box &box, const ConstraintSpace &space, const LayoutContext &ctx);
-122-
-123-/* an atomic inline (inline-block, image, inline-flex...) in a line whose
-124-   content box is content_inline wide: shrink-to-fit when its width is auto */
-125-LayoutResult layout_atomic_inline(const Box &box, LayoutUnit content_inline, const LayoutContext &ctx);

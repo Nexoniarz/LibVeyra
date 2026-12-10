@@ -1,7 +1,0 @@
-    case P::OutlineOffset: return consume_length(s, ctx, ValueRange::All);
-    case P::OutlineColor:
-        if (s.peek_id() == V::WebkitFocusRingColor)
-            return consume_ident(s);
-        return consume_color(s, ctx);
-    case P::WebkitBorderHorizontalSpacing:
-    case P::WebkitBorderVerticalSpacing: return consume_length(s, ctx, ValueRange::NonNegative);

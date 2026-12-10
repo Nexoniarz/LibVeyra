@@ -1,4 +1,0 @@
-bool known_number(const Value &v, double &out)
-{
-    const Value *x = &v;
-    if (x->is_math() && x->id == ValueId::Calc && x->items.size() == 1) /* calc(1), not sign(1em) */
