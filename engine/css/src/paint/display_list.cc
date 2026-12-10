@@ -664,15 +664,20 @@ struct Painter {
                     if (th <= 0) th = std::max(1.0, std::round(fs / 16));
                     LineStyle st = line_style_of(ds.get(P::TextDecorationStyle));
                     if (st == LineStyle::None) st = LineStyle::Solid;
-                    auto line = [&](double y) {
+                    /* `at` is the line's offset from the baseline toward the ascent side (its top edge's, for
+                       horizontal text); a vertical run's ascent points right, so its lines run down the page */
+                    auto line = [&](double at) {
                         PaintItem d;
-                        d.kind = Kind::TextDecoration; d.rect = { r.x, y, r.width, th }; d.color = dc; d.line_style = st;
+                        d.kind = Kind::TextDecoration;
+                        if (r.vertical) d.rect = { r.x + at - th, r.baseline, th, r.width };
+                        else d.rect = { r.x, r.baseline - at, r.width, th };
+                        d.color = dc; d.line_style = st;
                         d.style = r.style; d.node = r.node;
                         push(d);
                     };
-                    if (r.deco & 1) line(r.baseline + std::max(1.0, r.descent * 0.35));
-                    if (r.deco & 2) line(r.baseline - r.ascent);
-                    if (r.deco & 4) line(r.baseline - r.ascent * 0.35 - th / 2);
+                    if (r.deco & 1) line(-std::max(1.0, r.descent * 0.35));
+                    if (r.deco & 2) line(r.ascent);
+                    if (r.deco & 4) line(r.ascent * 0.35 + th / 2);
                 }
             }
         }

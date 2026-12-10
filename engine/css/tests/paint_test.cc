@@ -119,6 +119,21 @@ int main()
         Doc d(B0 "<div id=d>t</div></body>", 800, "#d::before { content: 'x'; display: block; background: #00ff00; border: 1px solid }");
         is("block pseudo paints", ops(paint(d)), "F:ffffff F:00ff00 B T:x T:t");
     }
+    {   /* text decoration on vertical text: a line down the run, on the descent side */
+        Doc d(B0 "<div style=\"writing-mode:vertical-rl;height:200px\"><span style=\"text-decoration:underline\">abc</span></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        const PaintItem *text = nullptr, *line = nullptr;
+        for (const PaintItem &i : dl.items) {
+            if (i.kind == PaintItem::Kind::Text && i.vertical) text = &i;
+            if (i.kind == PaintItem::Kind::TextDecoration) line = &i;
+        }
+        if (!text || !line) { fail++; std::printf("FAIL vertical underline: missing\n"); }
+        else {
+            near("vertical underline runs down the text", line->rect.h, text->rect.h);
+            near("vertical underline is thin", line->rect.w, 1);
+            if (!(line->rect.right() <= text->baseline)) { fail++; std::printf("FAIL vertical underline on the descent side\n"); }
+        }
+    }
     {   /* mask-composite: one marker per layer, bottom first, with its operator and mode */
         Doc d(B0 "<div style=\"width:10px;height:10px;mask-image:linear-gradient(red,blue),linear-gradient(blue,red);"
                  "mask-composite:subtract,add;mask-mode:luminance,alpha\"></div></body>", 800, kCss);

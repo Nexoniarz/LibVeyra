@@ -16,7 +16,7 @@
  * inline/block size).
  * Also: soft hyphens (hyphens: manual / auto break at U+00AD and show a hyphen; no dictionary), breaks
  * between CJK characters with basic kinsoku (word-break: keep-all keeps them together).
- * Not yet: flex baseline alignment, dictionary hyphenation, text-decoration on vertical text,
+ * Not yet: flex baseline alignment, dictionary hyphenation,
  * orthogonal (horizontal inside vertical) flows, explicit embeddings/isolates inside one word. */
 #pragma once
 
@@ -83,7 +83,8 @@ struct TextRun {
     const ComputedStyle *style = nullptr;
     /* A run in a vertical writing mode: `x` is the physical x of the baseline, `baseline` the physical y where the
        text starts, `width` its length down the page; ascent points to the right and glyphs are drawn rotated a
-       quarter turn clockwise (`upright`: stacked upright, text-orientation: upright). No text-decoration. */
+       quarter turn clockwise (`upright`: stacked upright, text-orientation: upright). Its decorations run down the
+       page beside it (underline on the descent side, the left). */
     bool vertical = false, upright = false;
     bool rtl = false;                  /* a right-to-left run: text is in logical order, the host shapes and draws it reversed */
     /* text-decoration in effect (it propagates from ancestors): bits 1 underline, 2 overline,

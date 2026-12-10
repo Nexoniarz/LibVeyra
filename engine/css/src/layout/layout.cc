@@ -487,7 +487,7 @@ struct Layouter {
             r.baseline = start;
             r.vertical = true;
             r.upright = r.style && is_kw(r.style->get(P::TextOrientation), V::Upright);
-            r.deco = 0; r.deco_style = nullptr;
+            if (r.deco_style) r.deco_style = vorig(r.deco_style); /* decorations are drawn along the run */
             r.style = vorig(r.style);
         };
         for (LineBox &l : bx.lines) {

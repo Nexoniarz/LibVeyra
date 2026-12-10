@@ -47,7 +47,7 @@ clip-path, outlines), animations and transitions, `@font-face` / `@import` hand-
 
 Not yet:
 
-- Bidirectional text works per line on whole words (UAX #9 levels, reordering); embeddings and isolates inside a word are not resolved. Vertical writing modes (vertical-rl/lr, sideways-*) lay a box out as horizontal text and rotate it; runs then have `vertical` set (`x` is the baseline's x, `baseline` the start y), and no text decoration is drawn. Horizontal boxes inside vertical ones are laid out vertically too.
+- Bidirectional text works per line on whole words (UAX #9 levels, reordering); embeddings and isolates inside a word are not resolved. Vertical writing modes (vertical-rl/lr, sideways-*) lay a box out as horizontal text and rotate it; runs then have `vertical` set (`x` is the baseline's x, `baseline` the start y), and their decorations run down beside them. Horizontal boxes inside vertical ones are laid out vertically too.
 - Grid: baseline alignment does not grow the rows.
 - `shape-outside: <image>` (only shapes and boxes).
 - Line breaking: spaces, soft hyphens (`hyphens: manual`/`auto` break at U+00AD and show `-`; `auto` has no dictionary), between CJK characters (with kinsoku for common closing and opening punctuation; `word-break: keep-all` turns it off), `word-break: break-all` and `overflow-wrap`. Not yet: the full UAX #14 pair table, `line-break: strict/loose` differences.
