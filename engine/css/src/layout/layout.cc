@@ -195,7 +195,8 @@ bool is_grid(const ComputedStyle &s)
     return is_kw(d, V::Grid) || is_kw(d, V::InlineGrid) || is_kw(d, V::GridLanes) || is_kw(d, V::InlineGridLanes);
 }
 
-/* display: grid-lanes (css-grid-3, "masonry"): items flow into the shortest column lane */
+/* display: grid-lanes (css-grid-3, "masonry"): items flow into the shortest lane (columns, or rows when only
+   grid-template-rows is set) */
 bool is_lanes(const ComputedStyle &s)
 {
     const Value &d = s.get(P::Display);
@@ -3240,6 +3241,81 @@ struct Layouter {
             sub_pending = false;
             it.box = std::move(box);
         };
+
+        if (is_lanes(s) && is_kw(s.get(P::GridTemplateColumns), V::None) && !is_kw(s.get(P::GridTemplateRows), V::None)) {
+            /* row lanes ("brick"): the rows are the lanes and items stack along them from the inline start,
+               each in the lanes where it can sit furthest to the start (ties within fit-tolerance: the first) */
+            GAxis &lanes = g.ax[0];
+            size_t nl = lanes.explicit_n ? lanes.explicit_n : lanes.tracks.size();
+            if (nl == 0) return false;
+            lanes.tracks.resize(nl);
+            lanes.names.resize(nl + 1);
+            double tol = s.font_px();
+            {
+                const Value &ft = s.get(P::FitTolerance);
+                double v;
+                if (!is_kw(ft, V::Normal) && eval_math(ft, cw, v) && !std::isnan(v)) tol = std::max(0.0, v);
+            }
+            /* each item at its fit-content width; its height feeds every lane it could land in */
+            std::vector<double> item_w(g.items.size());
+            Grid sizing;
+            sizing.ax[0] = lanes;
+            for (size_t k = 0; k < g.items.size(); k++) {
+                GItem &it = g.items[k];
+                it.span[0] = std::max(1, std::min<int>(it.span[0], int(nl)));
+                if (it.def[0]) it.start[0] = std::max(0, std::min<int>(it.start[0], int(nl) - it.span[0]));
+                Intr in = outer_intrinsic(it.el, *it.st);
+                item_w[k] = std::min(in.max, cw);
+                layout_item(it, item_w[k], 0, false, false);
+                double h = it.box->margin_box().h;
+                for (size_t st = 0; st + size_t(it.span[0]) <= nl; st++) {
+                    if (it.def[0] && st != size_t(it.start[0])) continue;
+                    GItem c;
+                    c.start[0] = int(st);
+                    c.span[0] = it.span[0];
+                    c.minc[0] = c.maxc[0] = h;
+                    sizing.items.push_back(std::move(c));
+                }
+            }
+            size_tracks(sizing, 0, cbh, stretches(acv));
+            lanes.size = sizing.ax[0].size;
+            position_tracks(lanes, cbh, acv);
+            double cgap = g.ax[1].gap;
+            std::vector<double> run(nl, 0.0); /* each lane's filled width, from the content start */
+            for (size_t k = 0; k < g.items.size(); k++) {
+                GItem &it = g.items[k];
+                int span = it.span[0];
+                auto start_of = [&](size_t st) {
+                    double x = 0;
+                    for (int j = 0; j < span; j++) x = std::max(x, run[st + size_t(j)]);
+                    return x;
+                };
+                size_t start = 0;
+                if (it.def[0]) {
+                    start = size_t(it.start[0]);
+                } else {
+                    double best = kInf;
+                    for (size_t st = 0; st + size_t(span) <= nl; st++) best = std::min(best, start_of(st));
+                    for (size_t st = 0; st + size_t(span) <= nl; st++)
+                        if (start_of(st) <= best + tol) { start = st; break; }
+                }
+                double ah = span_size(lanes, int(start), span);
+                bool bs;
+                V ba = block_mode(it, bs);
+                layout_item(it, item_w[k], ah, bs, false);
+                LayoutBox &bx = *it.box;
+                Rect mb = bx.margin_box();
+                double dy = ba == V::Center ? (ah - mb.h) / 2 : (ba == V::End || ba == V::FlexEnd) ? ah - mb.h : 0;
+                double x = start_of(start);
+                translate(bx, cx + x - mb.x, top + lanes.pos[start] + std::max(0.0, dy) - mb.y);
+                for (int j = 0; j < span; j++) run[start + size_t(j)] = x + mb.w + cgap;
+                b.children.push_back(std::move(it.box));
+            }
+            double end = 0;
+            for (size_t k = 0; k < nl; k++) end = std::max(end, lanes.pos[k] + lanes.size[k]);
+            flow.cursor = top + end;
+            return true;
+        }
 
         if (is_lanes(s)) {
             /* grid lanes: each item goes to the lanes where it can sit highest; lanes within fit-tolerance

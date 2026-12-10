@@ -1141,6 +1141,28 @@ int main()
         near("lanes: tolerance prefers the first lane", b.get("d")->border.x, 0);
         near("lanes: tolerance, y", b.get("d")->border.y, 25);
     }
+    {   /* grid lanes along rows: grid-template-rows sets the lanes, items stack from the inline start */
+        Doc a(BODY0 "<div id=g style=\"display:grid-lanes;grid-template-rows:30px 30px 30px;fit-tolerance:0px;gap:0\">"
+                    "<div id=a style=\"width:25px\"></div><div style=\"width:20px\"></div><div style=\"width:60px\"></div>"
+                    "<div id=d style=\"width:10px\"></div><div id=w style=\"grid-row:span 2;width:5px\"></div><div id=t>abcd</div></div></body>");
+        near("row lanes: first item at the start", a.get("a")->border.x, 0);
+        near("row lanes: stretched to the lane", a.get("a")->border.h, 30);
+        near("row lanes: the lane furthest to the start", a.get("d")->border.y, 30);
+        near("row lanes: after its lane's items", a.get("d")->border.x, 20);
+        near("row lanes: spanning item x", a.get("w")->border.x, 30);
+        near("row lanes: spanning item y", a.get("w")->border.y, 0);
+        near("row lanes: spanning item height", a.get("w")->border.h, 60);
+        near("row lanes: fit-content width", a.get("t")->border.w, 32);
+        near("row lanes: text item x", a.get("t")->border.x, 35);
+        near("row lanes: container height", a.get("g")->border.h, 90);
+        Doc b(BODY0 "<div id=g style=\"display:grid-lanes;grid-template-rows:auto 40px;row-gap:5px;column-gap:3px;fit-tolerance:0px\">"
+                    "<div style=\"width:10px;height:15px\"></div><div id=b style=\"width:10px;height:25px\"></div>"
+                    "<div id=c style=\"width:10px;height:5px;align-self:end\"></div></div></body>");
+        near("row lanes: an auto lane fits the tallest item that could land in it", b.get("b")->border.y, 30);
+        near("row lanes: align-self in the lane", b.get("c")->border.y, 20);
+        near("row lanes: column-gap between items", b.get("c")->border.x, 13);
+        near("row lanes: height", b.get("g")->border.h, 70);
+    }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,
               "@function --double(--x <length>) returns <length> { result: calc(var(--x) * 2); }"
