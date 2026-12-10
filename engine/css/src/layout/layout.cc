@@ -763,9 +763,18 @@ struct Layouter {
                 c.last_space = true;
             } else if (preserve || (keep_breaks && ch != '\n')) {
                 if (!preserve && c.last_space) continue; /* preserve-breaks collapses spaces */
-                int n = ch == '\t' ? 8 : 1;
+                /* a tab is tab-size spaces wide (a number), or that length */
+                int n = 1;
+                double tab_px = -1;
+                if (ch == '\t') {
+                    const Value &tv = s.get(P::TabSize);
+                    n = 8;
+                    if (tv.kind == ValueKind::Numeric && (tv.unit == Unit::Number || tv.unit == Unit::Integer)) n = std::max(0, int(tv.number));
+                    else if (eval_math(tv, 0, tab_px) && !std::isnan(tab_px)) n = 1;
+                    else tab_px = -1;
+                }
                 for (int k = 0; k < n; k++) {
-                    Item sp; sp.kind = Item::Space; sp.width = space_width(s) + ws + ls; sp.collapsible = false;
+                    Item sp; sp.kind = Item::Space; sp.width = tab_px >= 0 ? tab_px : space_width(s) + ws + ls; sp.collapsible = false;
                     sp.style = &s; sp.node = node; sp.can_wrap = wrap && !is_kw(col, V::BreakSpaces) ? wrap : wrap;
                     sp.text = " ";
                     stamp(sp);
@@ -4450,6 +4459,8 @@ struct Layouter {
                     InlineFragment f;
                     f.rect = { x0, top, std::max(0.0, x1 - x0), h };
                     f.style = &st; f.node = o.node; f.first = first; f.last = last;
+                    if (is_kw(st.get(P::BoxDecorationBreak), V::Clone) || is_kw(st.get(P::WebkitBoxDecorationBreak), V::Clone))
+                        f.first = f.last = true; /* every fragment drawn whole */
                     return f;
                 };
                 double line_x0 = cx + lx + off, line_x1 = cx + lx + off + used;
@@ -4639,7 +4650,80 @@ struct Layouter {
         }
         if (!line.empty() || line_has_content) finish(false);
         place_deferred();
+
+        /* line-clamp (max-lines) / -webkit-line-clamp: only the first lines, the last of them ending in an ellipsis */
+        int clamp = 0;
+        {
+            const Value &ml = s.get(P::MaxLines), &wl = s.get(P::WebkitLineClamp);
+            if (ml.kind == ValueKind::Numeric && ml.number >= 1) clamp = int(ml.number);
+            else if (wl.kind == ValueKind::Numeric && wl.number >= 1) clamp = int(wl.number);
+        }
+        if (clamp > 0 && b.lines.size() > size_t(clamp)) {
+            b.lines.resize(size_t(clamp));
+            flow.cursor = b.lines.back().rect.bottom();
+            ellipsize(b.lines.back(), cx + cw, "\xE2\x80\xA6", s, true);
+        }
+        /* text-overflow: a line running past the end of a box that clips its overflow ends in an ellipsis (or the
+           given string) at the edge */
+        {
+            const Value &to = s.get(P::TextOverflow);
+            const Value &end = to.kind == ValueKind::List && to.items.size() == 2 ? to.items[1] : to;
+            std::string mark = is_kw(end, V::Ellipsis) ? "\xE2\x80\xA6" : end.kind == ValueKind::String ? end.text : "";
+            const Value &ox = s.get(P::OverflowX);
+            if (!mark.empty() && !(ox.kind == ValueKind::Keyword && ox.id == V::Visible))
+                for (LineBox &l : b.lines) ellipsize(l, cx + cw, mark, s, false);
+        }
         return !b.lines.empty();
+    }
+
+    /* cuts a line's content to end before `limit` followed by `mark` (always, with `force`; else only when the
+       content runs past the limit). Left-to-right lines. */
+    void ellipsize(LineBox &l, double limit, const std::string &mark, const ComputedStyle &s, bool force)
+    {
+        double end = l.rect.x;
+        for (const TextRun &r : l.runs) end = std::max(end, r.x + r.width);
+        for (const LayoutBox *a : l.atoms) end = std::max(end, a->margin_box().right());
+        if (!force && end <= limit + 0.01) return;
+        const ComputedStyle &ms = l.runs.empty() ? s : *l.runs.back().style;
+        double mw = host.measure_text(mark, ms);
+        double room = force && end + mw <= limit ? end : limit - mw;
+        std::vector<TextRun> kept;
+        double x_end = l.rect.x;
+        for (TextRun &r : l.runs) {
+            if (r.x >= room - 0.01) break;
+            if (r.x + r.width > room + 0.01) {
+                std::vector<std::pair<size_t, uint32_t>> cps;
+                code_points(r.text, cps);
+                size_t keep = 0;
+                double w = 0;
+                for (size_t k = 1; k <= cps.size(); k++) {
+                    size_t e = k < cps.size() ? cps[k].first : r.text.size();
+                    double pw = host.measure_text(std::string_view(r.text).substr(0, e), *r.style);
+                    if (r.x + pw > room + 0.01) break;
+                    keep = e; w = pw;
+                }
+                if (keep == 0) break;
+                r.text.resize(keep);
+                r.width = w;
+            }
+            x_end = r.x + r.width;
+            kept.push_back(r);
+        }
+        l.runs = std::move(kept);
+        std::vector<LayoutBox *> atoms;
+        for (LayoutBox *a : l.atoms)
+            if (a->margin_box().right() <= room + 0.01) { atoms.push_back(a); x_end = std::max(x_end, a->margin_box().right()); }
+        l.atoms = std::move(atoms);
+        TextRun m;
+        m.text = mark;
+        m.x = x_end;
+        m.width = mw;
+        m.baseline = l.baseline;
+        m.style = &ms;
+        m.node = l.runs.empty() ? nullptr : l.runs.back().node;
+        FontMetrics fm = metrics(ms);
+        m.ascent = fm.ascent; m.descent = fm.descent;
+        l.runs.push_back(std::move(m));
     }
 };
 

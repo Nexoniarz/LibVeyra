@@ -1269,6 +1269,25 @@ int main()
         if (b->lines.size() == 2) near("text-align-last: center", b->lines[1].runs[0].x, 30);
         if (c->lines.size() >= 2) near("a line before a forced break is not justified", c->lines[0].runs[0].x + c->lines[0].runs[0].width, 40);
     }
+    {   /* text-overflow, line clamping, tab-size (the fake font: 8px per byte, so the 3-byte ellipsis is 24px) */
+        auto texts = [](const LineBox &l) { std::string t; for (const TextRun &r : l.runs) t += r.text + "|"; return t; };
+        Doc d(BODY0 "<div id=e style=\"width:50px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis\">aaaa bbbb</div>"
+                    "<div id=v style=\"width:50px;white-space:nowrap;text-overflow:ellipsis\">aaaa bbbb</div>"
+                    "<div id=s style=\"width:50px;overflow:hidden;white-space:nowrap;text-overflow:'>'\">aaaa bbbb</div>"
+                    "<div id=c style=\"width:40px;line-clamp:2\">aa bb cc dd ee</div>"
+                    "<div id=w style=\"width:40px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1\">aa bb cc dd</div>"
+                    "<div id=t style=\"white-space:pre;tab-size:2\">a\tb</div><div id=u style=\"white-space:pre;tab-size:20px\">a\tb</div></body>");
+        check("ellipsis at the edge", texts(d.get("e")->lines[0]) == "aaa|\xE2\x80\xA6|");
+        check("no ellipsis without clipping", texts(d.get("v")->lines[0]) == "aaaa bbbb|");
+        check("a string as the overflow mark", texts(d.get("s")->lines[0]) == "aaaa |>|");
+        LayoutBox *c = d.get("c");
+        check("line-clamp: two lines", c->lines.size() == 2);
+        near("line-clamp: box height", c->border.h, 2 * 19.2);
+        if (c->lines.size() == 2) check("line-clamp: the last line ends in an ellipsis", texts(c->lines[1]) == "cc|\xE2\x80\xA6|");
+        check("-webkit-line-clamp", d.get("w")->lines.size() == 1);
+        near("tab-size: spaces", d.get("t")->lines[0].runs[0].width, 8 + 2 * 8 + 8);
+        near("tab-size: a length", d.get("u")->lines[0].runs[0].width, 8 + 20 + 8);
+    }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,
               "@function --double(--x <length>) returns <length> { result: calc(var(--x) * 2); }"

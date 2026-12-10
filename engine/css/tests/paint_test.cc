@@ -192,6 +192,18 @@ int main()
             near("image sits on the baseline", img->rect.bottom(), ab->baseline);
         }
     }
+    {   /* box-decoration-break: clone draws every fragment's edges; slice only the outer ones */
+        auto borders = [&](const char *mode) {
+            Doc d(std::string(B0 "<p style=\"margin:0;width:40px\"><span style=\"border:2px solid;box-decoration-break:") + mode +
+                  "\">aaa bbb</span></p></body>", 800, kCss);
+            std::string sides;
+            for (const PaintItem &i : paint(d).items)
+                if (i.kind == PaintItem::Kind::Border) sides += (i.widths[3] > 0 ? "L" : "-") + std::string(i.widths[1] > 0 ? "R" : "-") + " ";
+            return sides;
+        };
+        is("slice", borders("slice"), "L- -R ");
+        is("clone", borders("clone"), "LR LR ");
+    }
     {   /* mask-composite: one marker per layer, bottom first, with its operator and mode */
         Doc d(B0 "<div style=\"width:10px;height:10px;mask-image:linear-gradient(red,blue),linear-gradient(blue,red);"
                  "mask-composite:subtract,add;mask-mode:luminance,alpha\"></div></body>", 800, kCss);
