@@ -307,6 +307,27 @@ int main()
         a.at(0);
         if (a.val("v", PropertyId::Width).kind != ValueKind::Keyword) { fail++; std::printf("FAIL view(): before the range, no fill\n"); }
     }
+    {   /* timeline-scope: an ancestor takes a descendant's named timeline to its whole subtree */
+        const char *css = "@keyframes grow { from { width: 100px } to { width: 200px } }"
+                          "#s { overflow: auto; scroll-timeline: --t } .x { animation: grow linear; animation-timeline: --t }"
+                          "#p { timeline-scope: --t } #q { timeline-scope: all } #r { timeline-scope: --t } #s2 { overflow: auto; scroll-timeline: --t }";
+        Anim a("<body><div id=p><div id=s></div><div class=x id=x></div></div>"
+               "<div id=q><div class=x id=y></div><div id=s2></div></div>"
+               "<div id=r><div id=s3 style=\"overflow:auto;scroll-timeline:--t\"></div><div id=s4 style=\"overflow:auto;scroll-timeline:--t\"></div><div class=x id=z></div></div>"
+               "<div class=x id=w></div></body>", css);
+        FakeScroll src;
+        src.s = a.by_id(a.root, "s");
+        a.styles.set_scroll_source(&src);
+        src.y = 500;
+        a.at(0);
+        near("timeline-scope: a sibling's timeline", a.num("x", PropertyId::Width), 150);
+        if (a.val("w", PropertyId::Width).kind != ValueKind::Keyword) { fail++; std::printf("FAIL timeline-scope: out of scope stays inactive\n"); }
+        if (a.val("z", PropertyId::Width).kind != ValueKind::Keyword) { fail++; std::printf("FAIL timeline-scope: two declarers leave it inactive\n"); }
+        src.s = a.by_id(a.root, "s2");
+        a.at(0);
+        /* the declaring element comes later in the tree: its previous style answers */
+        near("timeline-scope: all, a later sibling's timeline", a.num("y", PropertyId::Width), 150);
+    }
     {   /* registered custom properties transition and animate as their type */
         const char *css = "@property --w { syntax: '<length>'; inherits: true; initial-value: 0px }"
                           "@property --c { syntax: '<color>'; inherits: false; initial-value: black }"

@@ -57,12 +57,14 @@ Not yet:
 ## Feature notes
 
 - Scroll-driven animations: `animation-timeline: scroll(<scroller> <axis>)`, `view(<axis> <inset>)` and
-  timelines named by `scroll-timeline-name` / `view-timeline-name` on the element or an ancestor, with
+  timelines named by `scroll-timeline-name` / `view-timeline-name` on the element or an ancestor, or on a
+  descendant of an ancestor whose `timeline-scope` names it (or is `all`; exactly one such descendant, else the
+  timeline is inactive), with
   `animation-range` over `cover`, `contain`, `entry`, `exit`, `entry-crossing` and `exit-crossing`. The host
   owns scrolling: give `Engine::set_scroll_source` a `css::LayoutScrollSource` built from the last layout
   (call `scroll_to(element, x, y)` as the user scrolls) or its own `css::ScrollSource`, and restyle after each
   scroll. The animation's delay and iterations scale into the range; an `auto` duration fills it. Not yet:
-  `timeline-scope`, the `animation-trigger` / `timeline-trigger` behavior (they parse), and named ranges'
+  the `animation-trigger` / `timeline-trigger` behavior (they parse), and named ranges'
   `view-timeline-inset: auto` taking `scroll-padding` (it is 0).
 
 - `@function --name(--param <type>: default, ...) returns <type> { --local: ...; result: ... }`: a call

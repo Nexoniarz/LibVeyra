@@ -244,7 +244,9 @@ void StyleEngine::set_scroll_source(const ScrollSource *source)
         cx.source = scroll_source_;
         cx.style = [this](ElementHandle x) -> const ComputedStyle * {
             if (x == timeline_self_) return timeline_self_style_;
-            return style(x);
+            if (const ComputedStyle *st = style(x)) return st;
+            auto it = previous_.find(x);
+            return it == previous_.end() ? nullptr : it->second.get();
         };
         return timeline_progress(cx, e, tl, rs, re, p);
     });
@@ -283,6 +285,9 @@ void StyleEngine::update(ElementHandle root)
     std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> before;
     before.reserve(styles_.size());
     for (const auto &[el, es] : styles_) before.emplace(el, es.style);
+    /* named timelines may be declared later in the tree (timeline-scope): until restyled, those elements
+       answer with their previous style */
+    if (scroll_source_) previous_ = before;
     animator_.begin_update(std::move(before));
     styles_.clear();
     inline_.clear();
@@ -292,6 +297,7 @@ void StyleEngine::update(ElementHandle root)
     shared_count_ = 0;
     element(root, nullptr);
     animator_.end_update();
+    previous_.clear();
 }
 
 void StyleEngine::update_subtree(ElementHandle e)

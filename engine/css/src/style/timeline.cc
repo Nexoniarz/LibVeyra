@@ -86,6 +86,51 @@ struct Resolved {
     Value inset = Value::keyword(V::Auto);
 };
 
+/* does a (with style s) declare a scroll or view timeline of this name? Fills r with it. */
+bool declares(const TimelineContext &cx, ElementHandle a, const ComputedStyle &s, const std::string &name, Resolved &r)
+{
+    int k = name_index(s.get(P::ScrollTimelineName), name);
+    if (k >= 0) {
+        r.scroller = a;
+        r.axis = item(s.get(P::ScrollTimelineAxis), size_t(k));
+        return true;
+    }
+    k = name_index(s.get(P::ViewTimelineName), name);
+    if (k >= 0) {
+        r.view = true;
+        r.subject = a;
+        r.scroller = nearest_scroller(cx, a);
+        r.axis = item(s.get(P::ViewTimelineAxis), size_t(k));
+        r.inset = item(s.get(P::ViewTimelineInset), size_t(k));
+        return true;
+    }
+    return false;
+}
+
+/* timeline-scope: none | all | <dashed-ident>#: does it take this name to the element's subtree? */
+bool scopes(const ComputedStyle &s, const std::string &name)
+{
+    const Value &v = s.get(P::TimelineScope);
+    if (is_kw(v, V::All)) return true;
+    return name_index(v, name) >= 0;
+}
+
+/* the descendants of a that declare the name: how many, and the first. A subtree whose root scopes the name
+   itself keeps its timelines to itself. */
+void find_declarers(const TimelineContext &cx, ElementHandle a, const std::string &name, ElementHandle &found, int &count)
+{
+    for (ElementHandle c = cx.dom->first_child(a); c && count < 2; c = cx.dom->next_sibling(c)) {
+        const ComputedStyle *s = cx.style(c);
+        if (!s) continue;
+        Resolved probe;
+        if (declares(cx, c, *s, name, probe)) {
+            if (!count) found = c;
+            count++;
+        }
+        if (!scopes(*s, name)) find_declarers(cx, c, name, found, count);
+    }
+}
+
 bool resolve(const TimelineContext &cx, ElementHandle e, const Value &tl, Resolved &r)
 {
     if (tl.kind == ValueKind::Function && (tl.id == V::Scroll || tl.id == V::View)) {
@@ -121,24 +166,18 @@ bool resolve(const TimelineContext &cx, ElementHandle e, const Value &tl, Resolv
         return true;
     }
     if (tl.kind != ValueKind::CustomIdent) return false;
-    /* a named timeline: declared on e or an ancestor */
+    /* a named timeline: declared on e or an ancestor, or by a descendant of an ancestor whose timeline-scope
+       names it (exactly one such descendant; none or several leave the timeline inactive) */
     for (ElementHandle a = e; a; a = cx.dom->parent(a)) {
         const ComputedStyle *s = cx.style(a);
         if (!s) continue;
-        int k = name_index(s->get(P::ScrollTimelineName), tl.text);
-        if (k >= 0) {
-            r.scroller = a;
-            r.axis = item(s->get(P::ScrollTimelineAxis), size_t(k));
-            return true;
-        }
-        k = name_index(s->get(P::ViewTimelineName), tl.text);
-        if (k >= 0) {
-            r.view = true;
-            r.subject = a;
-            r.scroller = nearest_scroller(cx, a);
-            r.axis = item(s->get(P::ViewTimelineAxis), size_t(k));
-            r.inset = item(s->get(P::ViewTimelineInset), size_t(k));
-            return true;
+        if (declares(cx, a, *s, tl.text, r)) return true;
+        if (scopes(*s, tl.text)) {
+            ElementHandle found = nullptr;
+            int count = 0;
+            find_declarers(cx, a, tl.text, found, count);
+            const ComputedStyle *fs = count == 1 ? cx.style(found) : nullptr;
+            return fs && declares(cx, found, *fs, tl.text, r);
         }
     }
     return false;

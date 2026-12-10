@@ -107,6 +107,7 @@ private:
     const ScrollSource *scroll_source_ = nullptr;
     ElementHandle timeline_self_ = nullptr;           /* the element being styled, and its style before */
     const ComputedStyle *timeline_self_style_ = nullptr; /* animations, for its own named timelines */
+    std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous_; /* during update(), with a scroll source */
     FunctionRegistry functions_;
 
 public:
