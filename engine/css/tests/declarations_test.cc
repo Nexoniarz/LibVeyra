@@ -79,6 +79,20 @@ static const Case kCases[] = {
     { "column-gap", "normal", "[column-gap=normal]" },
     { "transition", "none", "[transition-property=none] [transition-duration=0s] [transition-timing-function=ease] [transition-delay=0s] [transition-behavior=normal]" },
     { "cursor", "url(a.png) 1 2, auto", "[cursor=url(\"a.png\") 1 2, auto]" },
+    { "corner-shape", "round superellipse(2)", "[corner-top-left-shape=round] [corner-top-right-shape=superellipse(2)] [corner-bottom-right-shape=round] [corner-bottom-left-shape=superellipse(2)]" },
+    { "corner-shape", "superellipse(infinity) bevel scoop notch squircle", "INVALID" },
+    { "text-emphasis", "open sesame red", "[text-emphasis-style=open sesame] [text-emphasis-color=red]" },
+    { "text-emphasis-style", "\"x\"", "[text-emphasis-style=\"x\"]" },
+    { "page-break-before", "always", "[break-before=page]" },
+    { "page-break-inside", "left", "INVALID" },
+    { "-webkit-column-break-after", "always", "[break-after=column]" },
+    { "marker", "url(#m)", "[marker-start=url(\"#m\")] [marker-mid=url(\"#m\")] [marker-end=url(\"#m\")]" },
+    { "math-depth", "add(-2)", "[math-depth=add(-2)]" },
+    { "r", "-1px", "INVALID" },
+    { "column-rule-inset", "1px 2px", "[column-rule-inset-cap-start=1px] [column-rule-inset-cap-end=2px] [column-rule-inset-junction-start=1px] [column-rule-inset-junction-end=2px]" },
+    { "interest-delay", "1s normal", "[interest-delay-start=1s] [interest-delay-end=normal]" },
+    { "scroll-timeline", "--a x, --b", "[scroll-timeline-name=--a, --b] [scroll-timeline-axis=x, block]" },
+    { "scroll-timeline-axis", "inline, y", "[scroll-timeline-axis=inline, y]" },
 };
 
 static std::string run(const char *prop, const char *value)

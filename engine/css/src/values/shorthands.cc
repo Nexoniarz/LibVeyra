@@ -1205,7 +1205,14 @@ bool shorthand_supported(PropertyId id)
         P::WhiteSpace, P::TextWrap, P::GridTemplate, P::Grid, P::Container, P::FontVariant, P::Columns,
         P::ContainIntrinsicSize, P::FontSynthesis, P::AnimationRange, P::PositionTry, P::Offset, P::WebkitTextStroke, P::All, P::GridRow, P::GridColumn, P::GridArea, P::BackgroundPosition, P::MaskPosition, P::Mask, P::BorderImage,
     };
-    return std::find(std::begin(kList), std::end(kList), id) != std::end(kList);
+    if (std::find(std::begin(kList), std::end(kList), id) != std::end(kList))
+        return true;
+    bool ported = true;
+    Stream probe;
+    Context ctx;
+    std::vector<Longhand> scratch;
+    spec_only_shorthand(id, probe, ctx, scratch, ported);
+    return ported;
 }
 
 bool parse_declaration(PropertyId id, const Token *value, size_t count, const Context &ctx, std::vector<Longhand> &out)

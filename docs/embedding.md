@@ -53,8 +53,8 @@ Not yet:
 - Multi-column: spanners nested below the container's children; `widows`/`orphans`. Page media (`@page`).
 - `preserve-3d`: intersecting planes are not split, and depth is sorted per level, not across nested 3D contexts; scroll/view timelines.
 - `@function`; transitions and animations of registered custom properties.
-- About 110 of 637 properties have no value grammar yet (mostly SVG presentation properties, `text-emphasis`,
-  `view-timeline`/`scroll-timeline`, corner shapes, rule-* gap decorations); declarations of them are dropped.
+- A few properties have no value grammar yet: `timeline-trigger` and its longhands, `-webkit-border-image`,
+  `-webkit-mask-box-image`, and the experimental `flex-line-count`; declarations of them are dropped.
 - Speed: about 11 µs per element for a full style pass on a 20,000-element test with 800 rules (Release);
   layout of 14,000 lines takes about 30 ms. No style sharing between siblings yet.
 

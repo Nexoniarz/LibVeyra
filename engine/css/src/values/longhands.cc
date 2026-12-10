@@ -1148,6 +1148,12 @@ bool longhand_supported(PropertyId id)
     bool known = false;
     Stream empty;
     Context ctx;
+    {
+        bool ported = true;
+        Stream probe;
+        spec_only_longhand(id, probe, ctx, ported);
+        if (ported) return true;
+    }
     typed(id, empty, ctx, &known);
     return known;
 }

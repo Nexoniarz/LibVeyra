@@ -388,11 +388,252 @@ bool block_step(Stream &s, const Context &ctx, std::vector<Longhand> &out)
     return true;
 }
 
+/* ---- properties Blink has whose grammars we hadn't written: SVG geometry, text-emphasis, corner
+   shapes, gap decorations, timelines, legacy page-break-*, and a few -webkit- ones ---- */
+
+/* <corner-shape-value> = round | scoop | bevel | notch | square | squircle | superellipse(<number> | infinity | -infinity) */
+Maybe corner_shape_value(Stream &s, const Context &ctx)
+{
+    if (Maybe k = consume_ident_of(s, V::Round, V::Scoop, V::Bevel, V::Notch, V::Square, V::Squircle))
+        return k;
+    if (s.peek_function() != V::Superellipse)
+        return std::nullopt;
+    size_t at = s.save();
+    Stream in = s.block();
+    in.consume_ws();
+    Maybe arg = consume_ident_of(in, V::Infinity, V::MinusInfinity);
+    if (!arg)
+        arg = consume_number(in, ctx, ValueRange::All);
+    in.consume_ws();
+    if (!arg || !in.at_end()) {
+        s.restore(at);
+        return std::nullopt;
+    }
+    s.consume_ws();
+    Value f;
+    f.kind = ValueKind::Function;
+    f.id = V::Superellipse;
+    f.items.push_back(std::move(*arg));
+    return f;
+}
+
+/* text-emphasis-style: none | [ [ filled | open ] || [ dot | circle | double-circle | triangle | sesame ] ] | <string> */
+Maybe emphasis_style(Stream &s)
+{
+    if (Maybe k = consume_ident_of(s, V::None))
+        return k;
+    if (Maybe str = consume_string(s))
+        return str;
+    Maybe fill, shape;
+    for (int i = 0; i < 2; i++) {
+        if (!fill && (fill = consume_ident_of(s, V::Filled, V::Open))) continue;
+        if (!shape && (shape = consume_ident_of(s, V::Dot, V::Circle, V::DoubleCircle, V::Triangle, V::Sesame))) continue;
+        break;
+    }
+    if (!fill && !shape)
+        return std::nullopt;
+    std::vector<Value> items;
+    if (fill) items.push_back(std::move(*fill));
+    if (shape) items.push_back(std::move(*shape));
+    if (items.size() == 1) return std::move(items[0]);
+    return Value::list(ValueKind::List, std::move(items));
+}
+
+/* math-depth: auto-add | add(<integer>) | <integer> */
+Maybe math_depth(Stream &s, const Context &ctx)
+{
+    if (Maybe k = consume_ident_of(s, V::AutoAdd))
+        return k;
+    if (s.peek_function() == V::Add) {
+        size_t at = s.save();
+        Stream in = s.block();
+        in.consume_ws();
+        Maybe n = consume_integer(in, ctx);
+        in.consume_ws();
+        if (!n || !in.at_end()) { s.restore(at); return std::nullopt; }
+        s.consume_ws();
+        Value f;
+        f.kind = ValueKind::Function;
+        f.id = V::Add;
+        f.items.push_back(std::move(*n));
+        return f;
+    }
+    return consume_integer(s, ctx);
+}
+
+/* [ block | inline | x | y ]# */
+Maybe timeline_axes(Stream &s)
+{
+    return comma_separated(s, [](Stream &t) { return consume_ident_of(t, V::Block, V::Inline, V::X, V::Y); });
+}
+
+/* <lp> | the axis keywords of a -webkit-*-origin-x/y */
+Maybe origin_component(Stream &s, const Context &ctx, V lo, V hi)
+{
+    if (Maybe k = consume_ident_of(s, lo, V::Center, hi))
+        return k;
+    return consume_length_or_percent(s, ctx, ValueRange::All);
+}
+
+/* -webkit-box-reflect: none | [ above | below | left | right ] <length-percentage>? */
+Maybe box_reflect(Stream &s, const Context &ctx)
+{
+    if (Maybe k = consume_ident_of(s, V::None))
+        return k;
+    Maybe dir = consume_ident_of(s, V::Above, V::Below, V::Left, V::Right);
+    if (!dir)
+        return std::nullopt;
+    Maybe off = consume_length_or_percent(s, ctx, ValueRange::All);
+    if (!off) return dir;
+    return Value::list(ValueKind::List, { std::move(*dir), std::move(*off) });
+}
+
+/* ---- shorthands ---- */
+
+void all_longhands(PropertyId id, const Value &v, std::vector<Longhand> &out)
+{
+    const PropertyInfo &info = property_info(id);
+    for (size_t i = 0; i < info.n_longhands; i++)
+        add_longhand(out, info.longhands[i], id, v);
+}
+
+/* corner-shape: 1 to 4 values, like border-radius' corners (tl, tr, br, bl); the two-corner shorthands: 1 or 2 */
+bool corner_shapes(PropertyId id, Stream &s, const Context &ctx, std::vector<Longhand> &out)
+{
+    std::vector<Value> v;
+    while (!s.at_end() && v.size() < 4) {
+        Maybe c = corner_shape_value(s, ctx);
+        if (!c) return false;
+        v.push_back(std::move(*c));
+    }
+    const PropertyInfo &info = property_info(id);
+    if (v.empty() || !s.at_end() || v.size() > info.n_longhands) return false;
+    if (info.n_longhands == 4) {
+        if (v.size() < 2) v.push_back(v[0]);
+        if (v.size() < 3) v.push_back(v[0]);
+        if (v.size() < 4) v.push_back(v[1]);
+    } else if (v.size() < 2) {
+        v.push_back(v[0]);
+    }
+    for (size_t i = 0; i < info.n_longhands; i++)
+        add_longhand(out, info.longhands[i], id, v[i]);
+    return true;
+}
+
+/* the rule-inset family: <length-percentage> [ <length-percentage> ]?; longhands ending in -start take
+   the first value, those ending in -end the second (or the first) */
+bool rule_insets(PropertyId id, Stream &s, const Context &ctx, std::vector<Longhand> &out)
+{
+    Maybe a = consume_length_or_percent(s, ctx, ValueRange::All);
+    if (!a) return false;
+    Maybe b = consume_length_or_percent(s, ctx, ValueRange::All);
+    if (!s.at_end()) return false;
+    const PropertyInfo &info = property_info(id);
+    for (size_t i = 0; i < info.n_longhands; i++) {
+        std::string_view n = property_name(info.longhands[i]);
+        bool end = n.size() >= 4 && n.substr(n.size() - 4) == "-end";
+        add_longhand(out, info.longhands[i], id, end && b ? *b : *a);
+    }
+    return true;
+}
+
+/* rule / row-rule: <width> || <style> || <color>, each to the column- and row- longhands it has */
+bool rule_shorthand(PropertyId id, Stream &s, const Context &ctx, std::vector<Longhand> &out)
+{
+    LocalContext local;
+    Maybe w, st, c;
+    while (!s.at_end()) {
+        size_t at = s.save();
+        if (!w && (w = parse_longhand(P::ColumnRuleWidth, s, ctx, local))) continue;
+        s.restore(at);
+        if (!st && (st = parse_longhand(P::ColumnRuleStyle, s, ctx, local))) continue;
+        s.restore(at);
+        if (!c && (c = parse_longhand(P::ColumnRuleColor, s, ctx, local))) continue;
+        s.restore(at);
+        return false;
+    }
+    if (!w && !st && !c) return false;
+    const PropertyInfo &info = property_info(id);
+    for (size_t i = 0; i < info.n_longhands; i++) {
+        std::string_view n = property_name(info.longhands[i]);
+        const Maybe &v = n.ends_with("-width") ? w : n.ends_with("-style") ? st : c;
+        add_longhand(out, info.longhands[i], id, v ? *v : Value::implicit_initial());
+    }
+    return true;
+}
+
+/* scroll-timeline: [ <name> <axis>? ]#; view-timeline: [ <name> [ <axis> || <inset> ]? ]# */
+bool timeline_shorthand(PropertyId id, Stream &s, const Context &ctx, std::vector<Longhand> &out)
+{
+    bool view = id == P::ViewTimeline;
+    std::vector<Value> names, axes, insets;
+    LocalContext local;
+    do {
+        Maybe name = consume_ident_of(s, V::None);
+        if (!name) name = consume_dashed_ident(s);
+        if (!name) return false;
+        Maybe axis, inset;
+        for (int i = 0; i < 2; i++) {
+            if (!axis && (axis = consume_ident_of(s, V::Block, V::Inline, V::X, V::Y))) continue;
+            size_t at = s.save();
+            if (view && !inset && s.peek().type != TokenType::Comma && !s.at_end() &&
+                (inset = parse_longhand(P::ViewTimelineInset, s, ctx, local)))
+                continue;
+            s.restore(at);
+            break;
+        }
+        names.push_back(std::move(*name));
+        axes.push_back(axis ? std::move(*axis) : Value::keyword(V::Block));
+        if (inset && inset->kind == ValueKind::CommaList && inset->items.size() == 1) inset = inset->items[0];
+        insets.push_back(inset ? std::move(*inset) : Value::keyword(V::Auto));
+    } while (consume_comma(s));
+    if (!s.at_end()) return false;
+    add_longhand(out, view ? P::ViewTimelineName : P::ScrollTimelineName, id, Value::list(ValueKind::CommaList, std::move(names)));
+    add_longhand(out, view ? P::ViewTimelineAxis : P::ScrollTimelineAxis, id, Value::list(ValueKind::CommaList, std::move(axes)));
+    if (view) add_longhand(out, P::ViewTimelineInset, id, Value::list(ValueKind::CommaList, std::move(insets)));
+    return true;
+}
+
 } // namespace
 
 Maybe spec_only_longhand(PropertyId id, Stream &s, const Context &ctx, bool &ported)
 {
     switch (id) {
+    case P::Cx: case P::Cy: case P::X: case P::Y: case P::StrokeDashoffset:
+        return consume_length_or_percent(s, ctx, ValueRange::All, UnitlessQuirk::Allow);
+    case P::R: return consume_length_or_percent(s, ctx, ValueRange::NonNegative, UnitlessQuirk::Allow);
+    case P::StrokeMiterlimit: return consume_number(s, ctx, ValueRange::NonNegative);
+    case P::MathDepth: return math_depth(s, ctx);
+    case P::TextEmphasisStyle: return emphasis_style(s);
+    case P::ScrollTimelineAxis: case P::ViewTimelineAxis: return timeline_axes(s);
+    case P::CornerTopLeftShape: case P::CornerTopRightShape: case P::CornerBottomRightShape: case P::CornerBottomLeftShape:
+    case P::CornerStartStartShape: case P::CornerStartEndShape: case P::CornerEndStartShape: case P::CornerEndEndShape:
+        return corner_shape_value(s, ctx);
+    case P::ColumnRuleInsetCapStart: case P::ColumnRuleInsetCapEnd: case P::ColumnRuleInsetJunctionStart:
+    case P::ColumnRuleInsetJunctionEnd: case P::RowRuleInsetCapStart: case P::RowRuleInsetCapEnd:
+    case P::RowRuleInsetJunctionStart: case P::RowRuleInsetJunctionEnd:
+        return consume_length_or_percent(s, ctx, ValueRange::All);
+    case P::RowRuleColor: case P::RowRuleStyle: case P::RowRuleWidth: {
+        LocalContext local;
+        return parse_longhand(id == P::RowRuleColor ? P::ColumnRuleColor : id == P::RowRuleStyle ? P::ColumnRuleStyle : P::ColumnRuleWidth,
+                              s, ctx, local);
+    }
+    case P::InterestDelayStart: case P::InterestDelayEnd:
+        if (Maybe k = consume_ident_of(s, V::Normal)) return k;
+        return consume_time(s, ctx, ValueRange::NonNegative);
+    case P::ReadingOrder: return consume_integer(s, ctx);
+    case P::WebkitWritingMode: return consume_ident_of(s, V::HorizontalTb, V::VerticalRl, V::VerticalLr);
+    case P::WebkitMaskBoxImageSlice: case P::WebkitMaskBoxImageOutset: {
+        LocalContext local;
+        return parse_longhand(id == P::WebkitMaskBoxImageSlice ? P::BorderImageSlice : P::BorderImageOutset, s, ctx, local);
+    }
+    case P::AppRegion: return consume_ident_of(s, V::None, V::Drag, V::NoDrag);
+    case P::WebkitBoxFlex: return consume_number(s, ctx, ValueRange::All);
+    case P::WebkitBoxOrdinalGroup: return consume_integer(s, ctx, 1);
+    case P::WebkitBoxReflect: return box_reflect(s, ctx);
+    case P::WebkitTransformOriginX: case P::WebkitPerspectiveOriginX: return origin_component(s, ctx, V::Left, V::Right);
+    case P::WebkitTransformOriginY: case P::WebkitPerspectiveOriginY: return origin_component(s, ctx, V::Top, V::Bottom);
+    case P::WebkitTransformOriginZ: return consume_length(s, ctx, ValueRange::All);
     case P::HangingPunctuation: return hanging_punctuation(s);
     case P::TextDecorationInset: return decoration_inset(s, ctx);
     case P::TextDecorationSkipSpaces: {
@@ -495,6 +736,103 @@ bool spec_only_shorthand(PropertyId id, Stream &s, const Context &ctx, std::vect
     case P::TextSpacing: return text_spacing(s, out);
     case P::LineClamp: return line_clamp(s, ctx, out);
     case P::BlockStep: return block_step(s, ctx, out);
+    case P::Marker: {
+        Maybe v = consume_ident_of(s, V::None);
+        if (!v) v = consume_url(s);
+        if (!v || !s.at_end()) return false;
+        all_longhands(id, *v, out);
+        return true;
+    }
+    case P::TextEmphasis: { /* <style> || <color> */
+        Maybe st, col;
+        while (!s.at_end()) {
+            size_t at = s.save();
+            if (!st && (st = emphasis_style(s))) continue;
+            s.restore(at);
+            if (!col && (col = consume_color(s, ctx))) continue;
+            return false;
+        }
+        if (!st && !col) return false;
+        add_longhand(out, P::TextEmphasisStyle, id, st ? *st : Value::implicit_initial());
+        add_longhand(out, P::TextEmphasisColor, id, col ? *col : Value::implicit_initial());
+        return true;
+    }
+    case P::TextBox: { /* normal | <text-box-trim> || <text-box-edge> */
+        LocalContext local;
+        if (Maybe n = consume_ident_of(s, V::Normal)) {
+            if (!s.at_end()) return false;
+            add_longhand(out, P::TextBoxTrim, id, Value::keyword(V::None));
+            add_longhand(out, P::TextBoxEdge, id, Value::keyword(V::Auto));
+            return true;
+        }
+        Maybe trim, edge;
+        while (!s.at_end()) {
+            size_t at = s.save();
+            if (!trim && (trim = parse_longhand(P::TextBoxTrim, s, ctx, local)) && !trim->is(V::None)) continue;
+            s.restore(at);
+            trim.reset();
+            if (!edge && (edge = parse_longhand(P::TextBoxEdge, s, ctx, local))) continue;
+            return false;
+        }
+        if (!trim && !edge) return false;
+        add_longhand(out, P::TextBoxTrim, id, trim ? *trim : Value::keyword(V::TrimBoth));
+        add_longhand(out, P::TextBoxEdge, id, edge ? *edge : Value::keyword(V::Auto));
+        return true;
+    }
+    case P::PageBreakBefore: case P::PageBreakAfter: case P::PageBreakInside: {
+        bool inside = id == P::PageBreakInside;
+        Maybe k = inside ? consume_ident_of(s, V::Auto, V::Avoid) : consume_ident_of(s, V::Auto, V::Left, V::Right, V::Always, V::Avoid);
+        if (!k || !s.at_end()) return false;
+        Value v = k->is(V::Always) ? Value::keyword(V::Page) : *k;
+        all_longhands(id, v, out);
+        return true;
+    }
+    case P::WebkitColumnBreakBefore: case P::WebkitColumnBreakAfter: case P::WebkitColumnBreakInside: {
+        bool inside = id == P::WebkitColumnBreakInside;
+        Maybe k = inside ? consume_ident_of(s, V::Auto, V::Avoid) : consume_ident_of(s, V::Auto, V::Always, V::Avoid);
+        if (!k || !s.at_end()) return false;
+        all_longhands(id, k->is(V::Always) ? Value::keyword(V::Column) : *k, out);
+        return true;
+    }
+    case P::ScrollTimeline: case P::ViewTimeline: return timeline_shorthand(id, s, ctx, out);
+    case P::CornerShape: case P::CornerTopShape: case P::CornerRightShape: case P::CornerBottomShape: case P::CornerLeftShape:
+    case P::CornerBlockStartShape: case P::CornerBlockEndShape: case P::CornerInlineStartShape: case P::CornerInlineEndShape:
+        return corner_shapes(id, s, ctx, out);
+    case P::Rule: case P::RowRule: return rule_shorthand(id, s, ctx, out);
+    case P::RuleColor: case P::RuleStyle: case P::RuleWidth: {
+        LocalContext local;
+        Maybe v = parse_longhand(id == P::RuleColor ? P::ColumnRuleColor : id == P::RuleStyle ? P::ColumnRuleStyle : P::ColumnRuleWidth, s, ctx, local);
+        if (!v || !s.at_end()) return false;
+        all_longhands(id, *v, out);
+        return true;
+    }
+    case P::RuleBreak: case P::RuleVisibilityItems: {
+        LocalContext local;
+        const PropertyInfo &info = property_info(id);
+        if (!info.n_longhands) return false;
+        Maybe v = parse_longhand(info.longhands[0], s, ctx, local);
+        if (!v || !s.at_end()) return false;
+        all_longhands(id, *v, out);
+        return true;
+    }
+    case P::ColumnRuleInset: case P::ColumnRuleInsetCap: case P::ColumnRuleInsetJunction: case P::ColumnRuleInsetStart:
+    case P::ColumnRuleInsetEnd: case P::RowRuleInset: case P::RowRuleInsetCap: case P::RowRuleInsetJunction:
+    case P::RowRuleInsetStart: case P::RowRuleInsetEnd: case P::RuleInset: case P::RuleInsetCap: case P::RuleInsetJunction:
+    case P::RuleInsetStart: case P::RuleInsetEnd:
+        return rule_insets(id, s, ctx, out);
+    case P::InterestDelay: {
+        auto one = [&]() -> Maybe {
+            if (Maybe k = consume_ident_of(s, V::Normal)) return k;
+            return consume_time(s, ctx, ValueRange::NonNegative);
+        };
+        Maybe a = one();
+        if (!a) return false;
+        Maybe b = s.at_end() ? std::nullopt : one();
+        if (!s.at_end()) return false;
+        add_longhand(out, P::InterestDelayStart, id, *a);
+        add_longhand(out, P::InterestDelayEnd, id, b ? *b : *a);
+        return true;
+    }
     default: ported = false; return false;
     }
 }
