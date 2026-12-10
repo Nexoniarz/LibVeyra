@@ -213,6 +213,32 @@ int main()
             near("widows: paragraph clipped to page 1", b->border.h, 58);
         }
     }
+    {   /* a line taller than the page breaks inside its inline-block, whose lines count for orphans and widows */
+        auto doc = [](const char *extra) {
+            return std::string("<body style=\"margin:0\"><p style=\"margin:0\"><span id=ib style=\"display:inline-block;width:40px;") + extra +
+                   "\">aaaa aaaa aaaa aaaa aaaa</span></p></body>";
+        };
+        auto atom = [](Paged &p) {
+            LayoutBox *r = nullptr;
+            for (auto &l : p.out.root->children[0]->children[0]->lines)
+                for (LayoutBox *x : l.atoms) r = x;
+            return r;
+        };
+        Paged a(doc(""), "@page { size: 100px 58px; margin: 0 }");
+        LayoutBox *ib = atom(a);
+        if (!ib || ib->lines.size() != 5) { fail++; std::printf("FAIL inline-block split: lines\n"); }
+        else {
+            near("inline-block split: three lines on page 1", ib->lines[2].rect.y, 38.4);
+            near("inline-block split: line 4 tops page 2", ib->lines[3].rect.y, 58);
+            check("inline-block split: two pages", a.out.pages.size() == 2);
+        }
+        Paged b(doc("widows:3"), "@page { size: 100px 58px; margin: 0 }");
+        LayoutBox *ib2 = atom(b);
+        if (ib2 && ib2->lines.size() == 5) near("inline-block split: its widows move line 3", ib2->lines[2].rect.y, 58);
+        else { fail++; std::printf("FAIL inline-block split (widows): lines\n"); }
+        Paged c(doc(""), "@page { size: 100px 200px; margin: 0 }");
+        check("an inline-block that fits stays whole", c.out.pages.size() == 1);
+    }
     {   /* break-inside: avoid moves a whole box */
         Paged p("<body style=\"margin:0\"><div style=\"height:150px\"></div><div id=k style=\"break-inside:avoid\">"
                 "<div style=\"height:40px\"></div><div id=k2 style=\"height:40px\"></div></div></body>",

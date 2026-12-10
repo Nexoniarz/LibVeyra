@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
 
 using namespace veyra::css;
@@ -1211,6 +1212,22 @@ int main()
         Doc c(cols("orphans:4;widows:1"));
         const LayoutBox *r = c.get("p");
         if (r->lines.size() == 5) near("orphans: 4 lines stay in column 1", r->lines[3].rect.x, 0);
+    }
+    {   /* multi-column with a fixed height: a line taller than the columns breaks inside its inline-block */
+        Doc d(BODY0 "<div style=\"columns:2;column-gap:0;width:200px;height:58px;column-fill:auto\"><p style=\"margin:0\">"
+                    "<span style=\"display:inline-block;width:40px\">aaaa aaaa aaaa aaaa aaaa</span></p></div></body>");
+        LayoutBox *ib = nullptr;
+        std::function<void(LayoutBox &)> walk = [&](LayoutBox &b) {
+            for (auto &l : b.lines) for (LayoutBox *a : l.atoms) ib = a;
+            for (auto &c : b.children) walk(*c);
+        };
+        walk(*d.box);
+        if (!ib || ib->lines.size() != 5) { fail++; std::printf("FAIL multicol inline-block split: lines\n"); }
+        else {
+            near("multicol inline-block split: line 3 in column 1", ib->lines[2].rect.x, 0);
+            near("multicol inline-block split: line 4 in column 2", ib->lines[3].rect.x, 100);
+            near("multicol inline-block split: at the column top", ib->lines[3].rect.y, ib->lines[0].rect.y);
+        }
     }
     {   /* LayoutScrollSource: scroll ranges and subject boxes from a layout */
         Doc d(BODY0 "<div id=s style=\"height:200px;overflow:auto;border:5px solid\"><div style=\"height:600px\"></div>"

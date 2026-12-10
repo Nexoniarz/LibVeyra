@@ -1774,7 +1774,25 @@ struct Layouter {
         uint8_t side = 0;          /* a forced break asks for the next page to be 1 left, 2 right, 3 recto, 4 verso */
         bool attached = false;     /* an out-of-flow box: it moves with the unit before it and never breaks */
         std::string_view page = {}; /* the used page name */
+        /* a line of an inline-block inside a line too tall for the fragmentainer: the unit of that outer line
+           (which moves the whole inline-block) and the offset it was moved by */
+        int parent = -1;
+        double mdx = 0, mdy = 0;
     };
+    /* a line taller than this (the fragmentainer, when known) may break inside its inline-blocks
+       (css-break-3 4.1); their own lines then count for orphans and widows */
+    double split_lines_taller_than = kInf;
+
+    /* moves unit k to (dx, dy) from where layout put it */
+    static void move_unit_at(std::vector<ColUnit> &us, size_t k, double dx, double dy)
+    {
+        ColUnit &u = us[k];
+        double ax = dx, ay = dy;
+        if (u.parent >= 0) { ax -= us[size_t(u.parent)].mdx; ay -= us[size_t(u.parent)].mdy; }
+        move_unit(u, ax, ay);
+        u.mdx = dx;
+        u.mdy = dy;
+    }
 
     /* pagination (layout_pages) reads page names and break sides off the units too */
     bool paging = false;
@@ -1834,23 +1852,53 @@ struct Layouter {
             push({ &b, -1, b.border.y, b.border.bottom() });
         } else if (!b.children.empty()) {
             for (auto &c : b.children) col_units(*c, out, pending);
-        } else if (b.lines.size() > 1 && b.floats.empty() && !b.has_marker && !b.replaced) {
+        } else if ((b.lines.size() > 1 || splits(b)) && b.floats.empty() && !b.has_marker && !b.replaced) {
             /* orphans: lines kept before a break; widows: lines kept after one */
-            auto count = [&](P p) {
-                const Value &v = b.style ? b.style->get(p) : Value();
+            auto count = [](const LayoutBox &x, P p) {
+                const Value &v = x.style ? x.style->get(p) : Value();
                 return v.kind == ValueKind::Numeric ? std::max(1, int(v.number)) : 2;
             };
-            int orphans = count(P::Orphans), widows = count(P::Widows), nl = int(b.lines.size());
+            int orphans = count(b, P::Orphans), widows = count(b, P::Widows), nl = int(b.lines.size());
             for (int i = 0; i < nl; i++) {
-                ColUnit u{ &b, i, b.lines[size_t(i)].rect.y, b.lines[size_t(i)].rect.bottom() };
+                const LineBox &line = b.lines[size_t(i)];
+                ColUnit u{ &b, i, line.rect.y, line.rect.bottom() };
                 u.keep = i > 0 && (i < orphans || nl - i < widows);
+                LayoutBox *a = split_atom(line);
+                if (!a) { push(u); continue; }
+                /* the outer line goes with the inline-block's first line; its other lines follow on their own */
+                u.bottom = a->lines[0].rect.bottom();
                 push(u);
+                int parent = int(out.size()) - 1;
+                int ao = count(*a, P::Orphans), aw = count(*a, P::Widows), an = int(a->lines.size());
+                for (int k = 1; k < an; k++) {
+                    ColUnit su{ a, k, a->lines[size_t(k)].rect.y, a->lines[size_t(k)].rect.bottom() };
+                    if (k == an - 1) su.bottom = std::max(su.bottom, line.rect.bottom());
+                    su.keep = k < ao || an - k < aw;
+                    su.parent = parent;
+                    push(su);
+                }
             }
         } else {
             push({ &b, -1, b.border.y, b.border.bottom() });
         }
         if (st) note_break(st->get(P::BreakAfter));
         if (paging) page_names.pop_back();
+    }
+
+    /* the inline-block a line too tall for the fragmentainer breaks inside: its tallest one of several lines */
+    LayoutBox *split_atom(const LineBox &l) const
+    {
+        if (!(l.rect.h > split_lines_taller_than + 1e-9)) return nullptr;
+        LayoutBox *best = nullptr;
+        for (LayoutBox *a : l.atoms)
+            if (a->lines.size() > 1 && a->children.empty() && a->floats.empty() && (!best || a->border.h > best->border.h)) best = a;
+        return best;
+    }
+    bool splits(const LayoutBox &b) const
+    {
+        for (const LineBox &l : b.lines)
+            if (split_atom(l)) return true;
+        return false;
     }
 
     static void move_unit(ColUnit &u, double dx, double dy)
@@ -1957,6 +2005,7 @@ struct Layouter {
 
         std::vector<ColUnit> units;
         bool pending = false;
+        split_lines_taller_than = std::isnan(explicit_h) ? kInf : explicit_h;
         if (subset)
             for (size_t k = first_child; k < b.children.size(); k++) col_units(*b.children[k], units, pending);
         else
@@ -2017,7 +2066,7 @@ struct Layouter {
             double ut = u.top;
             double dx = col * (colw + gap);
             double dy = top - start;
-            move_unit(u, dx, dy);
+            move_unit_at(units, k, dx, dy);
             col_h_used = std::max(col_h_used, ut + dy + (u.bottom - u.top) - top);
         }
         int used = col + 1;
@@ -4476,6 +4525,7 @@ PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, Elem
         L.flush_abs(*box, L.fixed_list, initial);
         units.clear();
         L.paging = true;
+        L.split_lines_taller_than = ch;
         bool pending = false;
         L.col_units(*box, units, pending);
     };
@@ -4570,7 +4620,7 @@ PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, Elem
         for (size_t j = p.begin; j < p.end; j++) {
             Layouter::ColUnit &u = units[j];
             if (u.attached) continue;
-            Layouter::move_unit(u, dx, dy);
+            Layouter::move_unit_at(units, j, dx, dy);
             Moved &m = u.line < 0 ? whole[u.box] : moved[u.box];
             if (m.first == SIZE_MAX) { m.first = pi; m.dx = dx; m.dy = dy; }
             m.last = pi;
