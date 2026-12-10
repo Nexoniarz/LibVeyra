@@ -41,6 +41,12 @@ scripts/run_wpt.sh                                    # web-platform-tests parsi
 Needs a C++20 compiler (Clang or GCC), CMake 3.20 and, for the generators in `scripts/`, Python 3.
 `shell.nix` has a Nix shell with Clang.
 
+## Versions
+
+`YY.MM.VV[.HH]`: year, month, the release in that month and an optional hotfix or patch, each two digits
+(`26.12.01`, `26.12.01.02`). The shared library's ABI number is separate and changes only on incompatible
+interface changes.
+
 ## Install and link
 
 ```sh
@@ -49,12 +55,13 @@ cmake --build build -j
 cmake --install build --prefix /usr/local
 ```
 
-This installs `libveyra_css` (shared builds are versioned: `libveyra_css.so.0` -> `.so.0.1.0`, so hosts linked
-to it get compatible updates by reinstalling the library), the headers under `include/veyra/include`
+This installs `libveyra_css` (shared builds are versioned: `libveyra_css.so.0` -> `.so.26.12.01`, so hosts linked
+to it get compatible updates by reinstalling the library; the `.0` is the ABI number, which changes only when
+the interface breaks), the headers under `include/veyra/include`
 (`veyra/veyra_c.h` for C, `veyra/veyra.h` for C++), `libveyra.pc` and a CMake package:
 
 ```cmake
-find_package(LibVeyra 0.1 REQUIRED)
+find_package(LibVeyra 26.12 REQUIRED)            # this version or any newer one
 target_link_libraries(app veyra::css)          # works for C and C++ targets
 ```
 

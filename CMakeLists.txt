@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.20)
-project(LibVeyra VERSION 0.1.0 LANGUAGES C CXX)
+# Versions are YY.MM.VV[.HH]: year, month, the release in that month, and an optional hotfix / patch, each two
+# digits (26.12.01, 26.12.01.02). The shared library's ABI number is separate: bump VEYRA_ABI when the C API or
+# the exported C++ classes change incompatibly, so hosts keep working across dated releases.
+project(LibVeyra VERSION 26.12.01 LANGUAGES C CXX)
+set(VEYRA_ABI 0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -85,7 +89,7 @@ find_package(Threads REQUIRED)
 target_link_libraries(veyra_css PUBLIC Threads::Threads)
 set_target_properties(veyra_css PROPERTIES
   VERSION ${PROJECT_VERSION}
-  SOVERSION ${PROJECT_VERSION_MAJOR}
+  SOVERSION ${VEYRA_ABI}
   POSITION_INDEPENDENT_CODE ON
   EXPORT_NAME css)
 
@@ -104,7 +108,7 @@ if(VEYRA_INSTALL)
   install(EXPORT LibVeyraTargets NAMESPACE veyra:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LibVeyra)
   configure_package_config_file(cmake/LibVeyraConfig.cmake.in ${PROJECT_BINARY_DIR}/LibVeyraConfig.cmake
     INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LibVeyra)
-  write_basic_package_version_file(${PROJECT_BINARY_DIR}/LibVeyraConfigVersion.cmake COMPATIBILITY SameMajorVersion)
+  write_basic_package_version_file(${PROJECT_BINARY_DIR}/LibVeyraConfigVersion.cmake COMPATIBILITY AnyNewerVersion)
   install(FILES ${PROJECT_BINARY_DIR}/LibVeyraConfig.cmake ${PROJECT_BINARY_DIR}/LibVeyraConfigVersion.cmake
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LibVeyra)
   if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")
