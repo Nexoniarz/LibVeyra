@@ -52,6 +52,7 @@ public:
     double time() const { return now_; }
     /* true if something is still running: restyle again at the next frame */
     bool animating() const { return !running_.empty(); }
+    bool animating(ElementHandle e) const { return running_.count(e) != 0; }
 
     /* before a full update: remember the last styles so transitions have a "before" */
     void begin_update(std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous);

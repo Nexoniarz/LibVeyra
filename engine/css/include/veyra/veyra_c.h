@@ -77,6 +77,8 @@ void veyra_forget(veyra_engine *v, const void *el);
 /* animations and transitions: a clock in ms, then restyle; veyra_animating says whether to go on */
 void veyra_set_time(veyra_engine *v, double ms);
 int veyra_animating(const veyra_engine *v);
+/* 1 while the element's own animations or transitions still move (restyle it each frame until 0) */
+int veyra_element_animating(const veyra_engine *v, const void *el);
 
 /* animation and transition events, after a restyle: one at a time, in order. Returns 0 when there are none.
    type: 0 animationstart, 1 animationiteration, 2 animationend, 3 animationcancel, 4 transitionrun,

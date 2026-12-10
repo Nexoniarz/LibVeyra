@@ -206,6 +206,7 @@ void veyra_restyle(veyra_engine *v, const void *root) { if (v && root) v->engine
 void veyra_restyle_subtree(veyra_engine *v, const void *el) { if (v && el) v->engine.restyle_subtree(el); }
 void veyra_set_time(veyra_engine *v, double ms) { if (v) v->engine.set_time(ms); }
 int veyra_animating(const veyra_engine *v) { return v && v->engine.animating(); }
+int veyra_element_animating(const veyra_engine *v, const void *el) { return v && el && v->engine.animating(el); }
 
 int veyra_next_event(veyra_engine *v, veyra_event *out)
 {

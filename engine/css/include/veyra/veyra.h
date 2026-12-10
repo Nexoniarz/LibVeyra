@@ -60,6 +60,7 @@ public:
        increasing). Set it, then restyle()/layout(); repeat while animating() is true. */
     void set_time(double ms) { engine_->set_time(ms); }
     bool animating() const { return engine_->animating(); }
+    bool animating(ElementHandle element) const { return engine_->animating(element); }
     /* the animation and transition events of the restyles since the last call (dispatch them to your DOM) */
     std::vector<css::AnimationEvent> take_animation_events() { return engine_->take_animation_events(); }
     /* Scroll-driven animations (animation-timeline: scroll(), view(), named timelines) read scroll
