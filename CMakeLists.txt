@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 # Versions are YY.MM.VV[.HH]: year, month, the release in that month, and an optional hotfix / patch, each two
 # digits (26.12.01, 26.12.01.02). The shared library's ABI number is separate: bump VEYRA_ABI when the C API or
 # the exported C++ classes change incompatibly, so hosts keep working across dated releases.
-project(LibVeyra VERSION 26.12.01 LANGUAGES C CXX)
+project(LibVeyra VERSION 26.12.02 LANGUAGES C CXX)
 set(VEYRA_ABI 0)
 
 set(CMAKE_CXX_STANDARD 20)
