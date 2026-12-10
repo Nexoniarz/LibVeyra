@@ -2,6 +2,7 @@
    character is half the font size wide, so 16px text is 8px per character and a normal
    line is 19.2px tall (ascent 0.9em + descent 0.3em). */
 #include "../src/layout/bidi.h"
+#include "../src/layout/linebreak.h"
 #include "../src/layout/scroll_source.h"
 #include "test_support.h"
 
@@ -1339,6 +1340,41 @@ int main()
         check("ltr words in an rtl isolate keep their order", visual(d.get("e")->lines[0]) == "abc|def ghi|jkl|");
         LayoutBox *c = d.get("c");
         check("bidi-override: right to left", !c->lines.empty() && !c->lines[0].runs.empty() && c->lines[0].runs[0].rtl);
+    }
+    {   /* UAX #14 line break opportunities: a string of '|' (allowed) and '.' (none) between the code points */
+        auto ops = [](std::vector<uint32_t> cps, LineBreakOptions o = {}) {
+            std::vector<BreakKind> out;
+            line_break_opportunities(cps, o, out);
+            std::string s;
+            for (size_t i = 1; i < out.size(); i++) s += out[i] == BreakKind::None ? '.' : '|';
+            return s;
+        };
+        auto u = [](const char *a) { std::vector<uint32_t> v; for (const char *p = a; *p; p++) v.push_back(uint32_t((unsigned char)*p)); return v; };
+        check("after a hyphen", ops(u("foo-bar")) == "...|..");
+        check("prefix and number", ops(u("$100")) == "...");
+        check("number and suffix", ops(u("100%")) == "...");
+        check("brackets", ops(u("(abc)")) == "....");
+        check("ideographs", ops({ 0x65E5, 0x672C, 0x8A9E }) == "||");
+        check("no break before a closing mark", ops({ 0x65E5, 0x3002 }) == ".");
+        check("zero width space", ops({ 'a', 'b', 0x200B, 'c' }) == "..|");
+        check("word joiner", ops({ 'a', 0x2060, 'b' }) == "..");
+        check("em dash", ops({ 'a', 0x2014, 'b' }) == "||");
+        check("decimal number", ops(u("3.14")) == "...");
+        check("url-ish slash", ops(u("a/b")) == ".|");
+        LineBreakOptions strict;
+        strict.strictness = LineBreakOptions::Strictness::Strict;
+        check("line-break: normal breaks before small kana", ops({ 0x65E5, 0x3041 }) == "|");
+        check("line-break: strict does not", ops({ 0x65E5, 0x3041 }, strict) == ".");
+        LineBreakOptions all;
+        all.words = LineBreakOptions::Words::BreakAll;
+        check("word-break: break-all", ops(u("abc"), all) == "||");
+        LineBreakOptions any;
+        any.strictness = LineBreakOptions::Strictness::Anywhere;
+        check("line-break: anywhere", ops(u("a.b"), any) == "||");
+        Doc d(BODY0 "<div id=h style=\"width:40px\">foo-bar</div></body>");
+        auto line_text = [](const LineBox &l) { std::string t; for (const TextRun &r : l.runs) t += r.text; return t; };
+        LayoutBox *h = d.get("h");
+        check("a line breaks after a hyphen", h->lines.size() == 2 && line_text(h->lines[0]) == "foo-" && line_text(h->lines[1]) == "bar");
     }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,

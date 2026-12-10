@@ -51,6 +51,7 @@ add_library(veyra_css
   engine/css/src/style/ua_sheet.cc
   engine/css/src/layout/layout.cc
   engine/css/src/layout/pages.cc
+  engine/css/src/layout/linebreak.cc
   engine/css/src/layout/bidi.cc
   engine/css/src/paint/color.cc
   engine/css/src/paint/display_list.cc

@@ -14,8 +14,8 @@
  * line are reordered by UAX #9, see bidi.h) and vertical writing modes (a vertical-rl/lr box is laid out
  * as horizontal text in a virtual space and rotated into place; its children's width/height are read as
  * inline/block size).
- * Also: soft hyphens (hyphens: manual / auto break at U+00AD and show a hyphen; no dictionary), breaks
- * between CJK characters with basic kinsoku (word-break: keep-all keeps them together).
+ * Also: UAX #14 line breaking inside words (linebreak.h), tailored by line-break and word-break; soft
+ * hyphens (hyphens: manual / auto break at U+00AD and show a hyphen; no dictionary).
  * Not yet: dictionary hyphenation,
  * orthogonal (horizontal inside vertical) flows, explicit embeddings/isolates inside one word. */
 #pragma once

@@ -3,6 +3,7 @@
 #include "../paint/display_list.h"
 #include <deque>
 #include "bidi.h"
+#include "linebreak.h"
 
 #include "../values/strings.h"
 #include "../media/media_query.h"
@@ -379,30 +380,6 @@ void code_points(std::string_view s, std::vector<std::pair<size_t, uint32_t>> &o
     }
 }
 
-/* CJK ideographs, kana, Hangul and fullwidth forms: a line may break between two of them (css-text-3 5.1) */
-bool is_cjk(uint32_t c)
-{
-    return (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF) ||
-           (c >= 0xFE30 && c <= 0xFE4F) || (c >= 0xFF00 && c <= 0xFFEF) || (c >= 0x20000 && c <= 0x3FFFF);
-}
-/* kinsoku: closing punctuation and small kana never start a line; opening brackets never end one */
-bool no_break_before(uint32_t c)
-{
-    static const uint32_t list[] = { 0x3001, 0x3002, 0xFF0C, 0xFF0E, 0x30FB, 0xFF1A, 0xFF1B, 0xFF1F, 0xFF01, 0xFF09, 0x300D,
-                                     0x300F, 0x3011, 0x3015, 0x3009, 0x300B, 0xFF5D, 0x30FC, 0x3005, 0x309D, 0x309E, 0x30FD,
-                                     0x30FE, 0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085, 0x3087, 0x308E,
-                                     0x30A1, 0x30A3, 0x30A5, 0x30A7, 0x30A9, 0x30C3, 0x30E3, 0x30E5, 0x30E7, 0x30EE, 0x30F5,
-                                     0x30F6, ',', '.', '!', '?', ':', ';', ')', ']', '}' };
-    for (uint32_t x : list) if (x == c) return true;
-    return false;
-}
-bool no_break_after(uint32_t c)
-{
-    static const uint32_t list[] = { 0xFF08, 0x300C, 0x300E, 0x3010, 0x3014, 0x3008, 0x300A, 0xFF5B, '(', '[', '{' };
-    for (uint32_t x : list) if (x == c) return true;
-    return false;
-}
-
 std::string transform_text(std::string_view w, V mode)
 {
     std::vector<std::pair<size_t, uint32_t>> cps;
@@ -677,10 +654,16 @@ struct Layouter {
             if (lv.kind == ValueKind::Numeric) ls = px(lv, 0);
             if (wv.kind == ValueKind::Numeric) ws = px(wv, 0);
         }
-        const Value &owv = s.get(P::OverflowWrap), &wbv = s.get(P::WordBreak);
-        bool break_all = is_kw(wbv, V::BreakAll) || is_kw(wbv, V::BreakWord);
-        bool brk = break_all || is_kw(owv, V::BreakWord) || is_kw(owv, V::Anywhere);
-        bool keep_all = is_kw(wbv, V::KeepAll);
+        const Value &owv = s.get(P::OverflowWrap), &wbv = s.get(P::WordBreak), &lbv = s.get(P::LineBreak);
+        bool break_all = is_kw(wbv, V::BreakAll);
+        /* word-break: break-word is normal with overflow-wrap: anywhere */
+        bool brk = break_all || is_kw(wbv, V::BreakWord) || is_kw(owv, V::BreakWord) || is_kw(owv, V::Anywhere);
+        LineBreakOptions lb_opts;
+        if (break_all) lb_opts.words = LineBreakOptions::Words::BreakAll;
+        else if (is_kw(wbv, V::KeepAll)) lb_opts.words = LineBreakOptions::Words::KeepAll;
+        if (is_kw(lbv, V::Strict)) lb_opts.strictness = LineBreakOptions::Strictness::Strict;
+        else if (is_kw(lbv, V::Loose)) lb_opts.strictness = LineBreakOptions::Strictness::Loose;
+        else if (is_kw(lbv, V::Anywhere)) lb_opts.strictness = LineBreakOptions::Strictness::Anywhere;
         bool hyphenate = wrap && !is_kw(s.get(P::Hyphens), V::None); /* manual, and auto without a dictionary */
         std::vector<std::pair<size_t, uint32_t>> cps;
         auto glued = [&] {
@@ -707,47 +690,36 @@ struct Layouter {
                 c.items.push_back(std::move(it));
                 c.last_space = false;
             };
-            /* soft hyphens (dropped; with hyphens other than none, a break opportunity that shows a hyphen) and
-               the break opportunities between CJK characters */
-            bool shy = text.find("\xC2\xAD") != std::string::npos;
-            bool cjk_breaks = wrap && !keep_all && !break_all;
-            bool has_cjk = false;
-            if (cjk_breaks)
-                for (unsigned char ch : text) if (ch >= 0xE2) { has_cjk = true; break; }
-            if ((shy || has_cjk) && !(break_all && wrap)) {
-                code_points(text, cps);
-                std::string piece;
-                bool piece_glue = glued();
-                uint32_t prev = 0;
-                for (size_t k = 0; k < cps.size(); k++) {
-                    uint32_t cp = cps[k].second;
-                    size_t e = k + 1 < cps.size() ? cps[k + 1].first : text.size();
-                    if (cp == 0xAD) {
-                        if (!hyphenate) continue;
-                        if (!piece.empty()) { push(piece, piece_glue, true); piece.clear(); }
-                        piece_glue = false;
-                        continue;
-                    }
-                    if (cjk_breaks && prev && !piece.empty() && (is_cjk(prev) || is_cjk(cp)) && !no_break_before(cp) && !no_break_after(prev)) {
-                        push(piece, piece_glue);
+            /* break opportunities inside the word (UAX #14, as line-break and word-break tailor it); soft hyphens
+               are dropped, and with hyphens other than none a break after one shows a hyphen */
+            bool simple = true; /* ASCII letters and digits never break between themselves */
+            for (unsigned char ch : text)
+                if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'))) { simple = false; break; }
+            if (simple && lb_opts.words != LineBreakOptions::Words::BreakAll && lb_opts.strictness != LineBreakOptions::Strictness::Anywhere)
+                { push(text, glued()); return; }
+            code_points(text, cps);
+            lb_cps.clear();
+            for (auto &cp : cps) lb_cps.push_back(cp.second);
+            if (wrap) line_break_opportunities(lb_cps, lb_opts, lb_out);
+            else lb_out.assign(lb_cps.size(), BreakKind::None);
+            std::string piece;
+            bool piece_glue = glued();
+            for (size_t k = 0; k < cps.size(); k++) {
+                uint32_t cp = cps[k].second;
+                size_t e = k + 1 < cps.size() ? cps[k + 1].first : text.size();
+                if (k > 0 && lb_out[k] != BreakKind::None && !piece.empty()) {
+                    bool after_shy = cps[k - 1].second == 0xAD;
+                    if (!after_shy || hyphenate) {
+                        push(piece, piece_glue, after_shy);
                         piece.clear();
                         piece_glue = false;
                     }
-                    piece.append(text, cps[k].first, e - cps[k].first);
-                    prev = cp;
                 }
-                if (!piece.empty()) push(piece, piece_glue);
-                return;
+                if (cp == 0xAD) continue; /* invisible unless the line breaks there */
+                piece.append(text, cps[k].first, e - cps[k].first);
             }
-            if (break_all && wrap) { /* a break opportunity between any two letters */
-                code_points(text, cps);
-                for (size_t k = 0; k < cps.size(); k++) {
-                    size_t e = k + 1 < cps.size() ? cps[k + 1].first : text.size();
-                    push(text.substr(cps[k].first, e - cps[k].first), false);
-                }
-                return;
-            }
-            push(text, glued());
+            if (!piece.empty()) push(piece, piece_glue);
+            return;
         };
         size_t word_start = 0;
         for (i = 0; i <= t.size(); i++) {
@@ -1181,6 +1153,8 @@ struct Layouter {
     }
 
     std::vector<std::unique_ptr<LayoutBox>> atom_store;
+    std::vector<uint32_t> lb_cps;  /* scratch for line breaking */
+    std::vector<BreakKind> lb_out;
 
     /* ---- replaced elements ---- */
 
