@@ -152,6 +152,24 @@ bool convertible_length(Unit u)
     return unit_category(u) == Category::Length;
 }
 
+/* properties whose identifiers are names: `animation-name: red` is an animation called red, not a color */
+bool names_only(PropertyId id)
+{
+    switch (id) {
+    case PropertyId::AnimationName: case PropertyId::ViewTransitionName: case PropertyId::ViewTransitionClass:
+    case PropertyId::ContainerName: case PropertyId::Page: case PropertyId::TransitionProperty: case PropertyId::WillChange:
+    case PropertyId::ScrollTimelineName: case PropertyId::ViewTimelineName: case PropertyId::TimelineScope:
+    case PropertyId::TimelineTriggerName: case PropertyId::TriggerScope: case PropertyId::AnchorName:
+    case PropertyId::AnchorScope: case PropertyId::PositionAnchor: case PropertyId::CounterReset:
+    case PropertyId::CounterIncrement: case PropertyId::CounterSet: case PropertyId::GridRowStart:
+    case PropertyId::GridRowEnd: case PropertyId::GridColumnStart: case PropertyId::GridColumnEnd:
+    case PropertyId::FontFamily:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void absolutize(Value &v, const Env &env)
 {
     if (is_color(v)) {
@@ -215,7 +233,7 @@ static const std::shared_ptr<const std::map<std::string, std::string>> &empty_cu
 
 ComputedStyle::ComputedStyle() : custom_(empty_custom()) { ptr_.fill(nullptr); }
 
-ComputedStyle ComputedStyle::axis_swapped(bool rl) const
+ComputedStyle ComputedStyle::axis_swapped(bool rl, bool up) const
 {
     ComputedStyle c;
     c.ptr_ = ptr_;
@@ -237,8 +255,8 @@ ComputedStyle ComputedStyle::axis_swapped(bool rl) const
         const Value *t = ptr_[at(sd->t)], *r = ptr_[at(sd->r)], *b = ptr_[at(sd->b)], *l = ptr_[at(sd->l)];
         c.ptr_[at(sd->t)] = rl ? r : l;   /* block-start */
         c.ptr_[at(sd->b)] = rl ? l : r;   /* block-end */
-        c.ptr_[at(sd->l)] = t;            /* inline-start */
-        c.ptr_[at(sd->r)] = b;            /* inline-end */
+        c.ptr_[at(sd->l)] = up ? b : t;   /* inline-start */
+        c.ptr_[at(sd->r)] = up ? t : b;   /* inline-end */
     }
     static const Value horizontal = Value::keyword(ValueId::HorizontalTb);
     c.ptr_[at(PropertyId::WritingMode)] = &horizontal;
@@ -460,6 +478,8 @@ std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cas, std::shar
         }
         if (v.kind == ValueKind::Keyword && v.id == V::Invalid)
             continue;
+        if (names_only(id))
+            continue; /* names and integers: nothing to absolutize, and no color keywords */
         absolutize(v, env);
     }
     /* inherited font-weight keywords were already numbers; a declared bolder/lighter needed the parent's */

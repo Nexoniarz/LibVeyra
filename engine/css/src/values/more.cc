@@ -701,6 +701,7 @@ Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
         return list_of(std::move(items));
     }
     case P::Size: {
+        /* the property: auto or one or two lengths (page sizes and orientations are @page's descriptor) */
         if (Maybe k = take(s, { "auto" })) return k;
         std::vector<Value> items;
         for (int i = 0; i < 2; i++) {
@@ -709,12 +710,7 @@ Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
             items.push_back(std::move(*l));
         }
         if (!items.empty()) return list_of(std::move(items));
-        Maybe name = take(s, { "a5", "a4", "a3", "b5", "b4", "jis-b5", "jis-b4", "letter", "legal", "ledger" });
-        Maybe orient = take(s, { "portrait", "landscape" });
-        if (!name) return std::nullopt;
-        if (!orient) orient = take(s, { "portrait", "landscape" });
-        if (!orient) return name;
-        return Value::list(ValueKind::List, { std::move(*name), std::move(*orient) });
+        return std::nullopt;
     }
     case P::HyphenateLimitChars: return hyphenate_limit_chars(s, c);
     case P::VerticalAlign: return vertical_align(s, c);

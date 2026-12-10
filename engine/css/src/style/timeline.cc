@@ -86,6 +86,70 @@ struct Resolved {
     Value inset = Value::keyword(V::Auto);
 };
 
+/* does a (with style s) declare a scroll or view timeline of this name? Fills r with it. */
+bool declares(const TimelineContext &cx, ElementHandle a, const ComputedStyle &s, const std::string &name, Resolved &r)
+{
+    int k = name_index(s.get(P::ScrollTimelineName), name);
+    if (k >= 0) {
+        r.scroller = a;
+        r.axis = item(s.get(P::ScrollTimelineAxis), size_t(k));
+        return true;
+    }
+    k = name_index(s.get(P::ViewTimelineName), name);
+    if (k >= 0) {
+        r.view = true;
+        r.subject = a;
+        r.scroller = nearest_scroller(cx, a);
+        r.axis = item(s.get(P::ViewTimelineAxis), size_t(k));
+        r.inset = item(s.get(P::ViewTimelineInset), size_t(k));
+        return true;
+    }
+    return false;
+}
+
+/* timeline-scope / trigger-scope: none | all | <dashed-ident>#: does it take this name to the element's subtree? */
+bool scopes(const ComputedStyle &s, const std::string &name, P scope = P::TimelineScope)
+{
+    const Value &v = s.get(scope);
+    if (is_kw(v, V::All)) return true;
+    return name_index(v, name) >= 0;
+}
+
+/* the descendants of a that declare the name (decl says whether one does): how many, and the first. A subtree
+   whose root scopes the name itself keeps its declarations to itself. */
+void find_declarers(const TimelineContext &cx, ElementHandle a, const std::string &name, P scope,
+                    const std::function<bool(ElementHandle, const ComputedStyle &)> &decl, ElementHandle &found, int &count)
+{
+    for (ElementHandle c = cx.dom->first_child(a); c && count < 2; c = cx.dom->next_sibling(c)) {
+        const ComputedStyle *s = cx.style(c);
+        if (!s) continue;
+        if (decl(c, *s)) {
+            if (!count) found = c;
+            count++;
+        }
+        if (!scopes(*s, name, scope)) find_declarers(cx, c, name, scope, decl, found, count);
+    }
+}
+
+/* the element whose declaration of a name e sees: e or an ancestor declaring it, or the one descendant of an
+   ancestor that scopes the name; null if none (or several under the scope) */
+ElementHandle find_declaration(const TimelineContext &cx, ElementHandle e, const std::string &name, P scope,
+                               const std::function<bool(ElementHandle, const ComputedStyle &)> &decl)
+{
+    for (ElementHandle a = e; a; a = cx.dom->parent(a)) {
+        const ComputedStyle *s = cx.style(a);
+        if (!s) continue;
+        if (decl(a, *s)) return a;
+        if (scopes(*s, name, scope)) {
+            ElementHandle found = nullptr;
+            int count = 0;
+            find_declarers(cx, a, name, scope, decl, found, count);
+            return count == 1 ? found : nullptr;
+        }
+    }
+    return nullptr;
+}
+
 bool resolve(const TimelineContext &cx, ElementHandle e, const Value &tl, Resolved &r)
 {
     if (tl.kind == ValueKind::Function && (tl.id == V::Scroll || tl.id == V::View)) {
@@ -121,30 +185,43 @@ bool resolve(const TimelineContext &cx, ElementHandle e, const Value &tl, Resolv
         return true;
     }
     if (tl.kind != ValueKind::CustomIdent) return false;
-    /* a named timeline: declared on e or an ancestor */
-    for (ElementHandle a = e; a; a = cx.dom->parent(a)) {
-        const ComputedStyle *s = cx.style(a);
-        if (!s) continue;
-        int k = name_index(s->get(P::ScrollTimelineName), tl.text);
-        if (k >= 0) {
-            r.scroller = a;
-            r.axis = item(s->get(P::ScrollTimelineAxis), size_t(k));
-            return true;
-        }
-        k = name_index(s->get(P::ViewTimelineName), tl.text);
-        if (k >= 0) {
-            r.view = true;
-            r.subject = a;
-            r.scroller = nearest_scroller(cx, a);
-            r.axis = item(s->get(P::ViewTimelineAxis), size_t(k));
-            r.inset = item(s->get(P::ViewTimelineInset), size_t(k));
-            return true;
-        }
-    }
-    return false;
+    /* a named timeline: declared on e or an ancestor, or by a descendant of an ancestor whose timeline-scope
+       names it (exactly one such descendant; none or several leave the timeline inactive) */
+    auto decl = [&](ElementHandle a, const ComputedStyle &s) {
+        Resolved probe;
+        return declares(cx, a, s, tl.text, probe);
+    };
+    ElementHandle d = find_declaration(cx, e, tl.text, P::TimelineScope, decl);
+    const ComputedStyle *ds = d ? cx.style(d) : nullptr;
+    return ds && declares(cx, d, *ds, tl.text, r);
 }
 
 } // namespace
+
+bool trigger_active(const TimelineContext &cx, ElementHandle e, const std::string &name, bool was_active, bool &active)
+{
+    active = false;
+    if (!cx.dom || !cx.style) return false;
+    auto decl = [&](ElementHandle, const ComputedStyle &s) { return name_index(s.get(P::TimelineTriggerName), name) >= 0; };
+    ElementHandle d = find_declaration(cx, e, name, P::TriggerScope, decl);
+    const ComputedStyle *ds = d ? cx.style(d) : nullptr;
+    if (!ds) return false;
+    size_t k = size_t(name_index(ds->get(P::TimelineTriggerName), name));
+    const Value &source = item(ds->get(P::TimelineTriggerSource), k);
+    if (is_kw(source, V::None)) return true;   /* never activates */
+    if (!scroll_driven(source)) { active = true; return true; } /* auto: the document timeline, always running */
+    const Value &a0 = item(ds->get(P::TimelineTriggerActivationRangeStart), k), &a1 = item(ds->get(P::TimelineTriggerActivationRangeEnd), k);
+    const Value *b0 = &item(ds->get(P::TimelineTriggerActiveRangeStart), k), *b1 = &item(ds->get(P::TimelineTriggerActiveRangeEnd), k);
+    if (is_kw(*b0, V::Auto)) b0 = &a0;
+    if (is_kw(*b1, V::Auto)) b1 = &a1;
+    auto inside = [&](const Value &r0, const Value &r1) {
+        double p;
+        return timeline_progress(cx, d, source, r0, r1, p) && p >= -1e-9 && p <= 1 + 1e-9;
+    };
+    /* it activates inside the activation range and stays active until it leaves the active range */
+    active = inside(a0, a1) || (was_active && inside(*b0, *b1));
+    return true;
+}
 
 bool scroll_driven(const Value &timeline)
 {
@@ -169,12 +246,21 @@ bool timeline_progress(const TimelineContext &cx, ElementHandle e, const Value &
         TimelineBox b;
         if (!cx.source->box_in(r.subject, r.scroller, b)) return false;
         double pos = vert ? b.y : b.x, size = vert ? b.h : b.w;
+        /* an auto inset is the scroller's scroll-padding on that side (scroll-animations-1 4.2.2) */
+        const ComputedStyle *ss = cx.style(r.scroller);
+        auto side = [&](const Value &v, bool start) {
+            if (!is_kw(v, V::Auto)) return length_px(v, port);
+            if (!ss) return 0.0;
+            return length_px(ss->get(vert ? (start ? P::ScrollPaddingTop : P::ScrollPaddingBottom)
+                                          : (start ? P::ScrollPaddingLeft : P::ScrollPaddingRight)), port);
+        };
         double in_start = 0, in_end = 0;
         if (r.inset.kind == ValueKind::List && r.inset.items.size() == 2) {
-            in_start = length_px(r.inset.items[0], port);
-            in_end = length_px(r.inset.items[1], port);
+            in_start = side(r.inset.items[0], true);
+            in_end = side(r.inset.items[1], false);
         } else {
-            in_start = in_end = length_px(r.inset, port);
+            in_start = side(r.inset, true);
+            in_end = side(r.inset, false);
         }
         /* the subject's leading edge reaching the scrollport's end edge, ..., its trailing edge leaving
            the start edge */

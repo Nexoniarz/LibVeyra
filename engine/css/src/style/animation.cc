@@ -76,6 +76,60 @@ bool is_color(const Value &v)
     return v.kind == ValueKind::Color || v.kind == ValueKind::ColorMix || v.kind == ValueKind::RelativeColor;
 }
 
+bool is_kw(const Value &v, ValueId id) { return v.kind == ValueKind::Keyword && v.id == id; }
+
+/* animation-composition (css-animations-2, web-animations-1 5.4.4): a keyframe value added to, or accumulated
+   onto, the underlying value. False when the pair does not combine (the keyframe value then replaces). */
+bool compose(const Value &under, const Value &v, bool accumulate, const Rgba &cur, Value &out)
+{
+    if (under.kind == ValueKind::Numeric && v.kind == ValueKind::Numeric && under.unit == v.unit) {
+        out = v;
+        out.number = under.number + v.number;
+        return true;
+    }
+    Rgba a, b;
+    if (v.kind != ValueKind::List && to_rgba(under, cur, a) && to_rgba(v, cur, b)) {
+        auto sum = [](uint8_t x, uint8_t y) { return uint32_t(std::min(255, int(x) + int(y))); };
+        out = Value::color(sum(a.r, b.r) << 24 | sum(a.g, b.g) << 16 | sum(a.b, b.b) << 8 | sum(a.a, b.a));
+        return true;
+    }
+    /* transform lists: add appends the keyframe's functions; accumulate sums the arguments of matching ones */
+    auto functions = [](const Value &x, std::vector<Value> &fs) {
+        if (x.kind == ValueKind::Function) { fs.push_back(x); return true; }
+        if (x.kind == ValueKind::List && !x.items.empty()) {
+            for (const Value &i : x.items)
+                if (i.kind != ValueKind::Function) return false;
+            fs = x.items;
+            return true;
+        }
+        return false;
+    };
+    std::vector<Value> fu, fv;
+    if (!functions(v, fv)) return false;
+    if (is_kw(under, ValueId::None)) { out = v; return true; }
+    if (!functions(under, fu)) return false;
+    bool matching = accumulate && fu.size() == fv.size();
+    for (size_t i = 0; matching && i < fu.size(); i++) {
+        if (fu[i].id != fv[i].id || fu[i].text != fv[i].text || fu[i].items.size() != fv[i].items.size()) { matching = false; break; }
+        for (size_t k = 0; k < fu[i].items.size(); k++) {
+            const Value &x = fu[i].items[k], &y = fv[i].items[k];
+            if (x.kind != ValueKind::Numeric || y.kind != ValueKind::Numeric || x.unit != y.unit) { matching = false; break; }
+        }
+    }
+    if (matching) {
+        for (size_t i = 0; i < fu.size(); i++) {
+            std::string_view name = fu[i].kind == ValueKind::Function && fu[i].text.empty() ? value_name(fu[i].id) : std::string_view(fu[i].text);
+            bool scale = name.substr(0, 5) == "scale";
+            for (size_t k = 0; k < fu[i].items.size(); k++)
+                fu[i].items[k].number += fv[i].items[k].number - (scale ? 1 : 0); /* scales accumulate from 1 */
+        }
+    } else {
+        fu.insert(fu.end(), fv.begin(), fv.end());
+    }
+    out = Value::list(ValueKind::List, std::move(fu));
+    return true;
+}
+
 } // namespace
 
 double ease(const Value &t, double x)
@@ -148,7 +202,7 @@ bool interpolate(const Value &a, const Value &b, double t, const Rgba &cur, Valu
     return false;
 }
 
-void Animator::collect(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules)
+void Animator::collect(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, const RuleConditions &c)
 {
     for (const auto &rp : rules) {
         const Rule &r = *rp;
@@ -168,17 +222,19 @@ void Animator::collect(const StyleSheet &sheet, const std::vector<std::unique_pt
             }
             std::stable_sort(set.frames.begin(), set.frames.end(), [](const Frame &a, const Frame &b) { return a.offset < b.offset; });
             sets_[std::string(r.name)] = std::move(set); /* the last of a name wins */
-        } else if (r.type == RuleType::LayerBlock || r.type == RuleType::Media || r.type == RuleType::Supports) {
-            collect(sheet, r.children);
+        } else if (r.type == RuleType::LayerBlock) {
+            collect(sheet, r.children, c);
+        } else if (r.type == RuleType::Media || r.type == RuleType::Supports) {
+            if (!c.applies || c.applies(sheet, r)) collect(sheet, r.children, c); /* only where the condition holds */
         }
     }
 }
 
-void Animator::set_sheets(const std::vector<SheetInput> &sheets)
+void Animator::set_sheets(const std::vector<SheetInput> &sheets, const RuleConditions &conditions)
 {
     sets_.clear();
     for (const SheetInput &s : sheets)
-        if (s.sheet) collect(*s.sheet, s.sheet->rules);
+        if (s.sheet) collect(*s.sheet, s.sheet->rules, conditions);
 }
 
 void Animator::begin_update(std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous)
@@ -196,11 +252,21 @@ bool Animator::appearing(ElementHandle e) const
     return d.kind == ValueKind::Keyword && d.id == ValueId::None;
 }
 
+void Animator::cancel_all(ElementHandle e, const ElementState &st)
+{
+    for (const AnimState &a : st.animations)
+        if (a.phase == 0 || a.phase == 1) event(AnimationEvent::Type::AnimationCancel, e, a.name, 0);
+    for (const auto &[id, tr] : st.transitions)
+        event(AnimationEvent::Type::TransitionCancel, e, std::string(property_name(id)), std::max(0.0, now_ - tr.start - tr.delay));
+    for (const auto &[name, tr] : st.custom_transitions)
+        event(AnimationEvent::Type::TransitionCancel, e, name, std::max(0.0, now_ - tr.start - tr.delay));
+}
+
 void Animator::end_update(bool partial)
 {
     if (!partial)
         for (auto it = state_.begin(); it != state_.end();) {
-            if (it->second.epoch != epoch_) it = state_.erase(it);
+            if (it->second.epoch != epoch_) { cancel_all(it->first, it->second); it = state_.erase(it); } /* gone or display: none */
             else ++it;
         }
     previous_.clear();
@@ -264,6 +330,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
     if (!want_anim && !want_trans && st_it == state_.end())
         return out_;
     if (!want_anim && !want_trans) {
+        cancel_all(e, st_it->second);
         state_.erase(st_it);
         return out_;
     }
@@ -321,28 +388,51 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                     continue;
                 }
                 Value from = run != st.transitions.end() ? run->second.shown : ov;
-                if (from == nv) { st.transitions.erase(id); continue; }
+                if (from == nv) { /* back where it started: the running one is cancelled */
+                    event(AnimationEvent::Type::TransitionCancel, e, std::string(property_name(id)), std::max(0.0, now_ - run->second.start - run->second.delay));
+                    st.transitions.erase(id);
+                    continue;
+                }
                 Value probe;
                 bool discrete = false;
                 if (!interpolate(from, nv, 0.5, cur, probe)) {
                     const Value &bh = nth(behaviors, idx);
                     discrete = bh.kind == ValueKind::Keyword && bh.id == ValueId::AllowDiscrete;
-                    if (!discrete) { if (run != st.transitions.end()) st.transitions.erase(run); continue; }
+                    if (!discrete) {
+                        if (run != st.transitions.end()) {
+                            event(AnimationEvent::Type::TransitionCancel, e, std::string(property_name(id)), std::max(0.0, now_ - run->second.start - run->second.delay));
+                            st.transitions.erase(run);
+                        }
+                        continue;
+                    }
                 }
                 Transition tr;
                 tr.discrete = discrete;
                 tr.from = from; tr.to = nv; tr.shown = from;
                 tr.start = now_; tr.duration = dur; tr.delay = delay;
                 tr.easing = nth(timing, idx);
+                if (run != st.transitions.end())
+                    event(AnimationEvent::Type::TransitionCancel, e, std::string(property_name(id)), std::max(0.0, now_ - run->second.start - run->second.delay));
+                event(AnimationEvent::Type::TransitionRun, e, std::string(property_name(id)), 0);
                 st.transitions[id] = std::move(tr);
             }
         }
         for (auto it = st.transitions.begin(); it != st.transitions.end();) {
             Transition &tr = it->second;
             const Value &nv = base.get(it->first);
-            if (!(tr.to == nv)) { it = st.transitions.erase(it); continue; } /* retargeted back or removed */
+            std::string pname(property_name(it->first));
             double t = now_ - tr.start - tr.delay;
-            if (t >= tr.duration) { it = st.transitions.erase(it); continue; }
+            if (!(tr.to == nv)) { /* retargeted back or removed */
+                event(AnimationEvent::Type::TransitionCancel, e, pname, std::max(0.0, t));
+                it = st.transitions.erase(it);
+                continue;
+            }
+            if (t >= 0 && !tr.started) { tr.started = true; event(AnimationEvent::Type::TransitionStart, e, pname, 0); }
+            if (t >= tr.duration) {
+                event(AnimationEvent::Type::TransitionEnd, e, pname, tr.duration);
+                it = st.transitions.erase(it);
+                continue;
+            }
             active_next_ = true;
             if (tr.discrete) {
                 /* display and content-visibility keep the visible value for the whole transition
@@ -400,13 +490,20 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 Value from;
                 if (run != st.custom_transitions.end()) from = run->second.shown;
                 else if (!custom_typed(type, oit->second, from)) continue;
-                if (from == nv) { st.custom_transitions.erase(name); continue; }
+                if (from == nv) {
+                    event(AnimationEvent::Type::TransitionCancel, e, name, std::max(0.0, now_ - run->second.start - run->second.delay));
+                    st.custom_transitions.erase(name);
+                    continue;
+                }
                 Value probe;
                 if (!interpolate(from, nv, 0.5, cur, probe)) continue;
                 Transition tr;
                 tr.from = from; tr.to = nv; tr.shown = from;
                 tr.start = now_; tr.duration = dur; tr.delay = delay;
                 tr.easing = nth(timing, idx);
+                if (run != st.custom_transitions.end())
+                    event(AnimationEvent::Type::TransitionCancel, e, name, std::max(0.0, now_ - run->second.start - run->second.delay));
+                event(AnimationEvent::Type::TransitionRun, e, name, 0);
                 st.custom_transitions[name] = std::move(tr);
             }
         }
@@ -416,9 +513,18 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             auto nit = now_c.find(it->first);
             Value nv;
             std::string_view type = reg == context.registry->end() ? std::string_view() : syntax_single_type(reg->second.syntax);
-            if (nit == now_c.end() || !custom_typed(type, nit->second, nv) || !(nv == tr.to)) { it = st.custom_transitions.erase(it); continue; }
             double t = now_ - tr.start - tr.delay;
-            if (t >= tr.duration) { it = st.custom_transitions.erase(it); continue; }
+            if (nit == now_c.end() || !custom_typed(type, nit->second, nv) || !(nv == tr.to)) {
+                event(AnimationEvent::Type::TransitionCancel, e, it->first, std::max(0.0, t));
+                it = st.custom_transitions.erase(it);
+                continue;
+            }
+            if (t >= 0 && !tr.started) { tr.started = true; event(AnimationEvent::Type::TransitionStart, e, it->first, 0); }
+            if (t >= tr.duration) {
+                event(AnimationEvent::Type::TransitionEnd, e, it->first, tr.duration);
+                it = st.custom_transitions.erase(it);
+                continue;
+            }
             active_next_ = true;
             Value v = tr.from;
             if (t >= 0) {
@@ -438,7 +544,9 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                     &iters = base.get(P::AnimationIterationCount), &dir = base.get(P::AnimationDirection),
                     &fill = base.get(P::AnimationFillMode), &play = base.get(P::AnimationPlayState),
                     &tf = base.get(P::AnimationTimingFunction), &timelines = base.get(P::AnimationTimeline),
-                    &range_starts = base.get(P::AnimationRangeStart), &range_ends = base.get(P::AnimationRangeEnd);
+                    &range_starts = base.get(P::AnimationRangeStart), &range_ends = base.get(P::AnimationRangeEnd),
+                    &triggers = base.get(P::AnimationTrigger), &compositions = base.get(P::AnimationComposition);
+        std::map<PropertyId, Value> stacked; /* what the animations so far set: the next one's underlying value */
         size_t n = count_of(names);
         for (size_t i = 0; i < n; i++) {
             std::string name = ident_of(nth(names, i));
@@ -465,7 +573,53 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             /* a scroll-driven animation: its time is the timeline's progress, a timeline 100 units long
                into which the delay and the iterations scale (an auto duration fills it) */
             const Value &tlv = nth(timelines, i);
-            bool scrolled = scroll_driven(tlv);
+            const Value &trig = nth(triggers, i);
+            bool triggered = trig.kind == ValueKind::List && trig.items.size() >= 2 && trig.items[0].kind == ValueKind::CustomIdent;
+            bool scrolled = !triggered && scroll_driven(tlv);
+            if (triggered) {
+                /* animation-trigger: the trigger's enter action when it activates, its exit action when it
+                   deactivates; they play, pause, reset... the animation's own clock */
+                AnimState &ns = next.back();
+                double total = std::max(0.0, dl) + (count > 0 ? d * count : 0);
+                auto current = [&] {
+                    double c = ns.playing ? ns.cur + (now_ - ns.since) * ns.rate : ns.cur;
+                    return std::clamp(c, 0.0, total);
+                };
+                auto start = [&](double c) { ns.idle = false; ns.cur = c; ns.since = now_; ns.playing = true; };
+                auto act = [&](ValueId a) {
+                    double c = ns.idle ? 0 : current();
+                    switch (a) {
+                    case ValueId::PlayOnce:
+                        if (ns.once) break;
+                        ns.once = true;
+                        [[fallthrough]];
+                    case ValueId::Play:
+                        /* a finished animation starts over */
+                        if (ns.rate > 0 && c >= total) c = 0;
+                        else if (ns.rate < 0 && c <= 0 && std::isfinite(total)) c = total;
+                        start(c);
+                        break;
+                    case ValueId::PlayForwards: ns.rate = 1; start(c); break;
+                    case ValueId::PlayBackwards: ns.rate = -1; start(c); break;
+                    case ValueId::Replay: ns.rate = 1; start(0); break;
+                    case ValueId::Pause: if (!ns.idle) { ns.cur = c; ns.playing = false; } break;
+                    case ValueId::Reset: ns.idle = false; ns.cur = 0; ns.playing = false; break;
+                    default: break;
+                    }
+                };
+                bool on = false;
+                if (!trigger_ || !trigger_(e, trig.items[0].text, ns.trig_active, on)) on = false;
+                if (on != ns.trig_active) {
+                    ns.trig_active = on;
+                    const Value *action = on ? &trig.items[1] : trig.items.size() > 2 ? &trig.items[2] : nullptr;
+                    if (action && action->kind == ValueKind::Keyword) act(action->id);
+                }
+                if (ns.idle) continue;
+                double c = current();
+                if (ns.playing && ((ns.rate > 0 && c >= total) || (ns.rate < 0 && c <= 0))) { ns.cur = c; ns.playing = false; }
+                else if (ns.playing) active_next_ = true;
+                t = c - dl;
+            }
             if (scrolled) {
                 double tp;
                 if (!timeline_ || !timeline_(e, tlv, nth(range_starts, i), nth(range_ends, i), tp)) continue;
@@ -493,7 +647,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             if (t < 0) {
                 if (!back) apply = false;
                 p = progress(0, 0);
-                if (!paused && !scrolled) active_next_ = true;
+                if (!paused && !scrolled && !triggered) active_next_ = true;
             } else if (t >= active || d <= 0) {
                 if (!fwd) apply = false;
                 double iter = count > 0 ? std::ceil(count) - 1 : 0, frac = std::fmod(count, 1.0);
@@ -502,7 +656,20 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             } else {
                 double iter = std::floor(t / d);
                 p = progress(iter, t / d - iter);
-                if (!paused && !scrolled) active_next_ = true;
+                if (!paused && !scrolled && !triggered) active_next_ = true;
+            }
+            {   /* events: the phase and iteration against what was last seen */
+                AnimState &ev = next.back();
+                int phase = t < 0 ? 0 : (t >= active || d <= 0) ? 2 : 1;
+                double iter = phase == 1 && d > 0 ? std::floor(t / d) : 0;
+                double start_elapsed = std::max(0.0, std::min(-dl, active)) + 0.0;
+                bool started = ev.phase == 1 || ev.phase == 2;
+                if (phase >= 1 && !started) event(AnimationEvent::Type::AnimationStart, e, name, start_elapsed);
+                if (phase == 1 && ev.phase == 1 && iter > ev.iteration)
+                    event(AnimationEvent::Type::AnimationIteration, e, name, iter * d);
+                if (phase == 2 && ev.phase != 2) event(AnimationEvent::Type::AnimationEnd, e, name, active);
+                ev.phase = phase;
+                ev.iteration = iter;
             }
             if (!apply) continue;
 
@@ -551,9 +718,19 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 if (!interpolate(a.value, b.value, eased, cur, v)) v = eased < 0.5 ? a.value : b.value;
                 set_custom(name, type, v);
             }
+            const Value &comp = nth(compositions, i);
+            bool add = is_kw(comp, ValueId::Add), accumulate = is_kw(comp, ValueId::Accumulate);
             for (auto &[id, keys] : tracks) {
-                if (keys.front().offset > 0) keys.insert(keys.begin(), Key { 0, base.get(id), &anim_ease });
-                if (keys.back().offset < 1) keys.push_back({ 1, base.get(id), &anim_ease });
+                auto under_it = stacked.find(id);
+                const Value &under = under_it != stacked.end() ? under_it->second : base.get(id);
+                if (add || accumulate)
+                    for (Key &key : keys) {
+                        Value c;
+                        if (compose(under, key.value, accumulate, cur, c)) key.value = std::move(c);
+                    }
+                /* a missing first or last keyframe is the underlying value itself */
+                if (keys.front().offset > 0) keys.insert(keys.begin(), Key { 0, under, &anim_ease });
+                if (keys.back().offset < 1) keys.push_back({ 1, under, &anim_ease });
                 size_t k = 0;
                 while (k + 2 < keys.size() && p >= keys[k + 1].offset) k++;
                 const Key &a = keys[k], &b = keys[k + 1];
@@ -563,9 +740,15 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 double eased = ease(*a.easing, local);
                 Value v;
                 if (!interpolate(a.value, b.value, eased, cur, v)) v = eased < 0.5 ? a.value : b.value;
+                stacked[id] = v;
                 set_out(id, std::move(v));
             }
         }
+    }
+    for (const AnimState &old : st.animations) { /* dropped from animation-name before they ended */
+        bool kept = false;
+        for (const AnimState &n : next) kept = kept || n.name == old.name;
+        if (!kept && (old.phase == 0 || old.phase == 1)) event(AnimationEvent::Type::AnimationCancel, e, old.name, 0);
     }
     st.animations = std::move(next);
     if (st.animations.empty() && st.transitions.empty() && st.custom_transitions.empty()) state_.erase(e);

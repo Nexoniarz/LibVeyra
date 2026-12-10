@@ -298,6 +298,7 @@ Rgba style_color(const ComputedStyle &style, PropertyId property)
 {
     Rgba current { 0, 0, 0, 255 };
     to_rgba(style.get(P::Color), current, current);
+    if (property == P::Color) return current;
     Rgba out = current;
     if (to_rgba(style.get(property), current, out))
         return out;
@@ -310,7 +311,9 @@ struct Painter {
     DisplayList &out;
     const ImageSizer *sizer = nullptr;
 
-    void push(PaintItem it) { out.items.push_back(std::move(it)); }
+    /* every item is pushed once, as its last use: take it (PaintItem is large) */
+    void push(PaintItem &it) { out.items.push_back(std::move(it)); }
+    void push(PaintItem &&it) { out.items.push_back(std::move(it)); }
 
 
     static std::vector<const Value *> layer_list(const Value &v)
@@ -635,7 +638,8 @@ struct Painter {
                 if (!r.style || hidden(*r.style) || r.text.empty()) return;
                 Rgba color = style_color(*r.style, P::Color);
                 Rect box { r.x, r.baseline - r.ascent, r.width, r.ascent + r.descent };
-                if (r.vertical) box = { r.x - r.descent, r.baseline, r.ascent + r.descent, r.width };
+                if (r.vertical) box = r.ccw ? Rect { r.x - r.ascent, r.baseline - r.width, r.ascent + r.descent, r.width }
+                                            : Rect { r.x - r.descent, r.baseline, r.ascent + r.descent, r.width };
                 auto sh = shadows_of(r.style->get(P::TextShadow), color, false);
                 for (auto it = sh.rbegin(); it != sh.rend(); ++it) {
                     if (!it->color.a) continue;
@@ -643,13 +647,13 @@ struct Painter {
                     p.kind = Kind::Text; p.text = r.text; p.rect = { box.x + it->dx, box.y + it->dy, box.w, box.h };
                     p.baseline = r.baseline + it->dy; p.color = it->color; p.style = r.style; p.node = r.node;
                     p.shadow_dx = it->dx; p.shadow_dy = it->dy; p.shadow_blur = it->blur;
-                    p.vertical = r.vertical; p.upright = r.upright;
+                    p.vertical = r.vertical; p.upright = r.upright; p.combine = r.combine; p.ccw = r.ccw;
                     if (r.vertical) p.baseline = r.x + it->dx;
                     push(p);
                 }
                 PaintItem p;
                 p.kind = Kind::Text; p.text = r.text; p.rect = box; p.baseline = r.vertical ? r.x : r.baseline; p.color = color;
-                p.style = r.style; p.node = r.node; p.vertical = r.vertical; p.upright = r.upright;
+                p.style = r.style; p.node = r.node; p.vertical = r.vertical; p.upright = r.upright; p.combine = r.combine; p.ccw = r.ccw;
                 push(p);
                 if (r.deco && r.deco_style) {
                     const ComputedStyle &ds = *r.deco_style;
@@ -661,18 +665,48 @@ struct Painter {
                     if (th <= 0) th = std::max(1.0, std::round(fs / 16));
                     LineStyle st = line_style_of(ds.get(P::TextDecorationStyle));
                     if (st == LineStyle::None) st = LineStyle::Solid;
-                    auto line = [&](double y) {
+                    /* `at` is the line's offset from the baseline toward the ascent side (its top edge's, for
+                       horizontal text); a vertical run's ascent points right, so its lines run down the page */
+                    auto line = [&](double at) {
                         PaintItem d;
-                        d.kind = Kind::TextDecoration; d.rect = { r.x, y, r.width, th }; d.color = dc; d.line_style = st;
+                        d.kind = Kind::TextDecoration;
+                        if (r.vertical && r.ccw) d.rect = { r.x - at, r.baseline - r.width, th, r.width };
+                        else if (r.vertical) d.rect = { r.x + at - th, r.baseline, th, r.width };
+                        else d.rect = { r.x, r.baseline - at, r.width, th };
+                        d.color = dc; d.line_style = st;
                         d.style = r.style; d.node = r.node;
                         push(d);
                     };
-                    if (r.deco & 1) line(r.baseline + std::max(1.0, r.descent * 0.35));
-                    if (r.deco & 2) line(r.baseline - r.ascent);
-                    if (r.deco & 4) line(r.baseline - r.ascent * 0.35 - th / 2);
+                    if (r.deco & 1) line(-std::max(1.0, r.descent * 0.35));
+                    if (r.deco & 2) line(r.ascent);
+                    if (r.deco & 4) line(r.ascent * 0.35 + th / 2);
                 }
             }
         }
+    }
+
+    /* where a replaced element's content is drawn (object-fit, object-position against its natural size); the
+       host clips it to the content box */
+    static Rect fitted(const LayoutBox &b)
+    {
+        Rect c = b.content();
+        double nw = b.natural_w, nh = b.natural_h;
+        if (!b.style || nw <= 0 || nh <= 0 || c.w <= 0 || c.h <= 0) return c;
+        const Value &fit = b.style->get(P::ObjectFit);
+        double w = c.w, h = c.h;
+        double contain = std::min(c.w / nw, c.h / nh), cover = std::max(c.w / nw, c.h / nh);
+        if (is_kw(fit, V::Contain)) { w = nw * contain; h = nh * contain; }
+        else if (is_kw(fit, V::Cover)) { w = nw * cover; h = nh * cover; }
+        else if (is_kw(fit, V::None)) { w = nw; h = nh; }
+        else if (is_kw(fit, V::ScaleDown)) { double k = std::min(1.0, contain); w = nw * k; h = nh * k; }
+        const Value &pos = b.style->get(P::ObjectPosition);
+        double ox = (c.w - w) / 2, oy = (c.h - h) / 2;
+        if (pos.items.size() == 2) {
+            double v;
+            if (resolve_length(pos.items[0], c.w - w, v)) ox = v;
+            if (resolve_length(pos.items[1], c.h - h, v)) oy = v;
+        }
+        return { c.x + ox, c.y + oy, w, h };
     }
 
     Rect padding_box(const LayoutBox &b) const
@@ -733,9 +767,24 @@ struct Painter {
             p.rect = b.content();
             p.radii = radii_of(b);
             p.style = b.style; p.node = b.node;
+            p.tile = fitted(b);
             push(p);
         }
         for (const LineBox &l : b.lines) {
+            /* inline boxes' backgrounds and borders under the line's content; a sliced fragment has no edge
+               where the box continues on another line */
+            for (const InlineFragment &f : l.inlines) {
+                if (!f.style || hidden(*f.style)) continue;
+                LayoutBox frag;
+                frag.style = f.style;
+                frag.node = f.node;
+                frag.border = f.rect;
+                auto w = [&](P p) { double v = 0; return resolve_length(f.style->get(p), 0, v) ? std::max(0.0, v) : 0.0; };
+                frag.border_width = { w(P::BorderTopWidth), f.last ? w(P::BorderRightWidth) : 0, w(P::BorderBottomWidth),
+                                      f.first ? w(P::BorderLeftWidth) : 0 };
+                frag.padding = { w(P::PaddingTop), f.last ? w(P::PaddingRight) : 0, w(P::PaddingBottom), f.first ? w(P::PaddingLeft) : 0 };
+                decoration(frag, &outlines);
+            }
             struct Piece { double x; const TextRun *run; LayoutBox *atom; };
             std::vector<Piece> pieces;
             for (const TextRun &r : l.runs) pieces.push_back({ r.x, &r, nullptr });
@@ -758,14 +807,194 @@ struct Painter {
         }
     }
 
-    /* one box as a stacking context root (or an atomic inline) */
-    void context(const LayoutBox &b, std::vector<PaintItem> &, bool)
+    /* ---- preserve-3d: planes in a BSP tree, split where they intersect (painter's algorithm, viewer on +z) ---- */
+    struct Frag {
+        const LayoutBox *box; long z; std::shared_ptr<const ClipShape> piece;
+        /* nested 3D contexts: the boxes between the context root and this one, whose transforms (and
+           perspectives) are pushed around it; `flat`: its own 3D children are planes of their own */
+        std::vector<const LayoutBox *> chain = {};
+        bool flat = false;
+    };
+    struct V3 { double x, y, z; };
+    struct Poly {
+        size_t layer;
+        std::vector<V3> p3;                           /* in the 3D context's space */
+        std::vector<std::pair<double, double>> p2;    /* the same corners in the box's own (untransformed) coordinates */
+        bool whole = true;
+    };
+    static V3 sub(V3 a, V3 b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
+    static V3 cross(V3 a, V3 b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
+    static double dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+
+    /* the plane of a polygon: unit normal and offset (n.p = d); a degenerate one faces the viewer */
+    static void plane_of(const Poly &p, V3 &n, double &d)
+    {
+        n = { 0, 0, 1 };
+        for (size_t i = 2; i < p.p3.size(); i++) {
+            V3 c = cross(sub(p.p3[1], p.p3[0]), sub(p.p3[i], p.p3[0]));
+            double len = std::sqrt(dot(c, c));
+            if (len > 1e-9) { n = { c.x / len, c.y / len, c.z / len }; break; }
+        }
+        d = dot(n, p.p3[0]);
+    }
+
+    /* splits p by the plane into the part in front (n.p > d) and behind */
+    static void split(const Poly &p, V3 n, double d, Poly &front, Poly &back)
+    {
+        front = back = Poly { p.layer, {}, {}, false };
+        size_t k = p.p3.size();
+        for (size_t i = 0; i < k; i++) {
+            size_t j = (i + 1) % k;
+            double si = dot(n, p.p3[i]) - d, sj = dot(n, p.p3[j]) - d;
+            if (si >= -1e-6) { front.p3.push_back(p.p3[i]); front.p2.push_back(p.p2[i]); }
+            if (si <= 1e-6) { back.p3.push_back(p.p3[i]); back.p2.push_back(p.p2[i]); }
+            if ((si > 1e-6 && sj < -1e-6) || (si < -1e-6 && sj > 1e-6)) {
+                double t = si / (si - sj);
+                V3 q { p.p3[i].x + (p.p3[j].x - p.p3[i].x) * t, p.p3[i].y + (p.p3[j].y - p.p3[i].y) * t,
+                       p.p3[i].z + (p.p3[j].z - p.p3[i].z) * t };
+                std::pair<double, double> q2 { p.p2[i].first + (p.p2[j].first - p.p2[i].first) * t,
+                                               p.p2[i].second + (p.p2[j].second - p.p2[i].second) * t };
+                front.p3.push_back(q); front.p2.push_back(q2);
+                back.p3.push_back(q); back.p2.push_back(q2);
+            }
+        }
+    }
+
+    /* back to front: the polygons behind the first one's plane (as the viewer sees it), it and those in its
+       plane, then those in front; a polygon across the plane is split in two */
+    static void bsp_order(std::vector<Poly> polys, std::vector<Poly> &out)
+    {
+        if (polys.empty()) return;
+        V3 n;
+        double d;
+        plane_of(polys[0], n, d);
+        std::vector<Poly> front, back, on { polys[0] };
+        for (size_t i = 1; i < polys.size(); i++) {
+            const Poly &p = polys[i];
+            bool f = false, b = false;
+            for (const V3 &v : p.p3) {
+                double sd = dot(n, v) - d;
+                f = f || sd > 1e-6;
+                b = b || sd < -1e-6;
+            }
+            if (f && b) {
+                Poly pf, pb;
+                split(p, n, d, pf, pb);
+                if (pf.p3.size() >= 3) front.push_back(std::move(pf));
+                if (pb.p3.size() >= 3) back.push_back(std::move(pb));
+            } else if (f) front.push_back(p);
+            else if (b) back.push_back(p);
+            else on.push_back(p);
+        }
+        bool viewer_front = n.z >= 0;
+        bsp_order(std::move(viewer_front ? back : front), out);
+        for (Poly &p : on) out.push_back(std::move(p));
+        bsp_order(std::move(viewer_front ? front : back), out);
+    }
+
+    /* the children of a 3D rendering context, back to front, split where their planes intersect */
+    /* does a child extend its parent's 3D rendering context (preserve-3d, and nothing that groups its content
+       into a flat image: opacity, filters, clips, masks, blending, clipped overflow)? */
+    static bool extends_3d(const LayoutBox &b)
+    {
+        if (!b.style || b.anonymous) return false;
+        const ComputedStyle &s = *b.style;
+        if (!is_kw(s.get(P::TransformStyle), V::Preserve3d)) return false;
+        if (opacity_of(s) < 1 || clips(s)) return false;
+        auto none = [&](P p) { const Value &v = s.get(p); return v.kind == ValueKind::Keyword && (v.id == V::None || v.id == V::Invalid); };
+        if (!none(P::Filter) || !none(P::ClipPath) || !none(P::MaskImage) || !none(P::BackdropFilter)) return false;
+        const Value &bm = s.get(P::MixBlendMode);
+        return !(bm.kind == ValueKind::Keyword && bm.id != V::Normal);
+    }
+
+    /* the planes of a 3D rendering context: its layers, and through children that extend it, their layers in
+       turn, each with its transform into the context's space */
+    struct Plane { const LayoutBox *box; long z; Matrix m; std::vector<const LayoutBox *> chain; bool flat; };
+    void planes_of(const std::vector<Layered> &layers, const Matrix &parent, const std::vector<const LayoutBox *> &chain,
+                   std::vector<Plane> &out, int depth)
+    {
+        for (const Layered &l : layers) {
+            Matrix t;
+            const LayoutBox &c = *l.box;
+            bool has = c.style && !c.anonymous && transform_matrix(*c.style, c.border, t);
+            Matrix m = has ? parent * t : parent;
+            bool flat = depth < 32 && extends_3d(c);
+            out.push_back({ &c, l.z, m, chain, flat });
+            if (!flat) continue;
+            std::vector<Layered> sub;
+            collect(c, sub);
+            Matrix pm, inner = m;
+            if (perspective_matrix(*c.style, c.border, pm)) inner = m * pm;
+            std::vector<const LayoutBox *> next = chain;
+            next.push_back(&c);
+            planes_of(sub, inner, next, out, depth + 1);
+        }
+    }
+
+    std::vector<Frag> order_3d(const std::vector<Layered> &layers)
+    {
+        std::vector<Frag> out;
+        for (size_t i = 0; i < layers.size();) {
+            size_t j = i;
+            while (j < layers.size() && layers[j].z == layers[i].z) j++;
+            std::vector<Plane> planes;
+            planes_of(std::vector<Layered>(layers.begin() + long(i), layers.begin() + long(j)), Matrix::identity(), {}, planes, 0);
+            std::vector<Poly> polys;
+            for (size_t k = 0; k < planes.size(); k++) {
+                const Matrix &m = planes[k].m;
+                Poly p { k, {}, {}, true };
+                const Rect &r = planes[k].box->border;
+                for (auto [x, y] : { std::pair { r.x, r.y }, { r.right(), r.y }, { r.right(), r.bottom() }, { r.x, r.bottom() } }) {
+                    double w = m.m[3] * x + m.m[7] * y + m.m[15];
+                    if (std::fabs(w) < 1e-9) w = 1;
+                    p.p3.push_back({ (m.m[0] * x + m.m[4] * y + m.m[12]) / w, (m.m[1] * x + m.m[5] * y + m.m[13]) / w,
+                                     (m.m[2] * x + m.m[6] * y + m.m[14]) / w });
+                    p.p2.push_back({ x, y });
+                }
+                polys.push_back(std::move(p));
+            }
+            std::vector<Poly> ordered;
+            bsp_order(std::move(polys), ordered);
+            for (Poly &p : ordered) {
+                std::shared_ptr<const ClipShape> piece;
+                if (!p.whole) {
+                    auto cs = std::make_shared<ClipShape>();
+                    cs->kind = ClipShape::Kind::Polygon;
+                    cs->points = std::move(p.p2);
+                    piece = std::move(cs);
+                }
+                const Plane &pl = planes[p.layer];
+                out.push_back({ pl.box, layers[i].z, std::move(piece), pl.chain, pl.flat });
+            }
+            i = j;
+        }
+        return out;
+    }
+
+    /* a fragment of a 3D context: its ancestors' transforms within the context around it */
+    void paint_frag(const Frag &f, std::vector<PaintItem> &inner)
+    {
+        int pushed = 0;
+        for (const LayoutBox *a : f.chain) {
+            Matrix tm, pm;
+            if (transform_matrix(*a->style, a->border, tm)) { PaintItem o; o.kind = Kind::PushTransform; o.matrix = tm; push(o); pushed++; }
+            if (perspective_matrix(*a->style, a->border, pm)) { PaintItem o; o.kind = Kind::PushTransform; o.matrix = pm; push(o); pushed++; }
+        }
+        context(*f.box, inner, false, f.piece, f.flat);
+        while (pushed-- > 0) { PaintItem o; o.kind = Kind::PopTransform; push(o); }
+    }
+
+    /* one box as a stacking context root (or an atomic inline); `piece`: only this part of it (a plane split
+       in a 3D context), in its own coordinates */
+    void context(const LayoutBox &b, std::vector<PaintItem> &, bool, std::shared_ptr<const ClipShape> piece = nullptr,
+                 bool skip_layers = false)
     {
         double op = b.style ? opacity_of(*b.style) : 1;
         if (op < 1) { PaintItem o; o.kind = Kind::PushOpacity; o.opacity = op; push(o); }
         Matrix tm, pm;
         bool has_tm = b.style && !b.anonymous && transform_matrix(*b.style, b.border, tm);
         if (has_tm) { PaintItem o; o.kind = Kind::PushTransform; o.matrix = tm; push(o); }
+        if (piece) { PaintItem o; o.kind = Kind::PushShapeClip; o.shape = piece; push(o); }
         bool has_blend = false, has_clip_shape = false, has_filter = false, has_mask = false;
         if (b.style && !b.anonymous) {
             const Value &bm = b.style->get(P::MixBlendMode);
@@ -802,39 +1031,39 @@ struct Painter {
         }
         std::vector<PaintItem> outlines;
         decoration(b, &outlines);
+        if (!b.image.empty() && !(b.style && hidden(*b.style))) { /* a generated image: drawn once over its box */
+            PaintItem im;
+            im.kind = Kind::Image;
+            im.url = b.image;
+            im.rect = b.content();
+            im.tile = b.content();
+            im.repeat_x = im.repeat_y = PaintItem::Repeat::Once;
+            im.style = b.style;
+            push(im);
+        }
         bool has_pm = b.style && !b.anonymous && perspective_matrix(*b.style, b.border, pm);
         if (has_pm) { PaintItem o; o.kind = Kind::PushTransform; o.matrix = pm; push(o); }
 
         std::vector<Layered> layers;
-        collect(b, layers);
+        if (!skip_layers) collect(b, layers); /* a plane of an outer 3D context: its layers are planes there */
         std::stable_sort(layers.begin(), layers.end(), [](const Layered &x, const Layered &y) { return x.z < y.z; });
-        /* transform-style: preserve-3d: children of the 3D context paint back to front by the depth of their
-           transformed centres (among equal z-index; intersecting planes are not split) */
-        if (b.style && !b.anonymous && is_kw(b.style->get(P::TransformStyle), V::Preserve3d)) {
-            auto depth = [](const LayoutBox &c) {
-                Matrix m;
-                if (!c.style || c.anonymous || !transform_matrix(*c.style, c.border, m)) return 0.0;
-                double x = c.border.x + c.border.w / 2, y = c.border.y + c.border.h / 2;
-                double z = m.m[2] * x + m.m[6] * y + m.m[14], w = m.m[3] * x + m.m[7] * y + m.m[15];
-                return w > 1e-9 ? z / w : z;
-            };
-            std::stable_sort(layers.begin(), layers.end(), [&](const Layered &x, const Layered &y) {
-                if (x.z != y.z) return x.z < y.z;
-                return depth(*x.box) < depth(*y.box);
-            });
-        }
+        /* transform-style: preserve-3d: among equal z-index, the children of the 3D context paint back to front
+           in a BSP tree of their planes, split where they intersect */
+        std::vector<Frag> frags;
+        if (b.style && !b.anonymous && is_kw(b.style->get(P::TransformStyle), V::Preserve3d)) frags = order_3d(layers);
+        else for (const Layered &l : layers) frags.push_back({ l.box, l.z, nullptr });
         std::vector<PaintItem> inner;
-        for (const Layered &l : layers)
-            if (l.z < 0) context(*l.box, inner, false);
+        for (const Frag &l : frags)
+            if (l.z < 0) paint_frag(l, inner);
 
         bool cl = b.style && !b.anonymous && clips(*b.style);
         if (cl) push_clip(b);
         blocks(b, outlines);
         inline_content(b, outlines);
-        for (const Layered &l : layers)
-            if (l.z == 0) context(*l.box, inner, false);
-        for (const Layered &l : layers)
-            if (l.z > 0) context(*l.box, inner, false);
+        for (const Frag &l : frags)
+            if (l.z == 0) paint_frag(l, inner);
+        for (const Frag &l : frags)
+            if (l.z > 0) paint_frag(l, inner);
         if (cl) pop_clip();
         if (has_pm) { PaintItem o; o.kind = Kind::PopTransform; push(o); }
         for (PaintItem &o : outlines) push(std::move(o));
@@ -842,6 +1071,7 @@ struct Painter {
         if (has_mask) { PaintItem o; o.kind = Kind::PopMask; push(o); }
         if (has_clip_shape) { PaintItem o; o.kind = Kind::PopClip; push(o); }
         if (has_blend) { PaintItem o; o.kind = Kind::PopBlend; push(o); }
+        if (piece) { PaintItem o; o.kind = Kind::PopClip; push(o); }
         if (has_tm) { PaintItem o; o.kind = Kind::PopTransform; push(o); }
         if (op < 1) { PaintItem o; o.kind = Kind::PopOpacity; push(o); }
     }
@@ -852,6 +1082,18 @@ struct Painter {
 DisplayList build_display_list(const LayoutBox &root, const ImageSizer &sizer)
 {
     DisplayList list;
+    /* items are large: room for about two per box and per text run, so the list rarely grows */
+    size_t estimate = 0;
+    std::vector<const LayoutBox *> stack { &root };
+    while (!stack.empty()) {
+        const LayoutBox *b = stack.back();
+        stack.pop_back();
+        estimate += 2;
+        for (const LineBox &l : b->lines) estimate += l.runs.size() + 1;
+        for (const auto &c : b->children) stack.push_back(c.get());
+        for (const auto &a : b->atoms) stack.push_back(a.get());
+    }
+    list.items.reserve(estimate);
     Painter p { list, &sizer };
     std::vector<PaintItem> unused;
     p.context(root, unused, true);

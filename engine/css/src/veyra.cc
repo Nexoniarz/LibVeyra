@@ -95,6 +95,13 @@ std::unique_ptr<css::LayoutBox> Engine::layout(const css::LayoutHost &host, Elem
     return box;
 }
 
+css::PagedLayout Engine::layout_pages(const css::LayoutHost &host, ElementHandle root, const css::PageOptions &options)
+{
+    engine_->set_container_sizes({});
+    engine_->update(root);
+    return css::layout_pages(host, *engine_, root, options);
+}
+
 std::string Engine::computed(ElementHandle element, std::string_view property) const
 {
     const ComputedStyle *s = engine_->style(element);

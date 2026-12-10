@@ -141,6 +141,25 @@ struct Matcher {
         return n;
     }
 
+    /* plain :nth-child / :nth-last-child position, through the context's cache when it has one */
+    int child_index(ElementHandle e, bool from_end) const
+    {
+        SiblingIndexCache *cache = ctx.sibling_index;
+        if (!cache) return index(e, from_end, [](ElementHandle) { return true; });
+        auto &map = from_end ? cache->from_end : cache->from_start;
+        if (auto it = map.find(e); it != map.end()) return it->second;
+        /* walk to the nearest sibling already known (or the end of the run), then fill in back to e */
+        std::vector<ElementHandle> path { e };
+        int base = 0;
+        for (ElementHandle s = from_end ? dom.next_sibling(e) : dom.previous_sibling(e); s;
+             s = from_end ? dom.next_sibling(s) : dom.previous_sibling(s)) {
+            if (auto it = map.find(s); it != map.end()) { base = it->second; break; }
+            path.push_back(s);
+        }
+        for (size_t k = path.size(); k-- > 0;) map[path[k]] = ++base;
+        return base;
+    }
+
     bool pseudo_class(ElementHandle e, const Component &c)
     {
         uint32_t st = dom.states(e);
@@ -197,7 +216,7 @@ struct Matcher {
             bool last = c.pseudo == PseudoType::NthLastChild;
             if (c.list && !match_list(*c.list, e))
                 return false;
-            int i = index(e, last, [&](ElementHandle s) { return !c.list || match_list(*c.list, s); });
+            int i = c.list ? index(e, last, [&](ElementHandle s) { return match_list(*c.list, s); }) : child_index(e, last);
             return c.nth.matches(i);
         }
         case PseudoType::NthOfType: case PseudoType::NthLastOfType: {

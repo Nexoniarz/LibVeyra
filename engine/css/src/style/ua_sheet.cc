@@ -64,7 +64,6 @@ ul ul, ol ul { list-style-type: circle; }
 ul ul ul, ol ol ul, ul ol ul, ol ul ul { list-style-type: square; }
 ul ul, ul ol, ol ul, ol ol { margin-block: 0; }
 dd { margin-inline-start: 40px; }
-li::marker { content: counter(list-item) ". "; }
 
 table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; }
 td, th { padding: 1px; }

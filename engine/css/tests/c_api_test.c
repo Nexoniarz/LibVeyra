@@ -3,7 +3,13 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef struct node { const char *tag, *id, *classes; struct node *parent, *prev, *next, *first; uint32_t states; } node;
+typedef struct node {
+    const char *tag, *id, *classes;
+    struct node *parent, *prev, *next, *first; /* elements */
+    uint32_t states;
+    const char *text;                         /* a text node's text (tag NULL) */
+    struct node *first_node, *next_node;      /* every node, text included, for layout */
+} node;
 
 static const void *n_parent(void *u, const void *e) { (void)u; return ((const node *)e)->parent; }
 static const void *n_prev(void *u, const void *e) { (void)u; return ((const node *)e)->prev; }
@@ -14,13 +20,32 @@ static const char *n_id(void *u, const void *e) { (void)u; return ((const node *
 static const char *n_classes(void *u, const void *e) { (void)u; return ((const node *)e)->classes; }
 static uint32_t n_states(void *u, const void *e) { (void)u; return ((const node *)e)->states; }
 
+static const void *n_first_node(void *u, const void *e) { (void)u; return ((const node *)e)->first_node; }
+static const void *n_next_node(void *u, const void *e) { (void)u; return ((const node *)e)->next_node; }
+static int n_is_text(void *u, const void *e) { (void)u; return ((const node *)e)->text != NULL; }
+static const char *n_text(void *u, const void *e, size_t *len)
+{
+    const char *t = ((const node *)e)->text;
+    (void)u;
+    *len = strlen(t);
+    return t;
+}
+/* a fake font: every byte is half the font size wide */
+static double n_measure(void *u, const char *t, size_t len, const veyra_font *f) { (void)u; (void)t; return (double)len * f->size * 0.5; }
+static const char *seen_family;
+static double n_measure_seen(void *u, const char *t, size_t len, const veyra_font *f)
+{
+    seen_family = f->family;
+    return n_measure(u, t, len, f);
+}
+
 static int fail;
 #define CHECK(c, msg) do { if (!(c)) { fail++; printf("FAIL %s\n", msg); } } while (0)
 
 int main(void)
 {
-    node html = { "html", "", "", 0, 0, 0, 0, 0 }, body = { "body", "", "", &html, 0, 0, 0, 0 };
-    node panel = { "div", "main", "panel dark", &body, 0, 0, 0, 0 }, button = { "button", "ok", "primary", &panel, 0, 0, 0, 0 };
+    node html = { "html", "", "", 0, 0, 0, 0, 0, 0, 0, 0 }, body = { "body", "", "", &html, 0, 0, 0, 0, 0, 0, 0 };
+    node panel = { "div", "main", "panel dark", &body, 0, 0, 0, 0, 0, 0, 0 }, button = { "button", "ok", "primary", &panel, 0, 0, 0, 0, 0, 0, 0 };
     html.first = &body; body.first = &panel; panel.first = &button;
 
     veyra_dom dom;
@@ -66,6 +91,18 @@ int main(void)
     veyra_set_time(v, 1500);
     veyra_restyle(v, &html);
     CHECK(veyra_get_color(v, &button, "color", &rgba) && rgba == 0xff0000ffu, "hover color at the end");
+    {
+        veyra_event ev;
+        int run = 0, start = 0, end = 0;
+        while (veyra_next_event(v, &ev)) {
+            if (ev.element == &button && strcmp(ev.name, "color") == 0) {
+                run += ev.type == 4;
+                start += ev.type == 5;
+                end += ev.type == 6;
+            }
+        }
+        CHECK(run == 1 && start == 1 && end == 1, "transition events");
+    }
 
     button.states = VEYRA_DISABLED;
     veyra_restyle(v, &html);
@@ -76,6 +113,62 @@ int main(void)
     CHECK(strstr(res, "import\tbase.css") != NULL, "import listed");
 
     veyra_free(v);
+
+    /* layout and painting through C: html > body > div#box > "hello world", and a p */
+    {
+        node lhtml, lbody, lbox, ltext, lp, lptext;
+        veyra_dom ldom;
+        veyra_layout_host host;
+        veyra_engine *e;
+        veyra_layout *l;
+        veyra_rect border, content, page, area;
+        const veyra_paint_item *items = NULL;
+        size_t count, i;
+        int fill = 0, text = 0, family = 0;
+        memset(&lhtml, 0, sizeof lhtml); memset(&lbody, 0, sizeof lbody); memset(&lbox, 0, sizeof lbox);
+        memset(&ltext, 0, sizeof ltext); memset(&lp, 0, sizeof lp); memset(&lptext, 0, sizeof lptext);
+        lhtml.tag = "html"; lbody.tag = "body"; lbox.tag = "div"; lbox.id = "box"; lp.tag = "p";
+        ltext.text = "hello world"; lptext.text = "second";
+        lbody.parent = &lhtml; lbox.parent = &lbody; lp.parent = &lbody; ltext.parent = &lbox; lptext.parent = &lp;
+        lhtml.first = &lbody; lbody.first = &lbox; lbox.next = &lp; lp.prev = &lbox;
+        lhtml.first_node = &lbody; lbody.first_node = &lbox; lbox.next_node = &lp; lbox.first_node = &ltext; lp.first_node = &lptext;
+        memset(&ldom, 0, sizeof ldom);
+        ldom.parent = n_parent; ldom.prev_sibling = n_prev; ldom.next_sibling = n_next; ldom.first_child = n_first;
+        ldom.tag = n_tag; ldom.id = n_id; ldom.classes = n_classes;
+        memset(&host, 0, sizeof host);
+        host.first_node = n_first_node; host.next_node = n_next_node; host.is_text = n_is_text; host.text = n_text;
+        host.measure_text = n_measure_seen;
+        e = veyra_new(&ldom);
+        veyra_add_stylesheet(e, "body { margin: 0; font-family: Inter, sans-serif } #box { padding: 10px; background: #336699 }"
+                                "@page { size: 300px 200px; margin: 20px }", 0);
+        veyra_set_viewport(e, 800, 600);
+        l = veyra_layout_document(e, &host, &lhtml, 800, 600);
+        CHECK(l != NULL, "layout");
+        CHECK(veyra_layout_box(l, &lbox, &border, &content), "box of an element");
+        CHECK(border.w == 800 && content.x == 10 && content.w == 780, "box geometry");
+        CHECK(border.h == 19.2 + 20, "box height from its text");
+        CHECK(veyra_layout_box(l, &lp, &border, NULL) && border.y > 39, "second block below");
+        count = veyra_display_list(l, &items);
+        for (i = 0; i < count; i++) {
+            if (items[i].kind == VEYRA_PAINT_FILL_RECT && items[i].color == 0x336699ffu && items[i].rect.w == 800) fill = 1;
+            if (items[i].kind == VEYRA_PAINT_TEXT && items[i].text_len == 11 && strncmp(items[i].text, "hello world", 11) == 0 &&
+                items[i].font.size == 16 && items[i].rect.x == 10)
+                text = 1;
+        }
+        family = seen_family && strstr(seen_family, "Inter") != NULL;
+        CHECK(fill, "background in the display list");
+        CHECK(text, "text in the display list");
+        CHECK(family, "font family given to measure_text");
+        veyra_layout_free(l);
+
+        l = veyra_layout_pages(e, &host, &lhtml, 816, 1056, 10);
+        CHECK(l != NULL && veyra_layout_page_count(l) == 1, "paged layout");
+        CHECK(veyra_layout_page(l, 0, &page, &area) && page.w == 300 && area.x == 20, "page geometry");
+        CHECK(veyra_layout_box(l, &lbox, &border, NULL) && border.x == 20 && border.y == 20, "content in the page area");
+        veyra_layout_free(l);
+        veyra_free(e);
+    }
+
     printf("c_api: %d failed\n", fail);
     return fail != 0;
 }

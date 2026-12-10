@@ -1,6 +1,8 @@
 /* See registered.h */
 #include "registered.h"
 
+#include <functional>
+
 #include "../parser/tokenizer.h"
 #include "../values/longhands.h"
 #include "../values/strings.h"
@@ -320,12 +322,14 @@ bool parse_function_prelude(std::string_view pre, CustomFunction &f)
     return true;
 }
 
-void collect_function_rules(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, FunctionRegistry &out)
+void collect_function_rules(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, FunctionRegistry &out,
+                            const RuleConditions &c)
 {
+    auto applies = [&](const Rule &r) { return r.type == RuleType::LayerBlock || !c.applies || c.applies(sheet, r); };
     for (const auto &rp : rules) {
         const Rule &r = *rp;
         if (r.type == RuleType::Media || r.type == RuleType::Supports || r.type == RuleType::LayerBlock) {
-            collect_function_rules(sheet, r.children, out);
+            if (applies(r)) collect_function_rules(sheet, r.children, out, c);
             continue;
         }
         if (r.type != RuleType::Function) continue;
@@ -343,15 +347,27 @@ void collect_function_rules(const StyleSheet &sheet, const std::vector<std::uniq
             }
         };
         take(r.declarations);
-        for (const auto &c : r.children) /* the body's declarations, between any conditional rules */
-            if (c->type == RuleType::NestedDeclarations) take(c->declarations);
+        /* the body's declarations in order, with those of the @media / @supports rules that apply */
+        std::function<void(const std::vector<std::unique_ptr<Rule>> &)> body = [&](const std::vector<std::unique_ptr<Rule>> &kids) {
+            for (const auto &k : kids) {
+                if (k->type == RuleType::NestedDeclarations) take(k->declarations);
+                else if ((k->type == RuleType::Media || k->type == RuleType::Supports) && applies(*k)) {
+                    take(k->declarations);
+                    body(k->children);
+                }
+            }
+        };
+        body(r.children);
         out[std::string(r.name)] = std::move(f);
     }
 }
 
 } // namespace
 
-void collect_functions(const StyleSheet &sheet, FunctionRegistry &out) { collect_function_rules(sheet, sheet.rules, out); }
+void collect_functions(const StyleSheet &sheet, FunctionRegistry &out, const RuleConditions &conditions)
+{
+    collect_function_rules(sheet, sheet.rules, out, conditions);
+}
 
 bool registry_matters(const PropertyRegistry &registry)
 {

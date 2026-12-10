@@ -3,8 +3,11 @@
 #include "../paint/display_list.h"
 #include <deque>
 #include "bidi.h"
+#include "linebreak.h"
+#include "dictionary.h"
 
 #include "../values/strings.h"
+#include "../media/media_query.h"
 
 #include <algorithm>
 #include <cmath>
@@ -79,6 +82,37 @@ bool eval_math(const Value &v, double base, double &out)
 }
 
 bool is_kw(const Value &v, V id) { return v.kind == ValueKind::Keyword && v.id == id; }
+
+/* UAX #50 Vertical_Orientation, approximately: is the character set upright in vertical text (U, Tu) rather
+   than turned sideways (R, Tr)? CJK ideographs, kana, Hangul, fullwidth forms and CJK punctuation are upright;
+   brackets and the prolonged sound mark turn. */
+bool vertical_upright(uint32_t c)
+{
+    if ((c >= 0x3008 && c <= 0x3011) || (c >= 0x3014 && c <= 0x301B) || c == 0x30FC || c == 0xFF08 || c == 0xFF09 ||
+        c == 0xFF3B || c == 0xFF3D || c == 0xFF5B || c == 0xFF5D || c == 0xFF5F || c == 0xFF60 || c == 0xFF62 || c == 0xFF63 ||
+        c == 0x2013 || c == 0x2014 || c == 0x2026)
+        return false;
+    return (c >= 0x1100 && c <= 0x11FF) || (c >= 0x2E80 && c <= 0xA4CF) || (c >= 0xA960 && c <= 0xA97F) ||
+           (c >= 0xAC00 && c <= 0xD7FF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFE10 && c <= 0xFE1F) ||
+           (c >= 0xFE30 && c <= 0xFE4F) || (c >= 0xFF00 && c <= 0xFFEF) || (c >= 0x1F000 && c <= 0x1FAFF) ||
+           (c >= 0x20000 && c <= 0x3FFFF) || c == 0x00A7 || c == 0x00A9 || c == 0x00AE || c == 0x00B1 || c == 0x00BC ||
+           c == 0x00BD || c == 0x00BE || c == 0x00D7 || c == 0x00F7;
+}
+
+/* does an inline box paint anything of its own: a background, a border, a shadow or an outline? */
+bool visible_inline(const ComputedStyle &s)
+{
+    const Value &bg = s.get(P::BackgroundColor), &bi = s.get(P::BackgroundImage);
+    Rgba c;
+    bool color = bg.kind == ValueKind::Keyword ? bg.id == V::Currentcolor : (to_rgba(bg, Rgba { 0, 0, 0, 255 }, c) && c.a > 0);
+    bool image = !(bi.kind == ValueKind::Keyword && bi.id == V::None) &&
+                 !(bi.kind == ValueKind::CommaList && bi.items.size() == 1 && bi.items[0].kind == ValueKind::Keyword && bi.items[0].id == V::None);
+    auto line = [&](P st) { const Value &v = s.get(st); return !(v.kind == ValueKind::Keyword && (v.id == V::None || v.id == V::Hidden)); };
+    bool border = line(P::BorderTopStyle) || line(P::BorderRightStyle) || line(P::BorderBottomStyle) || line(P::BorderLeftStyle);
+    const Value &sh = s.get(P::BoxShadow);
+    bool shadow = !(sh.kind == ValueKind::Keyword && sh.id == V::None);
+    return color || image || border || shadow || line(P::OutlineStyle);
+}
 
 double line_height_px(const ComputedStyle &s, const FontMetrics &m)
 {
@@ -194,7 +228,8 @@ bool is_grid(const ComputedStyle &s)
     return is_kw(d, V::Grid) || is_kw(d, V::InlineGrid) || is_kw(d, V::GridLanes) || is_kw(d, V::InlineGridLanes);
 }
 
-/* display: grid-lanes (css-grid-3, "masonry"): items flow into the shortest column lane */
+/* display: grid-lanes (css-grid-3, "masonry"): items flow into the shortest lane (columns, or rows when only
+   grid-template-rows is set) */
 bool is_lanes(const ComputedStyle &s)
 {
     const Value &d = s.get(P::Display);
@@ -242,6 +277,7 @@ void translate(LayoutBox &b, double dx, double dy)
     for (LineBox &l : b.lines) {
         l.rect.x += dx; l.rect.y += dy; l.baseline += dy;
         for (TextRun &r : l.runs) { r.x += dx; r.baseline += dy; }
+        for (InlineFragment &f : l.inlines) { f.rect.x += dx; f.rect.y += dy; }
     }
     if (b.has_marker) { b.marker.x += dx; b.marker.baseline += dy; }
 }
@@ -396,6 +432,10 @@ struct Item {
     LayoutBox *box = nullptr;  /* Atom, in layout mode */
     bool glue = false;         /* Word: no break opportunity before it (it continues the word before) */
     bool brk = false;          /* Word: may be broken anywhere when it alone is too wide (overflow-wrap) */
+    bool hyphen = false;       /* Word: a soft hyphen follows it; a line that breaks there shows a hyphen */
+    bool paints = false;       /* Open: the inline box has a background, border, shadow or outline of its own */
+    bool upright = false;      /* Word, in vertical text: set upright (a 1em advance per character) */
+    bool combine = false;      /* Word: text-combine-upright, one 1em cell */
     double shift = 0;          /* vertical-align: how far up the item's baseline sits from the line's */
     uint8_t deco = 0;
     const ComputedStyle *deco_style = nullptr;
@@ -432,11 +472,12 @@ struct Layouter {
         const Value &w = s.get(P::WritingMode);
         return w.id == V::VerticalRl || w.id == V::SidewaysRl;
     }
+    static bool runs_up(const ComputedStyle &s) { return s.get(P::WritingMode).id == V::SidewaysLr; }
     const ComputedStyle *vview(const ComputedStyle *cs) const
     {
         auto it = vcache.find(cs);
         if (it != vcache.end()) return it->second;
-        vstore.push_back(cs->axis_swapped(block_starts_right(*cs)));
+        vstore.push_back(cs->axis_swapped(block_starts_right(*cs), runs_up(*cs)));
         const ComputedStyle *v = &vstore.back();
         vcache[cs] = v;
         vback[v] = cs;
@@ -449,22 +490,48 @@ struct Layouter {
     }
 
     /* maps a box tree laid out in the virtual space (origin ox,oy; block size W) to physical coordinates */
-    void vrotate(LayoutBox &bx, double ox, double oy, double W, bool rl) const
+    /* mode 0: vertical-rl / sideways-rl (blocks from the right, inline down), 1: vertical-lr (from the left,
+       inline down), 2: sideways-lr (from the left, inline up); W the block size, I the inline size */
+    void vrotate(LayoutBox &bx, double ox, double oy, double W, int mode, double I) const
     {
-        auto mapr = [&](const Rect &r) { double rx = r.x - ox, ry = r.y - oy; return Rect{ rl ? W - ry - r.h : ry, rx, r.h, r.w }; };
-        auto mape = [&](const Edges &e) { return rl ? Edges{ e.left, e.top, e.right, e.bottom } : Edges{ e.left, e.bottom, e.right, e.top }; };
+        if (bx.orthogonal) { /* a horizontal box: its own layout, placed where its placeholder lands */
+            Rect pr = mode == 0 ? Rect { W - (bx.border.y - oy) - bx.border.h, bx.border.x - ox, bx.border.h, bx.border.w }
+                    : mode == 1 ? Rect { bx.border.y - oy, bx.border.x - ox, bx.border.h, bx.border.w }
+                                : Rect { bx.border.y - oy, I - (bx.border.x - ox) - bx.border.w, bx.border.h, bx.border.w };
+            std::unique_ptr<LayoutBox> real = std::move(bx.orthogonal);
+            Rect mb = real->margin_box();
+            translate(*real, pr.x - mb.x, pr.y - mb.y);
+            bx = std::move(*real);
+            return;
+        }
+        auto mapr = [&](const Rect &r) {
+            double rx = r.x - ox, ry = r.y - oy;
+            if (mode == 2) return Rect { ry, I - rx - r.w, r.h, r.w };
+            return Rect { mode == 0 ? W - ry - r.h : ry, rx, r.h, r.w };
+        };
+        auto mape = [&](const Edges &e) {
+            if (mode == 2) return Edges { e.right, e.bottom, e.left, e.top };
+            return mode == 0 ? Edges{ e.left, e.top, e.right, e.bottom } : Edges{ e.left, e.bottom, e.right, e.top };
+        };
         auto fix_run = [&](TextRun &r, double line_top, double line_h_x, double line_w) {
             double top_off = r.baseline - line_top;
             double start = r.x - ox;
-            r.x = line_h_x + line_w - top_off;
-            r.baseline = start;
-            r.vertical = true;
-            r.upright = r.style && is_kw(r.style->get(P::TextOrientation), V::Upright);
-            r.deco = 0; r.deco_style = nullptr;
+            if (mode == 2) { /* ascent to the left, running up from the bottom */
+                r.x = line_h_x + top_off;
+                r.baseline = I - start;
+                r.ccw = true;
+                r.upright = false;
+            } else {
+                r.x = line_h_x + line_w - top_off;
+                r.baseline = start;
+            }
+            r.vertical = true; /* r.upright was set from the items (text-orientation, mixed per character) */
+            if (r.deco_style) r.deco_style = vorig(r.deco_style); /* decorations are drawn along the run */
             r.style = vorig(r.style);
         };
         for (LineBox &l : bx.lines) {
             Rect pr = mapr(l.rect);
+            for (InlineFragment &f : l.inlines) f.rect = mapr(f.rect);
             for (TextRun &r : l.runs) fix_run(r, l.rect.y, pr.x, pr.w);
             l.rect = pr;
             l.baseline = pr.y;
@@ -481,8 +548,34 @@ struct Layouter {
         bx.padding = mape(bx.padding);
         bx.style = vorig(bx.style);
         for (const ComputedStyle *&bs : bx.border_src) bs = vorig(bs);
-        for (auto &c : bx.children) vrotate(*c, ox, oy, W, rl);
-        for (auto &a : bx.atoms) vrotate(*a, ox, oy, W, rl);
+        for (auto &c : bx.children) vrotate(*c, ox, oy, W, mode, I);
+        for (auto &a : bx.atoms) vrotate(*a, ox, oy, W, mode, I);
+    }
+
+    /* a horizontal-tb box inside vertical text (an orthogonal flow, css-writing-modes 7.3): laid out upright in
+       its own space, its width fitted to the initial containing block's; in the virtual space it is a placeholder
+       of the rotated size, swapped for the real layout when the vertical box is rotated */
+    std::unique_ptr<LayoutBox> orthogonal_box(ElementHandle n, const ComputedStyle &cs)
+    {
+        int saved = vdepth;
+        vdepth = 0;
+        auto real = std::make_unique<LayoutBox>();
+        Flow f;
+        std::vector<AbsPending> sink;
+        abs_stack.push_back(&sink);
+        double avail = vw > 0 ? vw : 800;
+        block(*real, n, cs, avail, kNaN, 0, f, true, true, false);
+        f.resolve();
+        abs_stack.pop_back();
+        if (!sink.empty()) flush_abs(*real, sink, real->border);
+        vdepth = saved;
+        Rect mb = real->margin_box();
+        auto ph = std::make_unique<LayoutBox>();
+        ph->style = &cs;
+        ph->anonymous = true;
+        ph->border = { 0, 0, mb.h, mb.w };
+        ph->orthogonal = std::move(real);
+        return ph;
     }
 
     void vertical_block(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cbw, double cbh, double x, Flow &flow,
@@ -521,7 +614,7 @@ struct Layouter {
         abs_stack.pop_back();
         if (!sink.empty()) flush_abs(vb, sink, vb.border);
         double Wd = vb.border.h;
-        vrotate(vb, vb.border.x, vb.border.y, Wd, rl);
+        vrotate(vb, vb.border.x, vb.border.y, Wd, runs_up(s) ? 2 : rl ? 0 : 1, vb.border.w);
 
         double rest = cbw - (Wd + mlv + mrv);
         double left = mlv, right = mrv;
@@ -598,6 +691,7 @@ struct Layouter {
 
     bool has_block_child(ElementHandle el)
     {
+        if (block_pseudo(el, StyledPseudo::Before) || block_pseudo(el, StyledPseudo::After)) return true;
         bool found = false;
         each_node(el, [&](ElementHandle n) {
             if (found || host.is_text(n)) return;
@@ -631,9 +725,64 @@ struct Layouter {
             if (lv.kind == ValueKind::Numeric) ls = px(lv, 0);
             if (wv.kind == ValueKind::Numeric) ws = px(wv, 0);
         }
-        const Value &owv = s.get(P::OverflowWrap), &wbv = s.get(P::WordBreak);
-        bool break_all = is_kw(wbv, V::BreakAll) || is_kw(wbv, V::BreakWord);
-        bool brk = break_all || is_kw(owv, V::BreakWord) || is_kw(owv, V::Anywhere);
+        const Value &owv = s.get(P::OverflowWrap), &wbv = s.get(P::WordBreak), &lbv = s.get(P::LineBreak);
+        bool break_all = is_kw(wbv, V::BreakAll);
+        /* word-break: break-word is normal with overflow-wrap: anywhere */
+        bool brk = break_all || is_kw(wbv, V::BreakWord) || is_kw(owv, V::BreakWord) || is_kw(owv, V::Anywhere);
+        LineBreakOptions lb_opts;
+        if (break_all) lb_opts.words = LineBreakOptions::Words::BreakAll;
+        else if (is_kw(wbv, V::KeepAll)) lb_opts.words = LineBreakOptions::Words::KeepAll;
+        if (is_kw(lbv, V::Strict)) lb_opts.strictness = LineBreakOptions::Strictness::Strict;
+        else if (is_kw(lbv, V::Loose)) lb_opts.strictness = LineBreakOptions::Strictness::Loose;
+        else if (is_kw(lbv, V::Anywhere)) lb_opts.strictness = LineBreakOptions::Strictness::Anywhere;
+        bool hyphenate = wrap && !is_kw(s.get(P::Hyphens), V::None);
+        /* vertical text (laid out in the virtual horizontal space): which characters stand upright, and digit
+           runs combined into one cell */
+        const ComputedStyle *orig = vorig(&s);
+        bool vtext = orig != &s;
+        int orient = 0; /* 0 mixed, 1 upright, 2 sideways */
+        int combine_digits = 0;
+        bool combine_all = false;
+        if (vtext) {
+            const Value &wm = orig->get(P::WritingMode), &to = orig->get(P::TextOrientation);
+            if (is_kw(wm, V::SidewaysRl) || is_kw(wm, V::SidewaysLr) || is_kw(to, V::Sideways)) orient = 2;
+            else if (is_kw(to, V::Upright)) orient = 1;
+            const Value &tcu = orig->get(P::TextCombineUpright);
+            if (is_kw(tcu, V::All)) combine_all = true;
+            else if (is_kw(tcu, V::Digits)) combine_digits = 2;
+            else if (tcu.kind == ValueKind::List && !tcu.items.empty() && is_kw(tcu.items[0], V::Digits))
+                combine_digits = tcu.items.size() > 1 && tcu.items[1].kind == ValueKind::Numeric ? std::clamp(int(tcu.items[1].number), 2, 4) : 2;
+        }
+        if (vtext && combine_all) { /* the whole text in one upright cell */
+            std::string all;
+            for (char ch : t) if (!(ch == '\n' || ch == '\r' || ch == '\t')) all += ch;
+            while (!all.empty() && all.back() == ' ') all.pop_back();
+            size_t lead = all.find_first_not_of(' ');
+            if (lead == std::string::npos) return;
+            Item it;
+            it.kind = Item::Word; it.text = all.substr(lead); it.width = s.font_px();
+            it.style = &s; it.node = node; it.can_wrap = wrap; it.upright = true; it.combine = true;
+            bool g = !c.last_space;
+            if (g) {
+                g = false;
+                for (size_t k = c.items.size(); k-- > 0;) {
+                    if (c.items[k].kind == Item::Open || c.items[k].kind == Item::Close) continue;
+                    g = c.items[k].kind == Item::Word;
+                    break;
+                }
+            }
+            it.glue = g;
+            stamp(it);
+            c.items.push_back(std::move(it));
+            c.last_space = false;
+            return;
+        }
+        /* hyphens: auto: soft hyphens where the language's patterns allow, before the break rules see the word */
+        const std::string *auto_hyphens = nullptr;
+        if (wrap && is_kw(s.get(P::Hyphens), V::Auto)) {
+            const std::string &lang = lang_of(node);
+            if (can_hyphenate(lang)) auto_hyphens = &lang;
+        }
         std::vector<std::pair<size_t, uint32_t>> cps;
         auto glued = [&] {
             if (c.last_space) return false;
@@ -647,26 +796,89 @@ struct Layouter {
         auto flush_word = [&](size_t from, size_t to) {
             if (to <= from) return;
             std::string text = transform == V::None ? std::string(t.substr(from, to - from)) : transform_text(t.substr(from, to - from), transform);
-            auto push = [&](const std::string &piece, bool glue) {
+            if (auto_hyphens) text = insert_hyphens(text, *auto_hyphens);
+            auto push_one = [&](const std::string &piece, bool glue, bool hyphen, bool upright, bool combine) {
                 Item it;
+                it.hyphen = hyphen;
+                it.upright = upright;
+                it.combine = combine;
                 it.kind = Item::Word;
                 it.text = piece;
                 it.width = host.measure_text(piece, s);
                 if (ls != 0) { std::vector<std::pair<size_t, uint32_t>> n; code_points(piece, n); it.width += ls * double(n.size()); }
                 it.style = &s; it.node = node; it.can_wrap = wrap; it.glue = glue; it.brk = brk && wrap;
+                if (upright) { /* each character, or the combined cell, advances 1em down the line */
+                    std::vector<std::pair<size_t, uint32_t>> n;
+                    code_points(piece, n);
+                    it.width = s.font_px() * double(combine ? 1 : n.size());
+                }
                 stamp(it);
                 c.items.push_back(std::move(it));
                 c.last_space = false;
             };
-            if (break_all && wrap) { /* a break opportunity between any two letters */
-                code_points(text, cps);
-                for (size_t k = 0; k < cps.size(); k++) {
-                    size_t e = k + 1 < cps.size() ? cps[k + 1].first : text.size();
-                    push(text.substr(cps[k].first, e - cps[k].first), false);
+            /* in vertical text a piece splits where characters change between upright and sideways (and at digit
+               runs to combine); the parts stay glued */
+            auto push = [&](const std::string &piece, bool glue, bool hyphen = false) {
+                if (!vtext || (orient == 2 && !combine_digits)) { push_one(piece, glue, hyphen, false, false); return; }
+                std::vector<std::pair<size_t, uint32_t>> n;
+                code_points(piece, n);
+                auto kind = [&](size_t k) { /* 0 sideways, 1 upright, 2 a digit */
+                    uint32_t cp = n[k].second;
+                    if (combine_digits && cp >= '0' && cp <= '9') return 2;
+                    if (orient == 1) return 1;
+                    if (orient == 2) return 0;
+                    return vertical_upright(cp) ? 1 : 0;
+                };
+                size_t k = 0;
+                bool first = true;
+                while (k < n.size()) {
+                    int kd = kind(k);
+                    size_t e = k + 1;
+                    while (e < n.size() && kind(e) == kd) e++;
+                    size_t b0 = n[k].first, b1 = e < n.size() ? n[e].first : piece.size();
+                    std::string part = piece.substr(b0, b1 - b0);
+                    bool last = e == n.size();
+                    if (kd == 2) {
+                        bool fits = int(e - k) <= combine_digits;
+                        bool up = fits || orient == 1 || (orient == 0 && vertical_upright('0'));
+                        push_one(part, first ? glue : true, last && hyphen, up, fits);
+                    } else {
+                        push_one(part, first ? glue : true, last && hyphen, kd == 1, false);
+                    }
+                    first = false;
+                    k = e;
                 }
-                return;
+            };
+            /* break opportunities inside the word (UAX #14, as line-break and word-break tailor it); soft hyphens
+               are dropped, and with hyphens other than none a break after one shows a hyphen */
+            bool simple = true; /* ASCII letters and digits never break between themselves */
+            for (unsigned char ch : text)
+                if (!((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'))) { simple = false; break; }
+            if (simple && lb_opts.words != LineBreakOptions::Words::BreakAll && lb_opts.strictness != LineBreakOptions::Strictness::Anywhere)
+                { push(text, glued()); return; }
+            code_points(text, cps);
+            lb_cps.clear();
+            for (auto &cp : cps) lb_cps.push_back(cp.second);
+            if (wrap) line_break_opportunities(lb_cps, lb_opts, lb_out);
+            else lb_out.assign(lb_cps.size(), BreakKind::None);
+            std::string piece;
+            bool piece_glue = glued();
+            for (size_t k = 0; k < cps.size(); k++) {
+                uint32_t cp = cps[k].second;
+                size_t e = k + 1 < cps.size() ? cps[k + 1].first : text.size();
+                if (k > 0 && lb_out[k] != BreakKind::None && !piece.empty()) {
+                    bool after_shy = cps[k - 1].second == 0xAD;
+                    if (!after_shy || hyphenate) {
+                        push(piece, piece_glue, after_shy);
+                        piece.clear();
+                        piece_glue = false;
+                    }
+                }
+                if (cp == 0xAD) continue; /* invisible unless the line breaks there */
+                piece.append(text, cps[k].first, e - cps[k].first);
             }
-            push(text, glued());
+            if (!piece.empty()) push(piece, piece_glue);
+            return;
         };
         size_t word_start = 0;
         for (i = 0; i <= t.size(); i++) {
@@ -682,9 +894,18 @@ struct Layouter {
                 c.last_space = true;
             } else if (preserve || (keep_breaks && ch != '\n')) {
                 if (!preserve && c.last_space) continue; /* preserve-breaks collapses spaces */
-                int n = ch == '\t' ? 8 : 1;
+                /* a tab is tab-size spaces wide (a number), or that length */
+                int n = 1;
+                double tab_px = -1;
+                if (ch == '\t') {
+                    const Value &tv = s.get(P::TabSize);
+                    n = 8;
+                    if (tv.kind == ValueKind::Numeric && (tv.unit == Unit::Number || tv.unit == Unit::Integer)) n = std::max(0, int(tv.number));
+                    else if (eval_math(tv, 0, tab_px) && !std::isnan(tab_px)) n = 1;
+                    else tab_px = -1;
+                }
                 for (int k = 0; k < n; k++) {
-                    Item sp; sp.kind = Item::Space; sp.width = space_width(s) + ws + ls; sp.collapsible = false;
+                    Item sp; sp.kind = Item::Space; sp.width = tab_px >= 0 ? tab_px : space_width(s) + ws + ls; sp.collapsible = false;
                     sp.style = &s; sp.node = node; sp.can_wrap = wrap && !is_kw(col, V::BreakSpaces) ? wrap : wrap;
                     sp.text = " ";
                     stamp(sp);
@@ -816,8 +1037,15 @@ struct Layouter {
         const ElementStyle *es = styles.get(el);
         auto pseudo = [&](StyledPseudo w) {
             const ComputedStyle *ps = es ? es->pseudo_style(w) : nullptr;
-            if (ps && uses_counters(ps->get(P::Content))) counter_text[pseudo_key(el, w)] = eval_content(el, ps->get(P::Content));
+            if (!ps || !uses_counters(ps->get(P::Content))) return;
+            /* a ::marker's list-item counter is the item's number (start, reversed and value applied) */
+            CounterEntry *li = w == StyledPseudo::Marker ? find_counter("list-item") : nullptr;
+            long saved = li ? li->value : 0;
+            if (li) li->value = list_ordinal(el);
+            counter_text[pseudo_key(el, w)] = eval_content(el, ps->get(P::Content));
+            if (li) li->value = saved;
         };
+        if (is_kw(cs->get(P::Display), V::ListItem)) pseudo(StyledPseudo::Marker);
         size_t mark = counter_stack.size();
         pseudo(StyledPseudo::Before);
         for (ElementHandle ch = host.first_child(el); ch; ch = host.next_sibling(ch)) counter_walk(ch);
@@ -833,24 +1061,168 @@ struct Layouter {
         counter_stack.clear();
     }
 
-    void generated(Collect &c, ElementHandle owner, StyledPseudo which)
+    /* the style of a ::before / ::after that generates a box (display not none, content a list), else null */
+    const ComputedStyle *pseudo_of(ElementHandle owner, StyledPseudo which) const
     {
         const ElementStyle *es = styles.get(owner);
         const ComputedStyle *ps = es ? es->pseudo_style(which) : nullptr;
-        if (!ps) return;
+        if (!ps) return nullptr;
         const Value &d = ps->get(P::Display);
-        if (d.kind == ValueKind::Keyword && d.id == V::None) return;
-        const Value &cv = ps->get(P::Content);
-        if (cv.kind != ValueKind::List) return;
-        std::string text;
-        if (uses_counters(cv)) {
-            ensure_counters();
-            auto it = counter_text.find(pseudo_key(owner, which));
-            if (it != counter_text.end()) text = it->second;
-        } else {
-            text = eval_content(owner, cv);
+        if (d.kind == ValueKind::Keyword && d.id == V::None) return nullptr;
+        if (ps->get(P::Content).kind != ValueKind::List) return nullptr;
+        return ps;
+    }
+    /* a block-level one: laid out as its own block box among the owner's block children */
+    const ComputedStyle *block_pseudo(ElementHandle owner, StyledPseudo which) const
+    {
+        const ComputedStyle *ps = pseudo_of(owner, which);
+        return ps && display_of(*ps) == Disp::Block && !out_of_flow(*ps) && !float_side(*ps) ? ps : nullptr;
+    }
+    std::string pseudo_text(ElementHandle owner, StyledPseudo which, const ComputedStyle &ps)
+    {
+        const Value &cv = ps.get(P::Content);
+        if (!uses_counters(cv)) return eval_content(owner, cv);
+        ensure_counters();
+        auto it = counter_text.find(pseudo_key(owner, which));
+        return it != counter_text.end() ? it->second : std::string();
+    }
+
+    /* a list item's marker: ::marker's content when it has one (none: no marker), else list-style-type for
+       the item's number; `style` is what it is drawn in (::marker's style, else the item's) */
+    std::string marker_for(ElementHandle el, const ComputedStyle &s, const ComputedStyle *&style)
+    {
+        const ElementStyle *es = styles.get(el);
+        const ComputedStyle *ms = es ? es->pseudo_style(StyledPseudo::Marker) : nullptr;
+        style = ms ? ms : &s;
+        if (ms) {
+            const Value &cv = ms->get(P::Content);
+            if (is_kw(cv, V::None)) return {};
+            if (cv.kind == ValueKind::List) {
+                if (!uses_counters(cv)) return eval_content(el, cv);
+                ensure_counters();
+                auto it = counter_text.find(pseudo_key(el, StyledPseudo::Marker));
+                return it != counter_text.end() ? it->second : std::string();
+            }
         }
-        if (!text.empty()) add_text(c, text, *ps, owner);
+        return marker_text(style->get(P::ListStyleType), list_ordinal(el));
+    }
+
+    /* inline-level generated content, as text in the owner's inline content */
+    void generated(Collect &c, ElementHandle owner, StyledPseudo which)
+    {
+        const ComputedStyle *ps = pseudo_of(owner, which);
+        if (!ps || display_of(*ps) == Disp::Block) return;
+        std::string text = pseudo_text(owner, which, *ps);
+        if (display_of(*ps) == Disp::InlineBlock) { /* inline-block (inline-flex...): an atom of its own */
+            const ComputedStyle *os = styles.style(owner);
+            Item a;
+            a.kind = Item::Atom; a.style = ps; a.node = owner;
+            a.group = group_stack.empty() ? 0 : group_stack.back();
+            a.shift = (shift_stack.empty() ? 0.0 : shift_stack.back()) + (os ? own_shift(*ps, *os, true) : 0.0);
+            if (c.intrinsic) {
+                auto [mn, mx] = pseudo_intrinsic(owner, which, *ps);
+                a.width = mx; a.min_w = mn;
+            } else {
+                auto box = std::make_unique<LayoutBox>();
+                std::vector<Deco> saved;
+                saved.swap(deco_stack);
+                bool was = in_pseudo_box;
+                in_pseudo_box = true;
+                pseudo_fill = &text;
+                layout_atom(*box, owner, *ps, c.atom_avail);
+                pseudo_fill = nullptr;
+                in_pseudo_box = was;
+                deco_stack.swap(saved);
+                box->node = nullptr;
+                a.width = box->margin_box().w;
+                a.box = box.get();
+                atom_store.push_back(std::move(box));
+            }
+            c.items.push_back(std::move(a));
+            c.last_space = false;
+            return;
+        }
+        /* images in the content list: each an atom of its natural size, between the text around it */
+        const Value &cv = ps->get(P::Content);
+        bool images = false;
+        for (const Value &i : cv.items) images = images || i.kind == ValueKind::Url;
+        if (text.empty() && !images) return;
+        /* an inline box of its own: its edges take room on the line and it can have a background and borders */
+        const ComputedStyle *os = styles.style(owner);
+        auto len = [&](P p) { return px(ps->get(p), 0); };
+        Item o; o.kind = Item::Open; o.style = ps;
+        o.width = std::max(0.0, len(P::PaddingLeft)) + std::max(0.0, len(P::BorderLeftWidth)) + len(P::MarginLeft);
+        push_deco(*ps);
+        shift_stack.push_back((shift_stack.empty() ? 0.0 : shift_stack.back()) + (os ? own_shift(*ps, *os) : 0.0));
+        o.shift = shift_stack.back();
+        o.group = group_stack.empty() ? 0 : group_stack.back();
+        o.paints = visible_inline(*ps);
+        c.items.push_back(o);
+        if (!images || uses_counters(cv)) {
+            if (!text.empty()) add_text(c, text, *ps, owner);
+        } else {
+            for (const Value &i : cv.items) {
+                if (i.kind != ValueKind::Url) {
+                    Value one = Value::list(ValueKind::List, { i });
+                    std::string t = eval_content(owner, one);
+                    if (!t.empty()) add_text(c, t, *ps, owner);
+                    continue;
+                }
+                ReplacedInfo info;
+                double w = 0, h = 0;
+                if (host.image_size(i.text, info)) {
+                    w = info.has_width ? info.width : 0;
+                    h = info.has_height ? info.height : 0;
+                    if (info.has_width && !info.has_height && info.ratio > 0) h = w / info.ratio;
+                    if (info.has_height && !info.has_width && info.ratio > 0) w = h * info.ratio;
+                }
+                Item a;
+                a.kind = Item::Atom; a.style = ps; a.node = owner;
+                a.group = group_stack.empty() ? 0 : group_stack.back();
+                a.shift = shift_stack.back();
+                a.width = w; a.min_w = w;
+                if (!c.intrinsic) {
+                    auto box = std::make_unique<LayoutBox>();
+                    box->style = ps;
+                    box->anonymous = true;
+                    box->inline_block = true;
+                    box->border = { 0, 0, w, h };
+                    box->image = i.text;
+                    a.box = box.get();
+                    atom_store.push_back(std::move(box));
+                }
+                c.items.push_back(std::move(a));
+                c.last_space = false;
+            }
+        }
+        shift_stack.pop_back();
+        pop_deco();
+        Item cl; cl.kind = Item::Close; cl.style = ps;
+        cl.width = std::max(0.0, len(P::PaddingRight)) + std::max(0.0, len(P::BorderRightWidth)) + len(P::MarginRight);
+        c.items.push_back(cl);
+    }
+
+    /* a block-level ::before / ::after: a block box holding its text */
+    const std::string *pseudo_fill = nullptr; /* the text of the generated box block() is laying out */
+    void pseudo_block(LayoutBox &parent, ElementHandle owner, StyledPseudo which, const ComputedStyle &ps, double cx, double cw,
+                      double cbh, Flow &flow)
+    {
+        std::string text = pseudo_text(owner, which, ps);
+        auto child = std::make_unique<LayoutBox>();
+        pseudo_fill = &text;
+        block(*child, owner, ps, cw, cbh, cx, flow, establishes_bfc(ps), false, false);
+        pseudo_fill = nullptr;
+        child->node = nullptr; /* it is no element's own box */
+        parent.children.push_back(std::move(child));
+    }
+    /* min- and max-content width of a block-level one (its margin box) */
+    std::pair<double, double> pseudo_intrinsic(ElementHandle owner, StyledPseudo which, const ComputedStyle &ps)
+    {
+        std::string text = pseudo_text(owner, which, ps);
+        pseudo_fill = &text;
+        auto r = outer_intrinsic(owner, ps); /* its width, or its text's, plus margins, borders and padding */
+        pseudo_fill = nullptr;
+        return { r.min, r.max };
     }
 
     void collect_node(Collect &c, ElementHandle n, ElementHandle parent, const ComputedStyle &parent_style)
@@ -886,11 +1258,14 @@ struct Layouter {
             double pw = std::max(0.0, px(cs->get(P::PaddingLeft), 0)), bw = std::max(0.0, px(cs->get(P::BorderLeftWidth), 0));
             double ml = px(cs->get(P::MarginLeft), 0);
             Item o; o.kind = Item::Open; o.width = pw + bw + ml; o.style = cs; o.node = n;
-            c.items.push_back(o);
             push_deco(*cs);
             uint8_t mode = line_relative(*cs);
             if (mode) { group_stack.push_back(new_group(mode)); shift_stack.push_back(0); }
             else shift_stack.push_back((shift_stack.empty() ? 0.0 : shift_stack.back()) + own_shift(*cs, parent_style));
+            o.shift = shift_stack.back();
+            o.group = group_stack.empty() ? 0 : group_stack.back();
+            o.paints = visible_inline(*cs);
+            c.items.push_back(o);
             generated(c, n, StyledPseudo::Before);
             for (ElementHandle k = host.first_node(n); k; k = host.next_node(k))
                 collect_node(c, k, n, *cs);
@@ -913,7 +1288,12 @@ struct Layouter {
             a.group = group_stack.empty() ? 0 : group_stack.back();
             a.shift = (shift_stack.empty() ? 0.0 : shift_stack.back()) + own_shift(*cs, parent_style, true);
         }
-        if (c.intrinsic) {
+        if (vdepth > 0 && !vertical_mode(*vorig(cs)) && !c.intrinsic) { /* a horizontal inline-block in vertical text */
+            auto ph = orthogonal_box(n, *cs);
+            a.width = ph->border.w;
+            a.box = ph.get();
+            atom_store.push_back(std::move(ph));
+        } else if (c.intrinsic) {
             Intr in = outer_intrinsic(n, *cs);
             a.width = in.max; a.min_w = in.min;
         } else {
@@ -937,6 +1317,58 @@ struct Layouter {
     }
 
     std::vector<std::unique_ptr<LayoutBox>> atom_store;
+    /* the language of an element (its or its nearest ancestor's lang attribute) */
+    std::unordered_map<ElementHandle, std::string> lang_cache;
+    const std::string &lang_of(ElementHandle e)
+    {
+        static const std::string none;
+        if (!e) return none;
+        if (auto it = lang_cache.find(e); it != lang_cache.end()) return it->second;
+        std::string_view v;
+        std::string r;
+        if (host.attribute(e, "lang", v)) r = std::string(v);
+        else if (ElementHandle p = host.parent(e)) r = lang_of(p);
+        return lang_cache[e] = r;
+    }
+    /* soft hyphens inserted at the hyphenation points of each run of letters in a word */
+    std::string insert_hyphens(const std::string &text, const std::string &lang)
+    {
+        std::vector<std::pair<size_t, uint32_t>> cps;
+        code_points(text, cps);
+        auto letter = [](uint32_t c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= 0xC0 && c != 0xD7 && c != 0xF7 && c < 0x2000 &&
+                                                                       line_break_class(c) == LB::AL);
+        };
+        std::string out;
+        size_t k = 0;
+        while (k < cps.size()) {
+            size_t e = k;
+            while (e < cps.size() && letter(cps[e].second)) e++;
+            if (e == k) { /* not a letter */
+                size_t b1 = k + 1 < cps.size() ? cps[k + 1].first : text.size();
+                out.append(text, cps[k].first, b1 - cps[k].first);
+                k++;
+                continue;
+            }
+            std::u32string word;
+            for (size_t j = k; j < e; j++) {
+                uint32_t c = cps[j].second;
+                if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+                word += char32_t(c);
+            }
+            std::vector<size_t> at = hyphenation_points(word, lang);
+            size_t next = 0;
+            for (size_t j = k; j < e; j++) {
+                if (next < at.size() && at[next] == j - k) { out += "\xC2\xAD"; next++; }
+                size_t b1 = j + 1 < cps.size() ? cps[j + 1].first : text.size();
+                out.append(text, cps[j].first, b1 - cps[j].first);
+            }
+            k = e;
+        }
+        return out;
+    }
+    std::vector<uint32_t> lb_cps;  /* scratch for line breaking */
+    std::vector<BreakKind> lb_out;
 
     /* ---- replaced elements ---- */
 
@@ -1013,6 +1445,12 @@ struct Layouter {
     /* content-box min/max width of an element's contents */
     Intr intrinsic(ElementHandle el, const ComputedStyle &st)
     {
+        if (pseudo_fill) { /* a generated box: just its text */
+            Collect c;
+            c.intrinsic = true;
+            if (!pseudo_fill->empty()) add_text(c, *pseudo_fill, st, el);
+            return inline_intrinsic(c.items);
+        }
         Intr r;
         if (is_replaced(el)) {
             LayoutBox tmp;
@@ -1060,6 +1498,15 @@ struct Layouter {
             };
             /* floats sit beside what follows them until cleared: their widths add up */
             double fl_left = 0, fl_right = 0;
+            auto pseudo_part = [&](StyledPseudo which) {
+                const ComputedStyle *ps = pseudo_of(el, which);
+                if (!ps) return;
+                if (display_of(*ps) != Disp::Block) { generated(run, el, which); return; }
+                flush();
+                auto [mn, mx] = pseudo_intrinsic(el, which, *ps);
+                r.min = std::max(r.min, mn); r.max = std::max(r.max, mx);
+            };
+            pseudo_part(StyledPseudo::Before);
             each_node(el, [&](ElementHandle n) {
                 const ComputedStyle *cs = host.is_text(n) ? nullptr : style_of(n);
                 if (cs && display_of(*cs) != Disp::None && !out_of_flow(*cs) && float_side(*cs)) {
@@ -1081,12 +1528,15 @@ struct Layouter {
                     collect_node(run, n, el, st);
                 }
             });
+            pseudo_part(StyledPseudo::After);
             flush();
             return r;
         }
         Collect c;
         c.intrinsic = true;
+        generated(c, el, StyledPseudo::Before);
         each_node(el, [&](ElementHandle n) { collect_node(c, n, el, st); });
+        generated(c, el, StyledPseudo::After);
         return inline_intrinsic(c.items);
     }
 
@@ -1199,7 +1649,49 @@ struct Layouter {
         bool left;
         std::shared_ptr<const ClipShape> shape; /* shape-outside: what lines wrap around instead of mb */
         double shape_margin = 0;
+        /* shape-outside: <image>: per pixel row of the image laid over the content box, the x range where its
+           alpha passes shape-image-threshold (lo > hi: none) */
+        struct ImageRows { Rect box; std::vector<std::pair<double, double>> rows; };
+        std::shared_ptr<const ImageRows> image;
     };
+    /* the horizontal extent of an image shape within the band [y1, y2] */
+    static bool image_extent(const FloatBox::ImageRows &im, double y1, double y2, double &lo, double &hi)
+    {
+        if (im.rows.empty() || y2 <= im.box.y || y1 >= im.box.bottom()) return false;
+        double rh = im.box.h / double(im.rows.size());
+        size_t r0 = size_t(std::max(0.0, std::floor((y1 - im.box.y) / rh)));
+        size_t r1 = std::min(im.rows.size(), size_t(std::max(0.0, std::ceil((y2 - im.box.y) / rh))));
+        lo = kInf; hi = -kInf;
+        for (size_t r = r0; r < r1; r++)
+            if (im.rows[r].first <= im.rows[r].second) { lo = std::min(lo, im.rows[r].first); hi = std::max(hi, im.rows[r].second); }
+        return lo <= hi;
+    }
+    /* builds an image shape from the host's alpha channel, the image stretched over the float's content box */
+    std::shared_ptr<const FloatBox::ImageRows> image_shape(const LayoutBox &box, const Value &so, const ComputedStyle &cs) const
+    {
+        const Value *url = &so;
+        if (so.kind == ValueKind::List || so.kind == ValueKind::CommaList)
+            for (const Value &i : so.items) if (i.kind == ValueKind::Url) url = &i;
+        if (url->kind != ValueKind::Url) return nullptr;
+        int w = 0, h = 0;
+        std::vector<uint8_t> alpha;
+        if (!host.image_alpha(url->text, w, h, alpha) || w <= 0 || h <= 0 || alpha.size() < size_t(w) * size_t(h)) return nullptr;
+        double threshold = 0;
+        const Value &tv = cs.get(P::ShapeImageThreshold);
+        if (tv.kind == ValueKind::Numeric) threshold = tv.unit == Unit::Percentage ? tv.number / 100 : tv.number;
+        int cut = int(std::floor(std::clamp(threshold, 0.0, 1.0) * 255));
+        auto im = std::make_shared<FloatBox::ImageRows>();
+        im->box = box.content();
+        double cw = im->box.w / double(w);
+        for (int y = 0; y < h; y++) {
+            int first = -1, last = -1;
+            for (int x = 0; x < w; x++)
+                if (alpha[size_t(y) * size_t(w) + size_t(x)] > cut) { if (first < 0) first = x; last = x; }
+            if (first < 0) im->rows.push_back({ kInf, -kInf });
+            else im->rows.push_back({ im->box.x + first * cw, im->box.x + (last + 1) * cw });
+        }
+        return im;
+    }
 
     /* the horizontal extent [lo, hi] of a shape within the band [y1, y2]; false if they don't meet */
     static bool shape_extent(const ClipShape &sh, double y1, double y2, double &lo, double &hi)
@@ -1260,9 +1752,9 @@ struct Layouter {
         double y2 = y + std::max(h, 0.01);
         for (const FloatBox &f : floats) {
             if (!(f.mb.y < y2 && f.mb.bottom() > y)) continue;
-            if (shapes && f.shape) {
+            if (shapes && (f.shape || f.image)) {
                 double a, b, m = f.shape_margin;
-                if (!shape_extent(*f.shape, y - m, y2 + m, a, b)) continue;
+                if (f.image ? !image_extent(*f.image, y - m, y2 + m, a, b) : !shape_extent(*f.shape, y - m, y2 + m, a, b)) continue;
                 /* the exclusion never reaches past the float's margin box */
                 if (f.left) L = std::max(L, std::min(b + m, f.mb.right()));
                 else R = std::min(R, std::max(a - m, f.mb.x));
@@ -1319,11 +1811,12 @@ struct Layouter {
         }
         double x = left ? L : R - mb.w;
         translate(*box, x - mb.x, y - mb.y);
-        FloatBox fb { { x, y, mb.w, mb.h }, left, nullptr, 0 };
+        FloatBox fb { { x, y, mb.w, mb.h }, left, nullptr, 0, nullptr };
         const Value &so = cs.get(P::ShapeOutside);
         if (!is_kw(so, V::None)) {
-            fb.shape = shape_of(*box, so, true);
-            if (fb.shape) fb.shape_margin = std::max(0.0, px(cs.get(P::ShapeMargin), cw));
+            fb.image = image_shape(*box, so, cs);
+            if (!fb.image) fb.shape = shape_of(*box, so, true);
+            if (fb.shape || fb.image) fb.shape_margin = std::max(0.0, px(cs.get(P::ShapeMargin), cw));
         }
         floats.push_back(std::move(fb));
         owner.floats.push_back(box.get());
@@ -1537,11 +2030,32 @@ struct Layouter {
 
     /* Lays out `b` (an element's box, or an anonymous one when el is null) with its border box's
        left margin edge at x. cbh is the containing block's height, NaN when it depends on content. */
+    /* paged media: an element on a named page whose area has another width is laid out at that width (its
+       containing block grows or shrinks by the difference, so the insets around it stay) */
+    std::function<double(std::string_view)> page_width;
+    double page_w_cur = 0;
+    struct PageWidth {
+        Layouter &L;
+        double saved;
+        PageWidth(Layouter &l, const ComputedStyle *s, double &cbw) : L(l), saved(l.page_w_cur)
+        {
+            if (!s || !L.page_width) return;
+            const Value &pv = s->get(P::Page);
+            if (pv.kind != ValueKind::CustomIdent) return;
+            double w = L.page_width(pv.text);
+            if (std::fabs(w - L.page_w_cur) < 1e-9) return;
+            cbw = std::max(0.0, cbw + (w - L.page_w_cur));
+            L.page_w_cur = w;
+        }
+        ~PageWidth() { L.page_w_cur = saved; }
+    };
+
     void block(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cbw, double cbh, double x, Flow &flow,
                bool bfc, bool shrink_to_fit, bool anonymous, const Force *force = nullptr,
                const std::vector<ElementHandle> *nodes = nullptr)
     {
-        if (!anonymous && el && vertical_mode(s) && !is_replaced(el)) {
+        PageWidth page_scope(*this, anonymous || !el || pseudo_fill ? nullptr : &s, cbw);
+        if (!anonymous && el && !pseudo_fill && vertical_mode(s) && !is_replaced(el)) {
             vertical_block(b, el, s, cbw, cbh, x, flow, shrink_to_fit, force);
             return;
         }
@@ -1638,8 +2152,18 @@ struct Layouter {
         double child_cbh = std::isnan(explicit_h) ? kNaN : explicit_h;
         bool had_content = false;
         b.replaced = repl;
+        if (repl) { /* its natural size, for object-fit when it is painted */
+            ReplacedInfo ri;
+            host.replaced_size(el, ri);
+            double nw = ri.has_width ? ri.width : 0, nh = ri.has_height ? ri.height : 0;
+            if (ri.ratio > 0 && nw > 0 && nh <= 0) nh = nw / ri.ratio;
+            if (ri.ratio > 0 && nh > 0 && nw <= 0) nw = nh * ri.ratio;
+            b.natural_w = nw; b.natural_h = nh;
+        }
+        static const std::vector<ElementHandle> kNoNodes;
         if (el && !repl) {
             if (anonymous && nodes) had_content = inline_content(b, el, s, content_x, content_w, flow, nodes);
+            else if (pseudo_fill) had_content = inline_content(b, el, s, content_x, content_w, flow, &kNoNodes);
             else if (is_multicol(s) && !is_table_box(s)) had_content = multicol_children(b, el, s, content_x, content_w, child_cbh, flow, explicit_h);
             else if (is_table_box(s)) had_content = table_children(b, el, s, content_x, content_w, flow);
             else if (is_grid(s)) had_content = grid_children(b, el, s, content_x, content_w, child_cbh, flow);
@@ -1650,20 +2174,21 @@ struct Layouter {
         (void)had_content;
 
         if (!anonymous) pop_deco();
-        if (!anonymous && el && is_kw(s.get(P::Display), V::ListItem) && !is_kw(s.get(P::ListStylePosition), V::Inside)) {
-            std::string txt = marker_text(s.get(P::ListStyleType), list_ordinal(el));
+        if (!anonymous && el && !in_pseudo_box && is_kw(s.get(P::Display), V::ListItem) && !is_kw(s.get(P::ListStylePosition), V::Inside)) {
+            const ComputedStyle *mst = &s;
+            std::string txt = marker_for(el, s, mst);
             double base;
             const ComputedStyle *fs = nullptr;
             ElementHandle fnode = nullptr;
             if (!txt.empty() && first_baseline(b, base, fs, fnode)) {
                 b.has_marker = true;
                 b.marker.text = txt;
-                b.marker.style = &s;
+                b.marker.style = mst;
                 b.marker.node = el;
-                b.marker.width = host.measure_text(txt, s);
+                b.marker.width = host.measure_text(txt, *mst);
                 b.marker.x = content_x - b.marker.width;
                 b.marker.baseline = base;
-                FontMetrics fm = metrics(s);
+                FontMetrics fm = metrics(*mst);
                 b.marker.ascent = fm.ascent; b.marker.descent = fm.descent;
             }
         }
@@ -1768,7 +2293,45 @@ struct Layouter {
         LayoutBox *box; int line; double top, bottom;
         bool force = false; /* a forced break before it */
         bool keep = false;  /* a soft break before it would leave too few lines (orphans / widows) */
+        /* paging only: */
+        uint8_t side = 0;          /* a forced break asks for the next page to be 1 left, 2 right, 3 recto, 4 verso */
+        bool attached = false;     /* an out-of-flow box: it moves with the unit before it and never breaks */
+        std::string_view page = {}; /* the used page name */
+        /* a line of an inline-block inside a line too tall for the fragmentainer: the unit of that outer line
+           (which moves the whole inline-block) and the offset it was moved by */
+        int parent = -1;
+        double mdx = 0, mdy = 0;
     };
+    /* a line taller than this (the fragmentainer, when known) may break inside its inline-blocks
+       (css-break-3 4.1); their own lines then count for orphans and widows */
+    double split_lines_taller_than = kInf;
+
+    /* moves unit k to (dx, dy) from where layout put it */
+    static void move_unit_at(std::vector<ColUnit> &us, size_t k, double dx, double dy)
+    {
+        ColUnit &u = us[k];
+        double ax = dx, ay = dy;
+        if (u.parent >= 0) { ax -= us[size_t(u.parent)].mdx; ay -= us[size_t(u.parent)].mdy; }
+        move_unit(u, ax, ay);
+        u.mdx = dx;
+        u.mdy = dy;
+    }
+
+    /* pagination (layout_pages) reads page names and break sides off the units too */
+    bool paging = false;
+    std::vector<std::string_view> page_names;
+    uint8_t pending_side = 0;
+    static uint8_t break_side(const Value &v)
+    {
+        if (v.kind != ValueKind::Keyword) return 0;
+        switch (v.id) {
+        case V::Left: return 1;
+        case V::Right: return 2;
+        case V::Recto: return 3;
+        case V::Verso: return 4;
+        default: return 0;
+        }
+    }
 
     static bool forced_break(const Value &v)
     {
@@ -1782,28 +2345,83 @@ struct Layouter {
     void col_units(LayoutBox &b, std::vector<ColUnit> &out, bool &pending)
     {
         const ComputedStyle *st = b.anonymous ? nullptr : b.style;
-        if (st && forced_break(st->get(P::BreakBefore))) pending = true;
-        auto push = [&](ColUnit u) { u.force = pending; pending = false; out.push_back(u); };
+        if (paging && st && out_of_flow(*st)) {
+            ColUnit u{ &b, -1, b.border.y, b.border.bottom() };
+            u.attached = true;
+            out.push_back(u);
+            return;
+        }
+        if (paging) {
+            std::string_view name = page_names.empty() ? std::string_view() : page_names.back();
+            if (st) {
+                const Value &pv = st->get(P::Page);
+                if (pv.kind == ValueKind::CustomIdent) name = pv.text;
+            }
+            page_names.push_back(name);
+        }
+        auto note_break = [&](const Value &v) {
+            if (!forced_break(v)) return;
+            pending = true;
+            if (uint8_t side = break_side(v)) pending_side = side;
+        };
+        if (st) note_break(st->get(P::BreakBefore));
+        auto push = [&](ColUnit u) {
+            u.force = pending;
+            pending = false;
+            if (paging) { u.side = pending_side; pending_side = 0; u.page = page_names.back(); }
+            out.push_back(u);
+        };
         if (st && avoid_break(st->get(P::BreakInside)) && (!b.children.empty() || b.lines.size() > 1)) {
             push({ &b, -1, b.border.y, b.border.bottom() });
         } else if (!b.children.empty()) {
             for (auto &c : b.children) col_units(*c, out, pending);
-        } else if (b.lines.size() > 1 && b.floats.empty() && !b.has_marker && !b.replaced) {
+        } else if ((b.lines.size() > 1 || splits(b)) && b.floats.empty() && !b.has_marker && !b.replaced) {
             /* orphans: lines kept before a break; widows: lines kept after one */
-            auto count = [&](P p) {
-                const Value &v = b.style ? b.style->get(p) : Value();
+            auto count = [](const LayoutBox &x, P p) {
+                const Value &v = x.style ? x.style->get(p) : Value();
                 return v.kind == ValueKind::Numeric ? std::max(1, int(v.number)) : 2;
             };
-            int orphans = count(P::Orphans), widows = count(P::Widows), nl = int(b.lines.size());
+            int orphans = count(b, P::Orphans), widows = count(b, P::Widows), nl = int(b.lines.size());
             for (int i = 0; i < nl; i++) {
-                ColUnit u{ &b, i, b.lines[size_t(i)].rect.y, b.lines[size_t(i)].rect.bottom() };
+                const LineBox &line = b.lines[size_t(i)];
+                ColUnit u{ &b, i, line.rect.y, line.rect.bottom() };
                 u.keep = i > 0 && (i < orphans || nl - i < widows);
+                LayoutBox *a = split_atom(line);
+                if (!a) { push(u); continue; }
+                /* the outer line goes with the inline-block's first line; its other lines follow on their own */
+                u.bottom = a->lines[0].rect.bottom();
                 push(u);
+                int parent = int(out.size()) - 1;
+                int ao = count(*a, P::Orphans), aw = count(*a, P::Widows), an = int(a->lines.size());
+                for (int k = 1; k < an; k++) {
+                    ColUnit su{ a, k, a->lines[size_t(k)].rect.y, a->lines[size_t(k)].rect.bottom() };
+                    if (k == an - 1) su.bottom = std::max(su.bottom, line.rect.bottom());
+                    su.keep = k < ao || an - k < aw;
+                    su.parent = parent;
+                    push(su);
+                }
             }
         } else {
             push({ &b, -1, b.border.y, b.border.bottom() });
         }
-        if (st && forced_break(st->get(P::BreakAfter))) pending = true;
+        if (st) note_break(st->get(P::BreakAfter));
+        if (paging) page_names.pop_back();
+    }
+
+    /* the inline-block a line too tall for the fragmentainer breaks inside: its tallest one of several lines */
+    LayoutBox *split_atom(const LineBox &l) const
+    {
+        if (!(l.rect.h > split_lines_taller_than + 1e-9)) return nullptr;
+        LayoutBox *best = nullptr;
+        for (LayoutBox *a : l.atoms)
+            if (a->lines.size() > 1 && a->children.empty() && a->floats.empty() && (!best || a->border.h > best->border.h)) best = a;
+        return best;
+    }
+    bool splits(const LayoutBox &b) const
+    {
+        for (const LineBox &l : b.lines)
+            if (split_atom(l)) return true;
+        return false;
     }
 
     static void move_unit(ColUnit &u, double dx, double dy)
@@ -1813,6 +2431,7 @@ struct Layouter {
         LineBox &l = u.box->lines[static_cast<size_t>(u.line)];
         l.rect.x += dx; l.rect.y += dy; l.baseline += dy;
         for (TextRun &r : l.runs) { r.x += dx; r.baseline += dy; }
+        for (InlineFragment &f : l.inlines) { f.rect.x += dx; f.rect.y += dy; }
         for (LayoutBox *a : l.atoms) translate(*a, dx, dy);
     }
 
@@ -1837,6 +2456,8 @@ struct Layouter {
 
     /* children laid out by block_children: only these, when set (a multi-column segment) */
     const std::vector<ElementHandle> *block_subset = nullptr;
+    /* in a column set cut by nested spanners: which children of a cut block belong to it */
+    const std::unordered_map<ElementHandle, std::vector<ElementHandle>> *partial = nullptr;
 
     static bool is_spanner(const ComputedStyle &cs)
     {
@@ -1861,32 +2482,72 @@ struct Layouter {
         n = std::max(1, n);
         double colw = std::max(0.0, (cw - (n - 1) * gap) / n);
 
-        /* column-span: all splits the content into column sets with the spanners between them */
-        std::vector<ElementHandle> nodes;
-        bool spanners = false;
-        each_node(el, [&](ElementHandle k) {
-            nodes.push_back(k);
-            if (!host.is_text(k)) if (const ComputedStyle *ks = style_of(k); ks && is_spanner(*ks)) spanners = true;
-        });
-        if (!spanners || !has_block_child(el)) return column_set(b, el, s, cx, cw, flow, explicit_h, n, colw, gap, nullptr);
+        /* column-span: all splits the content into column sets with the spanners between them. A spanner may sit
+           deeper, in blocks that do not start a formatting context of their own: those blocks are cut, each piece
+           holding the children on its side of the spanner (their borders and padding repeat on each piece). */
+        struct Segment {
+            ElementHandle spanner = nullptr;
+            std::vector<ElementHandle> top;
+            std::unordered_map<ElementHandle, std::vector<ElementHandle>> part;
+        };
+        std::function<bool(ElementHandle)> holds_spanner = [&](ElementHandle k) {
+            if (host.is_text(k)) return false;
+            const ComputedStyle *ks = style_of(k);
+            if (!ks || display_of(*ks) != Disp::Block || out_of_flow(*ks) || float_side(*ks) || establishes_bfc(*ks)) return false;
+            bool found = false;
+            each_node(k, [&](ElementHandle c) {
+                if (found || host.is_text(c)) return;
+                const ComputedStyle *cs = style_of(c);
+                if (cs && (is_spanner(*cs) || holds_spanner(c))) found = true;
+            });
+            return found;
+        };
+        std::vector<Segment> segs(1);
+        std::vector<ElementHandle> path; /* the cut blocks around the current position */
+        auto place = [&](ElementHandle node) {
+            Segment &sg = segs.back();
+            for (size_t d = 0; d <= path.size(); d++) {
+                std::vector<ElementHandle> &list = d == 0 ? sg.top : sg.part[path[d - 1]];
+                ElementHandle item = d < path.size() ? path[d] : node;
+                if (d == path.size() || list.empty() || list.back() != item) list.push_back(item);
+            }
+        };
+        std::function<void(ElementHandle)> walk = [&](ElementHandle parent) {
+            each_node(parent, [&](ElementHandle k) {
+                const ComputedStyle *ks = host.is_text(k) ? nullptr : style_of(k);
+                if (ks && is_spanner(*ks)) {
+                    Segment sp;
+                    sp.spanner = k;
+                    segs.push_back(std::move(sp));
+                    segs.emplace_back();
+                    return;
+                }
+                if (ks && holds_spanner(k)) {
+                    path.push_back(k);
+                    walk(k);
+                    path.pop_back();
+                    return;
+                }
+                place(k);
+            });
+        };
+        walk(el);
+        if (segs.size() == 1) return column_set(b, el, s, cx, cw, flow, explicit_h, n, colw, gap, nullptr);
 
         bool had = false;
-        std::vector<ElementHandle> run;
-        auto flush = [&] {
-            if (run.empty()) return;
-            had = column_set(b, el, s, cx, cw, flow, kNaN, n, colw, gap, &run) || had;
-            run.clear();
-        };
-        for (ElementHandle k : nodes) {
-            const ComputedStyle *ks = host.is_text(k) ? nullptr : style_of(k);
-            if (!ks || !is_spanner(*ks)) { run.push_back(k); continue; }
-            flush();
-            auto child = std::make_unique<LayoutBox>();
-            block(*child, k, *ks, cw, kNaN, cx, flow, true, false, false);
-            b.children.push_back(std::move(child));
-            had = true;
+        for (Segment &sg : segs) {
+            if (sg.spanner) {
+                auto child = std::make_unique<LayoutBox>();
+                block(*child, sg.spanner, *style_of(sg.spanner), cw, kNaN, cx, flow, true, false, false);
+                b.children.push_back(std::move(child));
+                had = true;
+                continue;
+            }
+            if (sg.top.empty()) continue;
+            partial = &sg.part;
+            had = column_set(b, el, s, cx, cw, flow, kNaN, n, colw, gap, &sg.top) || had;
+            partial = nullptr;
         }
-        flush();
         flow.resolve();
         return had;
     }
@@ -1910,6 +2571,7 @@ struct Layouter {
 
         std::vector<ColUnit> units;
         bool pending = false;
+        split_lines_taller_than = std::isnan(explicit_h) ? kInf : explicit_h;
         if (subset)
             for (size_t k = first_child; k < b.children.size(); k++) col_units(*b.children[k], units, pending);
         else
@@ -1948,10 +2610,13 @@ struct Layouter {
             return int(starts.size()) + 1;
         };
         double h;
-        if (!std::isnan(explicit_h)) {
+        /* column-fill: balance (the initial value) balances a box with a height too, within that height */
+        bool balance = !is_kw(s.get(P::ColumnFill), V::Auto);
+        if (!std::isnan(explicit_h) && (!balance || columns_for(explicit_h) > n)) {
             h = explicit_h;
         } else {
             double lo = tallest, hi = std::max(total, tallest);
+            if (!std::isnan(explicit_h)) { hi = std::min(hi, explicit_h); lo = std::min(lo, hi); }
             for (int i = 0; i < 40 && hi - lo > 0.01; i++) {
                 double mid = (lo + hi) / 2;
                 /* balancing: the shortest height that fits, and keeps orphans and widows if any height can */
@@ -1970,7 +2635,7 @@ struct Layouter {
             double ut = u.top;
             double dx = col * (colw + gap);
             double dy = top - start;
-            move_unit(u, dx, dy);
+            move_unit_at(units, k, dx, dy);
             col_h_used = std::max(col_h_used, ut + dy + (u.bottom - u.top) - top);
         }
         int used = col + 1;
@@ -1998,12 +2663,24 @@ struct Layouter {
     }
 
     /* block-level children, with anonymous boxes around the inline runs between them */
+    /* generated content an anonymous run of inline content starts or ends with: the owner's inline ::before /
+       ::after when it also has block children */
+    ElementHandle run_before = nullptr, run_after = nullptr;
+    bool in_pseudo_box = false;
+
     bool block_children(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cx, double cw, double cbh, Flow &flow)
     {
         std::vector<ElementHandle> run;
         bool any = false;
+        const std::vector<ElementHandle> *subset = block_subset;
+        if (!subset && partial)
+            if (auto it = partial->find(el); it != partial->end()) subset = &it->second;
+        /* ::before and ::after (not for a column set's slice of the children) */
+        const ComputedStyle *pb = subset ? nullptr : pseudo_of(el, StyledPseudo::Before);
+        const ComputedStyle *pa = subset ? nullptr : pseudo_of(el, StyledPseudo::After);
+        bool before_inline = pb && display_of(*pb) != Disp::Block, after_inline = false;
         auto flush = [&] {
-            bool visible = false;
+            bool visible = before_inline || after_inline;
             for (ElementHandle n : run) {
                 if (!host.is_text(n)) { visible = true; break; }
                 for (char c : host.text(n))
@@ -2019,6 +2696,9 @@ struct Layouter {
                 anon->border.x = cx;
                 anon->border.w = cw;
                 flow.pending.push_back(anon.get());
+                if (before_inline) run_before = el;
+                if (after_inline) run_after = el;
+                before_inline = after_inline = false;
                 inline_content(*anon, el, s, cx, cw, flow, &run);
                 double top = anon->border.y;
                 (void)top;
@@ -2028,8 +2708,15 @@ struct Layouter {
             }
             run.clear();
         };
-        const std::vector<ElementHandle> *subset = block_subset;
         block_subset = nullptr; /* for this box only, not its children */
+        auto pseudo_box = [&](StyledPseudo which, const ComputedStyle &ps) {
+            bool saved = in_pseudo_box;
+            in_pseudo_box = true;
+            pseudo_block(b, el, which, ps, cx, cw, cbh, flow);
+            in_pseudo_box = saved;
+            any = true;
+        };
+        if (pb && !before_inline) pseudo_box(StyledPseudo::Before, *pb);
         auto visit = [&](auto &&f) {
             if (subset) for (ElementHandle n : *subset) f(n);
             else each_node(el, f);
@@ -2038,6 +2725,14 @@ struct Layouter {
             const ComputedStyle *cs = host.is_text(n) ? nullptr : style_of(n);
             if (cs && display_of(*cs) != Disp::None && out_of_flow(*cs)) {
                 add_abs(n, *cs, cx, flow.cursor + flow.acc.value());
+            } else if (cs && vdepth > 0 && !vertical_mode(*vorig(cs)) && display_of(*cs) == Disp::Block && !out_of_flow(*cs) && !float_side(*cs)) {
+                flush(); /* an orthogonal flow: a placeholder in the vertical box's flow */
+                flow.resolve();
+                auto ph = orthogonal_box(n, *cs);
+                translate(*ph, cx, flow.cursor);
+                flow.cursor += ph->border.h;
+                b.children.push_back(std::move(ph));
+                any = true;
             } else if (cs && display_of(*cs) == Disp::Block && !out_of_flow(*cs) && !float_side(*cs)) {
                 flush();
                 bool child_bfc = establishes_bfc(*cs);
@@ -2053,7 +2748,9 @@ struct Layouter {
                 run.push_back(n);
             }
         });
+        if (pa && display_of(*pa) != Disp::Block) after_inline = true;
         flush();
+        if (pa && display_of(*pa) == Disp::Block) pseudo_box(StyledPseudo::After, *pa);
         return any;
     }
 
@@ -3195,6 +3892,81 @@ struct Layouter {
             it.box = std::move(box);
         };
 
+        if (is_lanes(s) && is_kw(s.get(P::GridTemplateColumns), V::None) && !is_kw(s.get(P::GridTemplateRows), V::None)) {
+            /* row lanes ("brick"): the rows are the lanes and items stack along them from the inline start,
+               each in the lanes where it can sit furthest to the start (ties within fit-tolerance: the first) */
+            GAxis &lanes = g.ax[0];
+            size_t nl = lanes.explicit_n ? lanes.explicit_n : lanes.tracks.size();
+            if (nl == 0) return false;
+            lanes.tracks.resize(nl);
+            lanes.names.resize(nl + 1);
+            double tol = s.font_px();
+            {
+                const Value &ft = s.get(P::FitTolerance);
+                double v;
+                if (!is_kw(ft, V::Normal) && eval_math(ft, cw, v) && !std::isnan(v)) tol = std::max(0.0, v);
+            }
+            /* each item at its fit-content width; its height feeds every lane it could land in */
+            std::vector<double> item_w(g.items.size());
+            Grid sizing;
+            sizing.ax[0] = lanes;
+            for (size_t k = 0; k < g.items.size(); k++) {
+                GItem &it = g.items[k];
+                it.span[0] = std::max(1, std::min<int>(it.span[0], int(nl)));
+                if (it.def[0]) it.start[0] = std::max(0, std::min<int>(it.start[0], int(nl) - it.span[0]));
+                Intr in = outer_intrinsic(it.el, *it.st);
+                item_w[k] = std::min(in.max, cw);
+                layout_item(it, item_w[k], 0, false, false);
+                double h = it.box->margin_box().h;
+                for (size_t st = 0; st + size_t(it.span[0]) <= nl; st++) {
+                    if (it.def[0] && st != size_t(it.start[0])) continue;
+                    GItem c;
+                    c.start[0] = int(st);
+                    c.span[0] = it.span[0];
+                    c.minc[0] = c.maxc[0] = h;
+                    sizing.items.push_back(std::move(c));
+                }
+            }
+            size_tracks(sizing, 0, cbh, stretches(acv));
+            lanes.size = sizing.ax[0].size;
+            position_tracks(lanes, cbh, acv);
+            double cgap = g.ax[1].gap;
+            std::vector<double> run(nl, 0.0); /* each lane's filled width, from the content start */
+            for (size_t k = 0; k < g.items.size(); k++) {
+                GItem &it = g.items[k];
+                int span = it.span[0];
+                auto start_of = [&](size_t st) {
+                    double x = 0;
+                    for (int j = 0; j < span; j++) x = std::max(x, run[st + size_t(j)]);
+                    return x;
+                };
+                size_t start = 0;
+                if (it.def[0]) {
+                    start = size_t(it.start[0]);
+                } else {
+                    double best = kInf;
+                    for (size_t st = 0; st + size_t(span) <= nl; st++) best = std::min(best, start_of(st));
+                    for (size_t st = 0; st + size_t(span) <= nl; st++)
+                        if (start_of(st) <= best + tol) { start = st; break; }
+                }
+                double ah = span_size(lanes, int(start), span);
+                bool bs;
+                V ba = block_mode(it, bs);
+                layout_item(it, item_w[k], ah, bs, false);
+                LayoutBox &bx = *it.box;
+                Rect mb = bx.margin_box();
+                double dy = ba == V::Center ? (ah - mb.h) / 2 : (ba == V::End || ba == V::FlexEnd) ? ah - mb.h : 0;
+                double x = start_of(start);
+                translate(bx, cx + x - mb.x, top + lanes.pos[start] + std::max(0.0, dy) - mb.y);
+                for (int j = 0; j < span; j++) run[start + size_t(j)] = x + mb.w + cgap;
+                b.children.push_back(std::move(it.box));
+            }
+            double end = 0;
+            for (size_t k = 0; k < nl; k++) end = std::max(end, lanes.pos[k] + lanes.size[k]);
+            flow.cursor = top + end;
+            return true;
+        }
+
         if (is_lanes(s)) {
             /* grid lanes: each item goes to the lanes where it can sit highest; lanes within fit-tolerance
                of the best count as tied, and the first of them wins (css-grid-3) */
@@ -3244,12 +4016,34 @@ struct Layouter {
             return true;
         }
 
-        /* rows: measure the items at their column widths */
-        for (GItem &it : g.items) {
+        /* rows: measure the items at their column widths; items baseline-aligned in a row need room above
+           and below the row's shared baseline (css-align-3 9.3) */
+        std::map<int, std::pair<double, double>> base_extent; /* row -> largest ascent, descent */
+        std::vector<std::pair<double, double>> item_base(g.items.size(), { -1, 0 });
+        for (size_t k = 0; k < g.items.size(); k++) {
+            GItem &it = g.items[k];
             layout_item(it, span_size(g.ax[1], it.start[1], it.span[1]), 0, false, false);
             Rect mb = it.box->margin_box();
             it.minc[0] = it.maxc[0] = mb.h;
+            const Value &as = it.st->get(P::AlignSelf);
+            bool vm = is_kw(it.st->get(P::MarginTop), V::Auto) || is_kw(it.st->get(P::MarginBottom), V::Auto);
+            if (it.span[0] != 1 || vm || vertical_mode(*it.st) ||
+                !is_baseline_value(as.kind == ValueKind::Keyword && as.id == V::Auto ? s.get(P::AlignItems) : as))
+                continue;
+            double base;
+            const ComputedStyle *bst;
+            ElementHandle bn;
+            double above = first_baseline(*it.box, base, bst, bn) ? base - mb.y : it.box->border.bottom() - mb.y;
+            item_base[k] = { above, mb.h - above };
+            auto &e = base_extent[it.start[0]];
+            e.first = std::max(e.first, above);
+            e.second = std::max(e.second, mb.h - above);
         }
+        for (size_t k = 0; k < g.items.size(); k++)
+            if (item_base[k].first >= 0) {
+                auto &e = base_extent[g.items[k].start[0]];
+                g.items[k].minc[0] = g.items[k].maxc[0] = e.first + e.second;
+            }
         size_tracks(g, 0, cbh, stretches(acv));
         position_tracks(g.ax[1], cw, jcv);
         position_tracks(g.ax[0], cbh, acv);
@@ -3719,55 +4513,102 @@ struct Layouter {
     struct Placed { Item item; double x; };
 
     /* UAX #9 on one line: resolve each item's level and put the items in visual order (L2) */
-    void reorder_bidi(std::vector<Placed> &line, bool para_rtl)
+    /* unicode-bidi of an inline box as the explicit bidi classes its start and end stand for */
+    static void bidi_controls(const ComputedStyle &st, bool open, std::vector<BidiClass> &out)
+    {
+        const Value &ub = st.get(P::UnicodeBidi);
+        if (ub.kind != ValueKind::Keyword) return;
+        bool rtl = is_kw(st.get(P::Direction), V::Rtl);
+        switch (ub.id) {
+        case V::Isolate: out.push_back(open ? (rtl ? BidiClass::RLI : BidiClass::LRI) : BidiClass::PDI); break;
+        case V::Embed: out.push_back(open ? (rtl ? BidiClass::RLE : BidiClass::LRE) : BidiClass::PDF); break;
+        case V::BidiOverride: out.push_back(open ? (rtl ? BidiClass::RLO : BidiClass::LRO) : BidiClass::PDF); break;
+        case V::IsolateOverride:
+            if (open) { out.push_back(rtl ? BidiClass::RLI : BidiClass::LRI); out.push_back(rtl ? BidiClass::RLO : BidiClass::LRO); }
+            else { out.push_back(BidiClass::PDF); out.push_back(BidiClass::PDI); }
+            break;
+        case V::Plaintext: out.push_back(open ? BidiClass::FSI : BidiClass::PDI); break;
+        default: break;
+        }
+    }
+
+    /* `carried`: inline boxes open since an earlier line (their start's controls lead this line) */
+    void reorder_bidi(std::vector<Placed> &line, bool para_rtl, const std::vector<Item> &carried)
     {
         bool any = para_rtl;
+        for (const Item &o : carried) if (o.style && !is_kw(o.style->get(P::UnicodeBidi), V::Normal)) any = true;
         for (const Placed &p : line) {
+            if (p.item.kind == Item::Open && p.item.style && !is_kw(p.item.style->get(P::UnicodeBidi), V::Normal)) any = true;
             if (p.item.kind != Item::Word) continue;
             std::vector<std::pair<size_t, uint32_t>> cps;
             code_points(p.item.text, cps);
-            for (auto &c : cps) if (bidi_is_rtl_char(c.second)) { any = true; break; }
+            for (auto &c : cps) if (bidi_is_rtl_char(c.second) || (c.second >= 0x202A && c.second <= 0x202E) || (c.second >= 0x2066 && c.second <= 0x2069)) { any = true; break; }
             if (any) break;
         }
-        for (const Placed &p : line)
-            if (p.item.style && is_kw(p.item.style->get(P::UnicodeBidi), V::BidiOverride)) any = true;
         if (!any || line.empty()) return;
         std::vector<BidiClass> classes;
+        std::vector<uint32_t> chars; /* the code point of each class, 0 for item boundaries */
         std::vector<size_t> first(line.size()), count(line.size());
+        std::vector<std::vector<std::pair<size_t, uint32_t>>> word_cps(line.size());
         bool plaintext = false;
         BidiClass seen = BidiClass::ON;
+        for (const Item &o : carried) if (o.style) bidi_controls(*o.style, true, classes);
         for (size_t k = 0; k < line.size(); k++) {
             const Item &it = line[k].item;
             first[k] = classes.size();
             if (it.kind == Item::Word) {
-                std::vector<std::pair<size_t, uint32_t>> cps;
-                code_points(it.text, cps);
-                bool over = it.style && (is_kw(it.style->get(P::UnicodeBidi), V::BidiOverride) || is_kw(it.style->get(P::UnicodeBidi), V::IsolateOverride));
-                bool orl = it.style && is_kw(it.style->get(P::Direction), V::Rtl);
-                for (auto &c : cps) {
-                    BidiClass bc = over ? (orl ? BidiClass::R : BidiClass::L) : bidi_class(c.second);
+                code_points(it.text, word_cps[k]);
+                for (auto &c : word_cps[k]) {
+                    BidiClass bc = bidi_class(c.second);
                     if (seen == BidiClass::ON && (bc == BidiClass::L || bc == BidiClass::R || bc == BidiClass::AL)) seen = bc;
+                    chars.resize(classes.size(), 0);
+                    chars.push_back(c.second);
                     classes.push_back(bc);
                 }
                 if (it.style && is_kw(it.style->get(P::UnicodeBidi), V::Plaintext)) plaintext = true;
             } else if (it.kind == Item::Space) classes.push_back(BidiClass::WS);
-            else classes.push_back(BidiClass::ON);
+            else if ((it.kind == Item::Open || it.kind == Item::Close) && it.style) {
+                bidi_controls(*it.style, it.kind == Item::Open, classes);
+                if (classes.size() == first[k]) classes.push_back(BidiClass::BN);
+            } else classes.push_back(BidiClass::ON);
             count[k] = classes.size() - first[k];
         }
         uint8_t base = para_rtl ? 1 : 0;
         if (plaintext && seen != BidiClass::ON) base = seen == BidiClass::L ? 0 : 1;
-        std::vector<uint8_t> lv = bidi_levels(classes, base);
-        std::vector<uint8_t> item_level(line.size(), base);
+        chars.resize(classes.size(), 0);
+        std::vector<uint8_t> lv = bidi_levels(classes, base, &chars);
+        /* a word whose characters resolve to different levels splits there (an isolate or a direction change
+           inside a word) */
+        std::vector<Placed> split;
+        std::vector<uint8_t> item_level;
+        split.reserve(line.size());
         for (size_t k = 0; k < line.size(); k++) {
-            if (count[k] == 0) continue;
-            size_t pick = first[k];
-            for (size_t j = first[k]; j < first[k] + count[k]; j++) {
-                BidiClass c = classes[j];
-                if (c == BidiClass::L || c == BidiClass::R || c == BidiClass::AL || c == BidiClass::EN || c == BidiClass::AN) { pick = j; break; }
+            Placed &p = line[k];
+            if (count[k] == 0) { split.push_back(p); item_level.push_back(base); continue; }
+            if (p.item.kind != Item::Word) {
+                split.push_back(p);
+                item_level.push_back(lv[first[k]]);
+                split.back().item.level = item_level.back();
+                continue;
             }
-            item_level[k] = lv[pick];
-            line[k].item.level = lv[pick];
+            const auto &cps = word_cps[k];
+            size_t piece = 0;
+            for (size_t j = 1; j <= cps.size(); j++) {
+                if (j < cps.size() && lv[first[k] + j] == lv[first[k] + piece]) continue;
+                size_t b0 = cps[piece].first, b1 = j < cps.size() ? cps[j].first : p.item.text.size();
+                Placed q = p;
+                if (piece != 0 || j != cps.size()) {
+                    q.item.text = p.item.text.substr(b0, b1 - b0);
+                    q.item.width = host.measure_text(q.item.text, *p.item.style);
+                    if (piece) q.item.glue = true;
+                }
+                q.item.level = lv[first[k] + piece];
+                split.push_back(std::move(q));
+                item_level.push_back(lv[first[k] + piece]);
+                piece = j;
+            }
         }
+        line = std::move(split);
         std::vector<size_t> order = bidi_visual_order(item_level);
         std::vector<Placed> out;
         out.reserve(line.size());
@@ -3787,11 +4628,22 @@ struct Layouter {
         Collect c;
         c.atom_avail = cw;
         static_x = cx; static_y = flow.cursor + flow.acc.value();
-        if (nodes) for (ElementHandle n : *nodes) collect_node(c, n, el, s);
-        else {
+        /* taken before collecting: atoms laid out while collecting must not see them */
+        const std::string *fill = pseudo_fill;
+        ElementHandle before = run_before, after = run_after;
+        pseudo_fill = nullptr;
+        run_before = run_after = nullptr;
+        if (fill) {
+            if (!fill->empty()) add_text(c, *fill, s, el);
+        } else if (nodes) {
+            if (before) generated(c, before, StyledPseudo::Before);
+            for (ElementHandle n : *nodes) collect_node(c, n, el, s);
+            if (after) generated(c, after, StyledPseudo::After);
+        } else {
             if (el && !b.anonymous && is_kw(s.get(P::Display), V::ListItem) && is_kw(s.get(P::ListStylePosition), V::Inside)) {
-                std::string mt = marker_text(s.get(P::ListStyleType), list_ordinal(el));
-                if (!mt.empty()) add_text(c, mt, s, el);
+                const ComputedStyle *mst = &s;
+                std::string mt = marker_for(el, s, mst);
+                if (!mt.empty()) add_text(c, mt, *mst, el);
             }
             generated(c, el, StyledPseudo::Before);
             each_node(el, [&](ElementHandle n) { collect_node(c, n, el, s); });
@@ -3807,13 +4659,27 @@ struct Layouter {
         double strut_below = sm.descent + (sl - (sm.ascent + sm.descent)) / 2;
         bool rtl = is_kw(s.get(P::Direction), V::Rtl);
         const Value &ta = s.get(P::TextAlign);
-        double align = 0; /* 0 start/left, 1 center, 2 end/right */
-        if (ta.kind == ValueKind::Keyword) {
-            if (ta.id == V::Center) align = 1;
-            else if (ta.id == V::Right) align = 2;
-            else if (ta.id == V::End) align = rtl ? 0 : 2;
-            else if (ta.id == V::Start) align = rtl ? 2 : 0;
+        /* 0 start/left, 1 center, 2 end/right, 3 justify (spread over the spaces) */
+        auto align_of_kw = [&](V id, double dflt) -> double {
+            switch (id) {
+            case V::Center: return 1;
+            case V::Right: return 2;
+            case V::Left: return 0;
+            case V::End: return rtl ? 0 : 2;
+            case V::Start: return rtl ? 2 : 0;
+            case V::Justify: return 3;
+            default: return dflt;
+            }
+        };
+        double align = ta.kind == ValueKind::Keyword ? align_of_kw(ta.id, 0) : 0;
+        /* the last line, and a line before a forced break: text-align-last (auto: like text-align, but start for justify) */
+        double align_last = align == 3 ? 0 : align;
+        {
+            const Value &tl = s.get(P::TextAlignLast);
+            if (tl.kind == ValueKind::Keyword && tl.id != V::Auto) align_last = align_of_kw(tl.id, align_last);
         }
+        if (is_kw(s.get(P::TextJustify), V::None)) { if (align == 3) align = 0; if (align_last == 3) align_last = 0; }
+        bool soft_break = false; /* the line being finished ends where it wrapped */
         double indent = 0;
         eval_math(s.get(P::TextIndent), cw, indent);
 
@@ -3838,6 +4704,7 @@ struct Layouter {
         };
         refit();
 
+        std::vector<Item> open_inlines; /* inline boxes still open at the end of the last line */
         auto finish = [&](bool force_empty) {
             while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
             if (line.empty() && !force_empty) return;
@@ -3872,12 +4739,37 @@ struct Layouter {
                     double need = ge[k].a + ge[k].b;
                     if (need > above + below) { if (pass == 1) below = need - above; else above = need - below; }
                 }
-            reorder_bidi(line, rtl);
+            reorder_bidi(line, rtl, open_inlines);
             flow.resolve();
             double used = x;
-            double off = align == 1 ? (lw - used) / 2 : align == 2 ? lw - used : 0;
-            if (off < 0 || (align != 0 && used > lw)) off = 0;
-            if (rtl && align == 0) off = 0;
+            double a = soft_break ? align : align_last;
+            soft_break = false;
+            bool justified = false;
+            if (a == 3) {
+                /* justify: the free space goes to the spaces between words */
+                size_t gaps = 0;
+                bool seen = false;
+                for (const Placed &p : line) {
+                    if (p.item.kind == Item::Space && seen) gaps++;
+                    if (p.item.kind == Item::Word || p.item.kind == Item::Atom) seen = true;
+                }
+                double free = lw - used;
+                if (gaps > 0 && free > 0) {
+                    double extra = free / double(gaps), shift = 0;
+                    seen = false;
+                    for (Placed &p : line) {
+                        p.x += shift;
+                        if (p.item.kind == Item::Space && seen) { p.item.width += extra; shift += extra; }
+                        if (p.item.kind == Item::Word || p.item.kind == Item::Atom) seen = true;
+                    }
+                    used = lw;
+                    justified = true;
+                }
+                a = 0;
+            }
+            double off = a == 1 ? (lw - used) / 2 : a == 2 ? lw - used : 0;
+            if (off < 0 || (a != 0 && used > lw)) off = 0;
+            if (rtl && a == 0) off = 0;
             LineBox lb;
             lb.rect = { cx + lx, flow.cursor, lw, above + below };
             lb.baseline = flow.cursor + above;
@@ -3887,16 +4779,78 @@ struct Layouter {
                 for (GE &e : ge) if (e.g == i.group) return e.base - i.shift;
                 return lb.baseline - i.shift;
             };
+            /* inline boxes: a fragment per box on this line, from its Open (or the line start) to its Close (or the
+               line end); the border box sits around its font's ascent and descent at its baseline */
+            bool has_inline = false;
+            for (const Item &o : open_inlines) has_inline = has_inline || o.paints;
+            for (size_t k = 0; k < line.size() && !has_inline; k++) has_inline = line[k].item.kind == Item::Open && line[k].item.paints;
+            if (!has_inline) {
+                /* nothing to paint here: just keep track of which boxes stay open */
+                for (Placed &p : line) {
+                    if (p.item.kind == Item::Open) open_inlines.push_back(p.item);
+                    else if (p.item.kind == Item::Close && !open_inlines.empty()) open_inlines.pop_back();
+                }
+            } else {
+                auto fragment = [&](const Item &o, double x0, double x1, bool first, bool last) {
+                    const ComputedStyle &st = *o.style;
+                    FontMetrics m = metrics(st);
+                    auto len = [&](P p) { double v = px(st.get(p), 0); return std::max(0.0, v); };
+                    double top = base_of(o) - m.ascent - len(P::PaddingTop) - len(P::BorderTopWidth);
+                    double h = m.ascent + m.descent + len(P::PaddingTop) + len(P::PaddingBottom) + len(P::BorderTopWidth) + len(P::BorderBottomWidth);
+                    InlineFragment f;
+                    f.rect = { x0, top, std::max(0.0, x1 - x0), h };
+                    f.style = &st; f.node = o.node; f.first = first; f.last = last;
+                    if (is_kw(st.get(P::BoxDecorationBreak), V::Clone) || is_kw(st.get(P::WebkitBoxDecorationBreak), V::Clone))
+                        f.first = f.last = true; /* every fragment drawn whole */
+                    return f;
+                };
+                double line_x0 = cx + lx + off, line_x1 = cx + lx + off + used;
+                constexpr size_t kNone = SIZE_MAX; /* a box that paints nothing has no fragment */
+                std::vector<std::pair<Item, size_t>> stack; /* open boxes and their fragment's slot */
+                for (const Item &o : open_inlines) {
+                    stack.push_back({ o, o.paints ? lb.inlines.size() : kNone });
+                    if (o.paints) lb.inlines.push_back(fragment(o, line_x0, line_x0, false, false));
+                }
+                for (Placed &p : line) {
+                    const Item &i = p.item;
+                    double px_ = cx + lx + off + p.x;
+                    if (i.kind == Item::Open) {
+                        stack.push_back({ i, i.paints ? lb.inlines.size() : kNone });
+                        if (i.paints) {
+                            double ml = px(i.style->get(P::MarginLeft), 0);
+                            lb.inlines.push_back(fragment(i, px_ + ml, px_ + ml, true, false));
+                        }
+                    } else if (i.kind == Item::Close && !stack.empty()) {
+                        if (stack.back().second != kNone) {
+                            double mr = px(i.style->get(P::MarginRight), 0);
+                            InlineFragment &f = lb.inlines[stack.back().second];
+                            f.rect.w = std::max(0.0, px_ + i.width - mr - f.rect.x);
+                            f.last = true;
+                        }
+                        stack.pop_back();
+                    }
+                }
+                open_inlines.clear();
+                for (auto &[o, slot] : stack) { /* continues on the next line */
+                    if (slot != kNone) {
+                        InlineFragment &f = lb.inlines[slot];
+                        f.rect.w = std::max(0.0, line_x1 - f.rect.x);
+                    }
+                    open_inlines.push_back(o);
+                }
+            }
             TextRun *cur = nullptr;
             for (Placed &p : line) {
                 const Item &i = p.item;
                 double px_ = cx + lx + off + p.x;
+                if (justified && i.kind == Item::Space) { cur = nullptr; continue; } /* each word placed on its own */
                 if (i.kind == Item::Word || i.kind == Item::Space) {
                     bool odd = i.level % 2 == 1;
                     if (!cur || odd || cur->rtl || cur->style != i.style || cur->node != i.node || cur->deco != i.deco || cur->deco_style != i.deco_style ||
-                        std::fabs(cur->baseline - base_of(i)) > 1e-9) {
+                        std::fabs(cur->baseline - base_of(i)) > 1e-9 || cur->upright != i.upright || cur->combine || i.combine) {
                         TextRun r;
                         r.x = px_; r.style = i.style; r.node = i.node; r.baseline = base_of(i);
+                        r.upright = i.upright; r.combine = i.combine;
                         r.deco = i.deco; r.deco_style = i.deco_style; r.rtl = odd;
                         FontMetrics m = metrics(*i.style);
                         r.ascent = m.ascent; r.descent = m.descent;
@@ -3981,6 +4935,12 @@ struct Layouter {
                         line.resize(at);
                         for (Placed &p : carry) x -= p.item.width;
                         while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
+                        if (!line.empty() && line.back().item.kind == Item::Word && line.back().item.hyphen) {
+                            Item &h = line.back().item; /* broken at a soft hyphen: show it */
+                            h.text += "-";
+                            h.width = host.measure_text(h.text, *h.style);
+                        }
+                        soft_break = true;
                         finish(false);
                         x = line_start;
                         for (Placed &p : carry) { p.x = x; x += p.item.width; line.push_back(p); }
@@ -4002,6 +4962,7 @@ struct Layouter {
                     if (fit == 0) {
                         if (!line.empty() && line_has_content) { /* nothing fits here: start a fresh line first */
                             while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
+                            soft_break = true;
                             finish(false);
                             x = line_start;
                             continue;
@@ -4018,6 +4979,7 @@ struct Layouter {
                     line.push_back({ head, x });
                     x += head.width;
                     line_has_content = true;
+                    soft_break = true;
                     finish(false);
                     x = line_start;
                 }
@@ -4030,7 +4992,80 @@ struct Layouter {
         }
         if (!line.empty() || line_has_content) finish(false);
         place_deferred();
+
+        /* line-clamp (max-lines) / -webkit-line-clamp: only the first lines, the last of them ending in an ellipsis */
+        int clamp = 0;
+        {
+            const Value &ml = s.get(P::MaxLines), &wl = s.get(P::WebkitLineClamp);
+            if (ml.kind == ValueKind::Numeric && ml.number >= 1) clamp = int(ml.number);
+            else if (wl.kind == ValueKind::Numeric && wl.number >= 1) clamp = int(wl.number);
+        }
+        if (clamp > 0 && b.lines.size() > size_t(clamp)) {
+            b.lines.resize(size_t(clamp));
+            flow.cursor = b.lines.back().rect.bottom();
+            ellipsize(b.lines.back(), cx + cw, "\xE2\x80\xA6", s, true);
+        }
+        /* text-overflow: a line running past the end of a box that clips its overflow ends in an ellipsis (or the
+           given string) at the edge */
+        {
+            const Value &to = s.get(P::TextOverflow);
+            const Value &end = to.kind == ValueKind::List && to.items.size() == 2 ? to.items[1] : to;
+            std::string mark = is_kw(end, V::Ellipsis) ? "\xE2\x80\xA6" : end.kind == ValueKind::String ? end.text : "";
+            const Value &ox = s.get(P::OverflowX);
+            if (!mark.empty() && !(ox.kind == ValueKind::Keyword && ox.id == V::Visible))
+                for (LineBox &l : b.lines) ellipsize(l, cx + cw, mark, s, false);
+        }
         return !b.lines.empty();
+    }
+
+    /* cuts a line's content to end before `limit` followed by `mark` (always, with `force`; else only when the
+       content runs past the limit). Left-to-right lines. */
+    void ellipsize(LineBox &l, double limit, const std::string &mark, const ComputedStyle &s, bool force)
+    {
+        double end = l.rect.x;
+        for (const TextRun &r : l.runs) end = std::max(end, r.x + r.width);
+        for (const LayoutBox *a : l.atoms) end = std::max(end, a->margin_box().right());
+        if (!force && end <= limit + 0.01) return;
+        const ComputedStyle &ms = l.runs.empty() ? s : *l.runs.back().style;
+        double mw = host.measure_text(mark, ms);
+        double room = force && end + mw <= limit ? end : limit - mw;
+        std::vector<TextRun> kept;
+        double x_end = l.rect.x;
+        for (TextRun &r : l.runs) {
+            if (r.x >= room - 0.01) break;
+            if (r.x + r.width > room + 0.01) {
+                std::vector<std::pair<size_t, uint32_t>> cps;
+                code_points(r.text, cps);
+                size_t keep = 0;
+                double w = 0;
+                for (size_t k = 1; k <= cps.size(); k++) {
+                    size_t e = k < cps.size() ? cps[k].first : r.text.size();
+                    double pw = host.measure_text(std::string_view(r.text).substr(0, e), *r.style);
+                    if (r.x + pw > room + 0.01) break;
+                    keep = e; w = pw;
+                }
+                if (keep == 0) break;
+                r.text.resize(keep);
+                r.width = w;
+            }
+            x_end = r.x + r.width;
+            kept.push_back(r);
+        }
+        l.runs = std::move(kept);
+        std::vector<LayoutBox *> atoms;
+        for (LayoutBox *a : l.atoms)
+            if (a->margin_box().right() <= room + 0.01) { atoms.push_back(a); x_end = std::max(x_end, a->margin_box().right()); }
+        l.atoms = std::move(atoms);
+        TextRun m;
+        m.text = mark;
+        m.x = x_end;
+        m.width = mw;
+        m.baseline = l.baseline;
+        m.style = &ms;
+        m.node = l.runs.empty() ? nullptr : l.runs.back().node;
+        FontMetrics fm = metrics(ms);
+        m.ascent = fm.ascent; m.descent = fm.descent;
+        l.runs.push_back(std::move(m));
     }
 };
 
@@ -4127,6 +5162,437 @@ std::unique_ptr<LayoutBox> layout_document(const LayoutHost &host, const StyleEn
     L.flush_abs(*box, icb, initial);
     L.flush_abs(*box, L.fixed_list, initial);
     return box;
+}
+
+namespace {
+
+/* a deep copy of a laid-out box tree (its inline-blocks and floats remapped to the copies) */
+std::unique_ptr<LayoutBox> clone_box(const LayoutBox &b)
+{
+    auto c = std::make_unique<LayoutBox>();
+    c->node = b.node; c->style = b.style; c->anonymous = b.anonymous; c->inline_block = b.inline_block;
+    c->has_marker = b.has_marker; c->marker = b.marker; c->sticky = b.sticky; c->column_rules = b.column_rules;
+    c->replaced = b.replaced; c->image = b.image; c->border = b.border;
+    c->natural_w = b.natural_w; c->natural_h = b.natural_h; c->margin = b.margin; c->border_width = b.border_width;
+    c->padding = b.padding;
+    for (int i = 0; i < 4; i++) { c->border_src_side[i] = b.border_src_side[i]; c->border_src[i] = b.border_src[i]; }
+    std::unordered_map<const LayoutBox *, LayoutBox *> map;
+    for (const auto &a : b.atoms) {
+        auto ca = clone_box(*a);
+        map[a.get()] = ca.get();
+        c->atoms.push_back(std::move(ca));
+    }
+    for (const auto &ch : b.children) c->children.push_back(clone_box(*ch));
+    auto remap = [&](LayoutBox *x) { auto it = map.find(x); return it == map.end() ? x : it->second; };
+    c->lines = b.lines;
+    for (LineBox &l : c->lines)
+        for (LayoutBox *&a : l.atoms) a = remap(a);
+    for (LayoutBox *f : b.floats) c->floats.push_back(remap(f));
+    return c;
+}
+
+/* a margin box's content as text: strings, counter(page), counter(pages) (other counters read 0) */
+std::string margin_text(Layouter &L, const ComputedStyle &s, int page, int pages)
+{
+    const Value &cv = s.get(P::Content);
+    L.counter_stack = { { "page", page }, { "pages", pages } };
+    if (cv.kind == ValueKind::List) return L.eval_content(L.doc_root, cv);
+    Value list = Value::list(ValueKind::List, { cv });
+    return L.eval_content(L.doc_root, list);
+}
+
+bool generates(const ComputedStyle &s)
+{
+    const Value &c = s.get(P::Content);
+    return !(c.kind == ValueKind::Keyword && (c.id == V::None || c.id == V::Normal));
+}
+
+struct MarginContent {
+    MarginBox kind;
+    const ComputedStyle *style = nullptr;
+    std::string text;
+    Edges pad, bord;
+    double line_h = 0;
+    FontMetrics fm;
+};
+
+/* greedy lines of words at width w (each line at least one word) */
+std::vector<std::string> wrap_words(const LayoutHost &host, const ComputedStyle &s, const std::string &text, double w)
+{
+    std::vector<std::string> words, lines;
+    size_t i = 0;
+    while (i < text.size()) {
+        while (i < text.size() && text[i] == ' ') i++;
+        size_t st = i;
+        while (i < text.size() && text[i] != ' ') i++;
+        if (i > st) words.push_back(text.substr(st, i - st));
+    }
+    std::string cur;
+    for (const std::string &word : words) {
+        std::string trial = cur.empty() ? word : cur + " " + word;
+        if (!cur.empty() && host.measure_text(trial, s) > w + 1e-6) { lines.push_back(cur); cur = word; }
+        else cur = trial;
+    }
+    if (!cur.empty()) lines.push_back(cur);
+    return lines;
+}
+
+double edge_px(const ComputedStyle &s, P p)
+{
+    double v = 0;
+    return resolve_length(s.get(p), 0, v) ? v : 0;
+}
+
+/* lays a generated margin box out in rect r (its outer box) */
+std::unique_ptr<LayoutBox> margin_box(const LayoutHost &host, const MarginContent &m, const Rect &r)
+{
+    auto b = std::make_unique<LayoutBox>();
+    b->style = m.style;
+    b->anonymous = true;
+    b->border = r;
+    b->padding = m.pad;
+    b->border_width = m.bord;
+    Rect c = b->content();
+    std::vector<std::string> lines = wrap_words(host, *m.style, m.text, c.w);
+    double total = m.line_h * double(lines.size());
+    const Value &va = m.style->get(P::VerticalAlign);
+    double y = c.y;
+    if (is_kw(va, V::Middle)) y = c.y + (c.h - total) / 2;
+    else if (is_kw(va, V::Bottom)) y = c.bottom() - total;
+    const Value &ta = m.style->get(P::TextAlign);
+    bool rtl = is_kw(m.style->get(P::Direction), V::Rtl);
+    for (const std::string &text : lines) {
+        double w = host.measure_text(text, *m.style);
+        double x = c.x;
+        if (is_kw(ta, V::Center)) x = c.x + (c.w - w) / 2;
+        else if (is_kw(ta, V::Right) || (is_kw(ta, V::End) && !rtl) || ((is_kw(ta, V::Start) && rtl))) x = c.right() - w;
+        LineBox l;
+        l.rect = { c.x, y, c.w, m.line_h };
+        double half = (m.line_h - (m.fm.ascent + m.fm.descent)) / 2;
+        l.baseline = y + half + m.fm.ascent;
+        TextRun run;
+        run.text = text;
+        run.x = x;
+        run.width = w;
+        run.baseline = l.baseline;
+        run.ascent = m.fm.ascent;
+        run.descent = m.fm.descent;
+        run.style = m.style;
+        run.rtl = rtl;
+        run.deco = decoration_mask(*m.style);
+        if (run.deco) run.deco_style = m.style;
+        l.runs.push_back(std::move(run));
+        b->lines.push_back(std::move(l));
+        y += m.line_h;
+    }
+    return b;
+}
+
+/* the page box and its margin boxes (css-page-3 5.3) */
+void build_page_box(Layouter &L, Page &page, const PageContext &pc, int pages)
+{
+    const LayoutHost &host = L.host;
+    auto box = std::make_unique<LayoutBox>();
+    box->style = page.style.get();
+    box->anonymous = true;
+    box->border = page.rect;
+    page.margin_boxes.fill(nullptr);
+    std::array<MarginContent, kMarginBoxCount> content;
+    std::array<bool, kMarginBoxCount> gen {};
+    for (size_t i = 0; i < kMarginBoxCount; i++) {
+        const ComputedStyle *s = page.margin_styles[i].get();
+        if (!s || !generates(*s)) continue;
+        MarginContent &m = content[i];
+        m.kind = MarginBox(i);
+        m.style = s;
+        m.text = margin_text(L, *s, int(page.counter), pages);
+        m.pad = { edge_px(*s, P::PaddingTop), edge_px(*s, P::PaddingRight), edge_px(*s, P::PaddingBottom), edge_px(*s, P::PaddingLeft) };
+        auto bw = [&](P style, P width) {
+            const Value &st = s->get(style);
+            return st.kind == ValueKind::Keyword && (st.id == V::None || st.id == V::Hidden) ? 0.0 : edge_px(*s, width);
+        };
+        m.bord = { bw(P::BorderTopStyle, P::BorderTopWidth), bw(P::BorderRightStyle, P::BorderRightWidth),
+                   bw(P::BorderBottomStyle, P::BorderBottomWidth), bw(P::BorderLeftStyle, P::BorderLeftWidth) };
+        m.fm = host.metrics(*s);
+        m.line_h = line_height_px(*s, m.fm);
+        gen[i] = true;
+    }
+    const double W = pc.width, H = pc.height, mt = pc.margin_top, mr = pc.margin_right, mb = pc.margin_bottom, ml = pc.margin_left;
+    const double px0 = page.rect.x, py0 = page.rect.y;
+    auto place = [&](MarginBox k, Rect r) {
+        if (!gen[size_t(k)]) return;
+        r.x += px0;
+        r.y += py0;
+        auto mbox = margin_box(host, content[size_t(k)], r);
+        page.margin_boxes[size_t(k)] = mbox.get();
+        box->children.push_back(std::move(mbox));
+    };
+    place(MarginBox::TopLeftCorner, { 0, 0, ml, mt });
+    place(MarginBox::TopRightCorner, { W - mr, 0, mr, mt });
+    place(MarginBox::BottomRightCorner, { W - mr, H - mb, mr, mb });
+    place(MarginBox::BottomLeftCorner, { 0, H - mb, ml, mb });
+    /* one side: its three boxes, start to end */
+    auto side = [&](MarginBox a, MarginBox b, MarginBox c, bool horizontal, double depth, double fixed_pos) {
+        const MarginBox ks[3] = { a, b, c };
+        double avail = horizontal ? W - ml - mr : H - mt - mb;
+        MarginBoxExtent ext[3];
+        for (int i = 0; i < 3; i++) {
+            size_t k = size_t(ks[i]);
+            if (!gen[k]) continue;
+            const MarginContent &m = content[k];
+            ext[i].generated = true;
+            const Value &sz = m.style->get(horizontal ? P::Width : P::Height);
+            double v = 0;
+            double pb = horizontal ? m.pad.horizontal() + m.bord.horizontal() : m.pad.vertical() + m.bord.vertical();
+            if (resolve_length(sz, avail, v)) { ext[i].auto_size = false; ext[i].size = v + pb; }
+            if (horizontal) {
+                double widest = 0;
+                for (const std::string &word : wrap_words(host, *m.style, m.text, 0)) widest = std::max(widest, host.measure_text(word, *m.style));
+                ext[i].min_content = widest + pb;
+                ext[i].max_content = host.measure_text(m.text, *m.style) + pb;
+            } else {
+                double inner = std::max(0.0, depth - m.pad.horizontal() - m.bord.horizontal());
+                double hgt = m.line_h * double(wrap_words(host, *m.style, m.text, inner).size()) + pb;
+                ext[i].min_content = ext[i].max_content = hgt;
+            }
+        }
+        double off[3], size[3];
+        place_margin_boxes(ext, avail, off, size);
+        for (int i = 0; i < 3; i++) {
+            if (horizontal) place(ks[i], { ml + off[i], fixed_pos, size[i], depth });
+            else place(ks[i], { fixed_pos, mt + off[i], depth, size[i] });
+        }
+    };
+    side(MarginBox::TopLeft, MarginBox::TopCenter, MarginBox::TopRight, true, mt, 0);
+    side(MarginBox::BottomLeft, MarginBox::BottomCenter, MarginBox::BottomRight, true, mb, H - mb);
+    side(MarginBox::LeftTop, MarginBox::LeftMiddle, MarginBox::LeftBottom, false, ml, 0);
+    side(MarginBox::RightTop, MarginBox::RightMiddle, MarginBox::RightBottom, false, mr, W - mr);
+    page.box = std::move(box);
+}
+
+} // namespace
+
+PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, ElementHandle root, const PageOptions &options)
+{
+    PagedLayout out;
+    const ElementStyle *es = styles.get(root);
+    const ComputedStyle *rs = es ? es->style.get() : nullptr;
+    if (!rs || display_of(*rs) == Disp::None) return out;
+    PageRules rules;
+    rules.build(styles.sheets(), rule_conditions(styles.config().media));
+    const ComputeContext &cx = styles.config().compute;
+    const bool rtl = is_kw(rs->get(P::Direction), V::Rtl);
+    /* the first page is a right page in a left-to-right document (css-page-3 4.2.2) */
+    auto is_left = [&](size_t idx) { return rtl ? idx % 2 == 0 : idx % 2 == 1; };
+    auto context = [&](std::string_view name, size_t idx, bool blank) {
+        PageMatch m;
+        m.name = name;
+        m.first = idx == 0;
+        m.left = is_left(idx);
+        m.blank = blank;
+        return rules.resolve(m, es->style, cx, options.width, options.height);
+    };
+
+    /* lay the document out once at the first page's area width; pages with another width take it as is */
+    const Value &root_page = rs->get(P::Page);
+    std::string_view first_name = root_page.kind == ValueKind::CustomIdent ? std::string_view(root_page.text) : std::string_view();
+    PageContext first = context(first_name, 0, false);
+    std::unique_ptr<LayoutBox> box;
+    std::vector<Layouter::ColUnit> units;
+    std::vector<LayoutBox *> fixed; /* position: fixed boxes, laid out against the first page's area */
+    std::map<std::string, double, std::less<>> widths; /* named pages' area widths */
+    auto run = [&](double cw, double ch) {
+        Layouter L(host, styles, cw, ch);
+        L.doc_root = root;
+        L.page_w_cur = cw;
+        L.page_width = [&, cw](std::string_view name) {
+            if (name == first_name) return cw;
+            auto it = widths.find(name);
+            if (it == widths.end()) it = widths.emplace(std::string(name), std::max(0.0, context(name, 1, false).area_width())).first;
+            return it->second;
+        };
+        box = std::make_unique<LayoutBox>();
+        Flow flow;
+        std::vector<Layouter::AbsPending> icb;
+        L.abs_stack.push_back(&icb);
+        L.block(*box, root, *rs, cw, ch, 0, flow, true, false, false);
+        flow.resolve();
+        L.abs_stack.pop_back();
+        Rect initial { 0, 0, cw, ch };
+        L.flush_abs(*box, icb, initial);
+        size_t fixed_from = box->children.size();
+        L.flush_abs(*box, L.fixed_list, initial);
+        fixed.clear();
+        for (size_t k = fixed_from; k < box->children.size(); k++) fixed.push_back(box->children[k].get());
+        units.clear();
+        L.paging = true;
+        L.split_lines_taller_than = ch;
+        bool pending = false;
+        L.col_units(*box, units, pending);
+    };
+    run(std::max(0.0, first.area_width()), std::max(0.0, first.area_height()));
+    for (const auto &u : units)
+        if (!u.attached) {
+            if (u.page != first_name) {
+                PageContext again = context(u.page, 0, false);
+                first_name = u.page;
+                if (std::fabs(again.area_width() - first.area_width()) > 1e-9)
+                    run(std::max(0.0, again.area_width()), std::max(0.0, again.area_height()));
+            }
+            break;
+        }
+
+    /* fragment: greedy at unit boundaries, as columns are, page by page */
+    struct Plan {
+        size_t begin = 0, end = 0; /* units */
+        bool blank = false;
+        std::string_view name;
+        PageContext pc;
+        double start = 0;         /* the first unit's top before moving */
+    };
+    std::vector<Plan> plans;
+    auto new_page = [&](std::string_view name, bool blank) -> Plan & {
+        Plan p;
+        p.blank = blank;
+        p.name = name;
+        p.pc = context(name, plans.size(), blank);
+        plans.push_back(std::move(p));
+        return plans.back();
+    };
+    size_t n = units.size(), k = 0;
+    while (k < n && units[k].attached) k++;
+    if (k == n) new_page(first_name, false);
+    while (k < n) {
+        const Layouter::ColUnit &u0 = units[k];
+        if (u0.side) {
+            bool want_left = u0.side == 1 || (u0.side == 3 && rtl) || (u0.side == 4 && !rtl);
+            if (is_left(plans.size()) != want_left) new_page(u0.page, true);
+        }
+        Plan &p = new_page(u0.page, false);
+        p.begin = k;
+        p.start = u0.top;
+        double h = p.pc.area_height();
+        size_t e = k + 1;
+        for (; e < n; e++) {
+            const Layouter::ColUnit &u = units[e];
+            if (u.attached) continue;
+            if (u.force || u.page != u0.page) break;
+            if (u.top > p.start + 1e-9 && u.bottom - p.start > h + 1e-6) {
+                /* orphans / widows: move the break back to an allowed one on this page, if any */
+                if (u.keep)
+                    for (size_t j = e - 1; j > k; j--)
+                        if (!units[j].attached && !units[j].keep && units[j].top > p.start + 1e-9) { e = j; break; }
+                break;
+            }
+        }
+        p.end = e;
+        k = e;
+    }
+
+    /* stack the pages downwards */
+    double y = 0;
+    out.pages.resize(plans.size());
+    for (size_t i = 0; i < plans.size(); i++) {
+        Plan &p = plans[i];
+        Page &pg = out.pages[i];
+        pg.number = int(i) + 1;
+        pg.name = std::string(p.name);
+        pg.first = i == 0;
+        pg.left = is_left(i);
+        pg.blank = p.blank;
+        pg.rect = { 0, y, p.pc.width, p.pc.height };
+        pg.area = { p.pc.margin_left, y + p.pc.margin_top, std::max(0.0, p.pc.area_width()), std::max(0.0, p.pc.area_height()) };
+        pg.style = p.pc.style;
+        pg.margin_styles = p.pc.margin_boxes;
+        y += p.pc.height + options.gap;
+    }
+
+    /* move the units onto their pages; out-of-flow boxes go with the page their static position fell on */
+    struct Moved { size_t first = SIZE_MAX, last = 0; double dx = 0, dy = 0; };
+    std::unordered_map<const LayoutBox *, Moved> moved;       /* boxes split into line units, by page */
+    std::unordered_map<const LayoutBox *, Moved> whole;       /* boxes that moved as one unit */
+    std::vector<size_t> content_pages;
+    for (size_t i = 0; i < plans.size(); i++)
+        if (!plans[i].blank && plans[i].end > plans[i].begin) content_pages.push_back(i);
+    for (size_t ci = 0; ci < content_pages.size(); ci++) {
+        size_t pi = content_pages[ci];
+        const Plan &p = plans[pi];
+        double dx = out.pages[pi].area.x, dy = out.pages[pi].area.y - p.start;
+        for (size_t j = p.begin; j < p.end; j++) {
+            Layouter::ColUnit &u = units[j];
+            if (u.attached) continue;
+            Layouter::move_unit_at(units, j, dx, dy);
+            Moved &m = u.line < 0 ? whole[u.box] : moved[u.box];
+            if (m.first == SIZE_MAX) { m.first = pi; m.dx = dx; m.dy = dy; }
+            m.last = pi;
+        }
+    }
+    auto is_fixed_box = [&](const LayoutBox *b) { return std::find(fixed.begin(), fixed.end(), b) != fixed.end(); };
+    for (Layouter::ColUnit &u : units) {
+        if (!u.attached || content_pages.empty() || is_fixed_box(u.box)) continue;
+        size_t pi = content_pages.front();
+        for (size_t c : content_pages)
+            if (plans[c].start <= u.top + 1e-9) pi = c;
+        double dx = out.pages[pi].area.x, dy = out.pages[pi].area.y - plans[pi].start;
+        Layouter::move_unit(u, dx, dy);
+        whole[u.box] = { SIZE_MAX, 0, 0, 0 }; /* moved, but no part of the flow */
+    }
+    /* position: fixed repeats on every page, against each page's area */
+    for (LayoutBox *f : fixed) {
+        whole[f] = { SIZE_MAX, 0, 0, 0 };
+        for (size_t i = 1; i < out.pages.size(); i++) {
+            auto copy = clone_box(*f);
+            translate(*copy, out.pages[i].area.x, out.pages[i].area.y);
+            whole[copy.get()] = { SIZE_MAX, 0, 0, 0 };
+            box->children.push_back(std::move(copy));
+        }
+        if (!out.pages.empty()) translate(*f, out.pages[0].area.x, out.pages[0].area.y);
+    }
+    /* containers follow their first fragment, and a box that runs onto later pages ends at its first page's area */
+    std::function<Moved(LayoutBox &)> fit = [&](LayoutBox &b) -> Moved {
+        if (auto it = whole.find(&b); it != whole.end()) return it->second;
+        Moved m;
+        if (auto it = moved.find(&b); it != moved.end()) {
+            m = it->second; /* the border moved with the first line */
+        } else {
+            for (auto &c : b.children) {
+                Moved cm = fit(*c);
+                if (cm.first == SIZE_MAX) continue;
+                if (m.first == SIZE_MAX) { m.first = cm.first; m.dx = cm.dx; m.dy = cm.dy; }
+                m.last = std::max(m.last, cm.last);
+            }
+            if (m.first == SIZE_MAX) return m;
+            b.border.x += m.dx;
+            b.border.y += m.dy;
+        }
+        if (m.last != m.first) b.border.h = std::max(0.0, out.pages[m.first].area.bottom() - b.border.y);
+        return m;
+    };
+    fit(*box);
+
+    /* counter(page): one more each page, unless the page context resets, increments or sets `page` */
+    long page_counter = 0;
+    for (size_t i = 0; i < plans.size(); i++) {
+        const ComputedStyle &ps = *plans[i].pc.style;
+        bool given = false, stepped = false;
+        Layouter::each_counter_op(ps.get(P::CounterReset), [&](const std::string &n, bool, long v) {
+            if (n == "page") { page_counter = v; given = true; }
+        }, 0);
+        Layouter::each_counter_op(ps.get(P::CounterIncrement), [&](const std::string &n, bool, long v) {
+            if (n == "page" && !given) { page_counter += v; stepped = true; }
+        }, 1);
+        if (!given && !stepped) page_counter++;
+        Layouter::each_counter_op(ps.get(P::CounterSet), [&](const std::string &n, bool, long v) {
+            if (n == "page") page_counter = v;
+        }, 0);
+        out.pages[i].counter = page_counter;
+    }
+    Layouter text(host, styles, options.width, options.height);
+    text.doc_root = root;
+    for (size_t i = 0; i < plans.size(); i++)
+        build_page_box(text, out.pages[i], plans[i].pc, int(plans.size()));
+    out.root = std::move(box);
+    return out;
 }
 
 } // namespace veyra::css

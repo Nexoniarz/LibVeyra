@@ -18,6 +18,7 @@
 #include "../selectors/parse.h"
 #include "../values/longhands.h"
 
+#include <array>
 #include <bitset>
 #include <deque>
 #include <functional>
@@ -72,6 +73,8 @@ struct RuleEntry {
     CascadeOrigin origin = CascadeOrigin::Author;
     uint16_t layer = 0xFFFF; /* 0xFFFF: unlayered */
     uint32_t order = 0;      /* source order across all sheets */
+    /* what the selector's ancestor compounds need (bloom.h filter_hash): tags, ids, classes; 0 = unused */
+    std::array<uint32_t, 4> ancestor_hashes {};
 };
 
 /* parse declarations into a block; false-valued ones are dropped */

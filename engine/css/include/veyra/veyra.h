@@ -16,6 +16,7 @@
  * Re-run restyle() after the tree, its classes/attributes, or the sheets change. */
 #pragma once
 
+#include "../../src/layout/dictionary.h"
 #include "../../src/layout/layout.h"
 #include "../../src/style/resources.h"
 #include "../../src/style/style_engine.h"
@@ -56,6 +57,8 @@ public:
        increasing). Set it, then restyle()/layout(); repeat while animating() is true. */
     void set_time(double ms) { engine_->set_time(ms); }
     bool animating() const { return engine_->animating(); }
+    /* the animation and transition events of the restyles since the last call (dispatch them to your DOM) */
+    std::vector<css::AnimationEvent> take_animation_events() { return engine_->take_animation_events(); }
     /* Scroll-driven animations (animation-timeline: scroll(), view(), named timelines) read scroll
        offsets from a source: css::LayoutScrollSource over the last layout, with scroll_to() for each
        scroller, or your own css::ScrollSource. Restyle after a scroll. Null turns them off. */
@@ -72,6 +75,9 @@ public:
        passes) until the containers' sizes stop changing; without them it is one pass. */
     std::unique_ptr<css::LayoutBox> layout(const css::LayoutHost &host, ElementHandle root, double viewport_width,
                                            double viewport_height = 0);
+    /* Restyles and lays the document out for print (css::layout_pages): pages from the @page rules,
+       the content fragmented into their areas. Set print media (StyleConfig) first if @media print matters. */
+    css::PagedLayout layout_pages(const css::LayoutHost &host, ElementHandle root, const css::PageOptions &options = {});
 
     /* a computed property as CSS text ("" if the element has no style or the name is unknown) */
     std::string computed(ElementHandle element, std::string_view property) const;

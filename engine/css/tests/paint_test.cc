@@ -89,6 +89,174 @@ int main()
         std::string p = ops(paint(f));
         if (p.find("ff0000") > p.find("0000ff")) { fail++; std::printf("FAIL flat order: %s\n", p.c_str()); }
     }
+    {   /* preserve-3d: intersecting planes are split; the second plane paints in two pieces around the first */
+        Doc d(B0 "<div style=\"transform-style:preserve-3d;position:relative;height:10px\">"
+                 "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#0000ff;transform:rotateY(45deg)\"></div>"
+                 "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#ff0000;transform:rotateY(-45deg)\"></div>"
+                 "</div></body>", 800, kCss);
+        std::string o = ops(paint(d));
+        is("intersecting planes", o, "X( P( F:ff0000 C) X) X( F:0000ff X) X( P( F:ff0000 C) X)");
+        auto tilted_behind = [&](const char *z) {
+            return std::string(B0 "<div style=\"transform-style:preserve-3d;position:relative;height:10px\">"
+                                  "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#0000ff;transform:translateZ(") + z +
+                   ")\"></div><div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#ff0000;transform:rotateY(-45deg)\"></div>"
+                   "</div></body>";
+        };
+        Doc f(tilted_behind("2px"), 800, kCss);
+        is("a flat plane through a tilted one", ops(paint(f)), "X( P( F:ff0000 C) X) X( F:0000ff X) X( P( F:ff0000 C) X)");
+        {   /* rotateY(-45deg) about x = 5 puts the plane at z = 2 where |x - 5| sin 45deg = 2: a cut at x = 5 +- 2.83 */
+            double cut = -1;
+            for (const PaintItem &i : paint(f).items)
+                if (i.kind == PaintItem::Kind::PushShapeClip && i.shape)
+                    for (auto [x, y] : i.shape->points)
+                        if (x > 0.01 && x < 9.99) cut = x;
+            near("the split line", std::fabs(cut - 5), 2 * std::sqrt(2.0), 0.01);
+        }
+        Doc g(tilted_behind("5px"), 800, kCss);
+        is("planes that do not meet are not split", ops(paint(g)), "X( F:ff0000 X) X( F:0000ff X)");
+    }
+    {   /* a block-level ::before paints its own background and border */
+        Doc d(B0 "<div id=d>t</div></body>", 800, "#d::before { content: 'x'; display: block; background: #00ff00; border: 1px solid }");
+        is("block pseudo paints", ops(paint(d)), "F:ffffff F:00ff00 B T:x T:t");
+    }
+    {   /* text decoration on vertical text: a line down the run, on the descent side */
+        Doc d(B0 "<div style=\"writing-mode:vertical-rl;height:200px\"><span style=\"text-decoration:underline\">abc</span></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        const PaintItem *text = nullptr, *line = nullptr;
+        for (const PaintItem &i : dl.items) {
+            if (i.kind == PaintItem::Kind::Text && i.vertical) text = &i;
+            if (i.kind == PaintItem::Kind::TextDecoration) line = &i;
+        }
+        if (!text || !line) { fail++; std::printf("FAIL vertical underline: missing\n"); }
+        else {
+            near("vertical underline runs down the text", line->rect.h, text->rect.h);
+            near("vertical underline is thin", line->rect.w, 1);
+            if (!(line->rect.right() <= text->baseline)) { fail++; std::printf("FAIL vertical underline on the descent side\n"); }
+        }
+    }
+    {   /* inline boxes paint their backgrounds and borders, sliced where they wrap */
+        Doc d(B0 "<p style=\"margin:0\">a <span style=\"background:#ffff00;border:1px solid;padding:2px\">bc</span> d</p></body>", 800, kCss);
+        is("inline background and border", ops(paint(d)), "F:ffff00 B T:a  T:bc T: d");
+        DisplayList dl = paint(d);
+        near("inline box x", dl.items[0].rect.x, 16);
+        near("inline box width: border, padding, text", dl.items[0].rect.w, 22);
+        near("inline box height around the font", dl.items[0].rect.h, 19.2 + 6);
+        Doc w(B0 "<p style=\"margin:0;width:40px\"><span style=\"background:#ffff00;padding:0 4px\">aaa bbb</span></p></body>", 800, kCss);
+        DisplayList wl = paint(w);
+        std::vector<Rect> frags;
+        for (const PaintItem &i : wl.items) if (i.kind == PaintItem::Kind::FillRect && hex(i.color) == "ffff00") frags.push_back(i.rect);
+        if (frags.size() != 2) { fail++; std::printf("FAIL wrapped inline: %zu fragments\n", frags.size()); }
+        else {
+            near("first fragment: start padding, no end padding", frags[0].w, 4 + 24);
+            near("second fragment on the next line", frags[1].y - frags[0].y, 19.2);
+            near("second fragment: end padding only", frags[1].w, 24 + 4);
+        }
+        Doc g(B0 "<p id=p style=\"margin:0\">x</p></body>", 800, "#p::before { content: 'hi'; background: #00ffff; padding: 0 3px }");
+        is("inline ::before box", ops(paint(g)), "F:ffffff F:00ffff T:hi T:x");
+        DisplayList gl = paint(g);
+        near("inline ::before box width", gl.items[1].rect.w, 16 + 6);
+        near("text after the pseudo box", gl.items[3].rect.x, 22);
+    }
+    {   /* content: url() in ::before: an image of the host's natural size, then the text */
+        struct Host : Dom {
+            bool image_size(std::string_view url, ReplacedInfo &info) const override
+            {
+                if (url != "icon.png") return false;
+                info.width = 12; info.height = 10; info.has_width = info.has_height = true;
+                return true;
+            }
+        };
+        Node root;
+        root.tag = "html";
+        size_t pos = 0;
+        parse_html(root, B0 "<p id=p style=\"margin:0\">x</p></body>", pos);
+        Host host;
+        StyleEngine st(host);
+        ParseOptions o;
+        o.check = check_declaration;
+        auto sheet = parse_stylesheet("#p::before { content: url(icon.png) 'ab' }", o);
+        st.set_sheets({ { sheet.get(), CascadeOrigin::Author } });
+        st.update(&root);
+        auto box = layout_document(host, st, &root, 800, 600);
+        DisplayList dl = build_display_list(*box);
+        const PaintItem *img = nullptr, *ab = nullptr;
+        for (const PaintItem &i : dl.items) {
+            if (i.kind == PaintItem::Kind::Image && i.url == "icon.png") img = &i;
+            if (i.kind == PaintItem::Kind::Text && i.text == "ab") ab = &i;
+        }
+        if (!img || !ab) { fail++; std::printf("FAIL generated image: missing (%s)\n", ops(dl).c_str()); }
+        else {
+            near("generated image width", img->rect.w, 12);
+            near("generated image height", img->rect.h, 10);
+            near("text after the image", ab->rect.x, 12);
+            near("image sits on the baseline", img->rect.bottom(), ab->baseline);
+        }
+    }
+    {   /* box-decoration-break: clone draws every fragment's edges; slice only the outer ones */
+        auto borders = [&](const char *mode) {
+            Doc d(std::string(B0 "<p style=\"margin:0;width:40px\"><span style=\"border:2px solid;box-decoration-break:") + mode +
+                  "\">aaa bbb</span></p></body>", 800, kCss);
+            std::string sides;
+            for (const PaintItem &i : paint(d).items)
+                if (i.kind == PaintItem::Kind::Border) sides += (i.widths[3] > 0 ? "L" : "-") + std::string(i.widths[1] > 0 ? "R" : "-") + " ";
+            return sides;
+        };
+        is("slice", borders("slice"), "L- -R ");
+        is("clone", borders("clone"), "LR LR ");
+    }
+    {   /* object-fit / object-position: where a replaced element's content goes (a 200x100 image in a 100x100 box) */
+        auto fit = [&](const char *css) {
+            Doc d(std::string(B0 "<img iw=200 ih=100 style=\"display:block;width:100px;height:100px;") + css + "\"></body>", 800, kCss);
+            for (const PaintItem &i : paint(d).items)
+                if (i.kind == PaintItem::Kind::Replaced) return i.tile;
+            return Rect { -1, -1, -1, -1 };
+        };
+        Rect f = fit("");
+        near("fill: the whole box", f.w, 100); near("fill height", f.h, 100);
+        Rect c = fit("object-fit:contain");
+        near("contain: width", c.w, 100); near("contain: height", c.h, 50); near("contain: centered", c.y, 25);
+        Rect v = fit("object-fit:cover");
+        near("cover: width", v.w, 200); near("cover: centered", v.x, -50);
+        Rect n = fit("object-fit:none;object-position:0 0");
+        near("none: natural size", n.w, 200); near("object-position 0 0", n.x, 0);
+        Rect sd = fit("object-fit:scale-down;object-position:100% 0");
+        near("scale-down: like contain here", sd.h, 50); near("object-position 100% 0", sd.y, 0);
+    }
+    {   /* nested preserve-3d: an inner context's planes sort with the outer ones (red behind blue, green in front) */
+        auto doc = [&](const char *inner_extra) {
+            return std::string(B0 "<div style=\"transform-style:preserve-3d;position:relative;height:10px\">"
+                                  "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#0000ff;transform:translateZ(0px)\"></div>"
+                                  "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;transform-style:preserve-3d;") + inner_extra + "\">"
+                   "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#ff0000;transform:translateZ(-10px)\"></div>"
+                   "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#00ff00;transform:translateZ(10px)\"></div>"
+                   "</div></div></body>";
+        };
+        auto order = [&](const std::string &html) {
+            Doc d(html, 800, kCss);
+            std::string o;
+            for (const PaintItem &i : paint(d).items) if (i.kind == PaintItem::Kind::FillRect) o += hex(i.color).substr(0, 2) == "ff" ? "R" : hex(i.color) == "0000ff" ? "B" : "G";
+            return o;
+        };
+        is("nested 3D contexts interleave", order(doc("")), "RBG");
+        is("opacity flattens the inner context", order(doc("opacity:0.5")).size() == 3 ? "ok" : "bad", "ok");
+        std::string flat = order(doc("opacity:0.5"));
+        if (flat != "BRG" && flat != "RGB") { fail++; std::printf("FAIL flattened inner context sorts as one: %s\n", flat.c_str()); }
+        Doc t(doc(""), 800, kCss);
+        int pushes = 0, pops = 0;
+        for (const PaintItem &i : paint(t).items) { pushes += i.kind == PaintItem::Kind::PushTransform; pops += i.kind == PaintItem::Kind::PopTransform; }
+        if (pushes != pops) { fail++; std::printf("FAIL nested 3D: transforms balanced %d/%d\n", pushes, pops); }
+    }
+    {   /* sideways-lr text and combined cells reach the display list */
+        Doc d(B0 "<div style=\"writing-mode:sideways-lr;height:100px\">ab</div>"
+                 "<div style=\"writing-mode:vertical-rl;height:100px\"><span style=\"text-combine-upright:all\">12</span></div></body>", 800, kCss);
+        bool ccw = false, combine = false;
+        for (const PaintItem &i : paint(d).items) {
+            if (i.kind == PaintItem::Kind::Text && i.text == "ab") ccw = i.ccw && i.vertical && i.rect.y >= 0 && i.rect.bottom() <= 100.01;
+            if (i.kind == PaintItem::Kind::Text && i.text == "12") combine = i.combine && i.upright;
+        }
+        if (!ccw) { fail++; std::printf("FAIL sideways-lr paint item\n"); }
+        if (!combine) { fail++; std::printf("FAIL text-combine-upright paint item\n"); }
+    }
     {   /* mask-composite: one marker per layer, bottom first, with its operator and mode */
         Doc d(B0 "<div style=\"width:10px;height:10px;mask-image:linear-gradient(red,blue),linear-gradient(blue,red);"
                  "mask-composite:subtract,add;mask-mode:luminance,alpha\"></div></body>", 800, kCss);

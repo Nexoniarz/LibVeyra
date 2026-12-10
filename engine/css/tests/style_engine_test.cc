@@ -104,7 +104,7 @@ int main()
     Dom dom;
 
     StyleEngine eng(dom);
-    auto author = parse("p::before{content:'>'; color:blue} .intro{color:green; font-size:18px} #inl{color:black; height:2em} @media (max-width: 600px){ h1{font-size:10px} } li::marker{color:red}");
+    auto author = parse("p::before{content:'>'; color:blue} .intro{color:green; font-size:18px} #inl{color:black; height:2em} @media (max-width: 600px){ h1{font-size:10px} } li::marker{color:red} p::first-line{color:rgb(1,2,3)} .intro::selection{color:rgb(4,5,6)}");
     eng.set_sheets({ { author.get(), CascadeOrigin::Author } });
     eng.update(&html);
 
@@ -135,6 +135,20 @@ int main()
     }
     const ElementStyle *ls = eng.get(li);
     if (!ls || !ls->pseudo_style(StyledPseudo::Marker)) { fail++; std::printf("FAIL ::marker style missing\n"); }
+    /* pseudo-elements layout does not read are resolved when asked for */
+    if (ps) {
+        const ComputedStyle *fl = ps->pseudo_style(StyledPseudo::FirstLine), *sel = ps->pseudo_style(StyledPseudo::Selection);
+        if (!fl || !sel) { fail++; std::printf("FAIL lazy pseudo styles missing\n"); }
+        else {
+            expect("lazy ::first-line", serialize(fl->get(PropertyId::Color)), "rgb(1, 2, 3)");
+            expect("lazy ::first-line inherits", serialize(fl->get(PropertyId::FontSize)), "18px");
+            expect("lazy ::selection author rule", serialize(sel->get(PropertyId::Color)), "rgb(4, 5, 6)");
+            if (ps->pseudo_style(StyledPseudo::FirstLine) != fl) { fail++; std::printf("FAIL lazy pseudo resolved twice\n"); }
+        }
+        const ElementStyle *hs = eng.get(h1);
+        if (hs && hs->pseudo_style(StyledPseudo::FirstLine)) { fail++; std::printf("FAIL ::first-line on h1 has no rule\n"); }
+        if (hs && !hs->pseudo_style(StyledPseudo::Selection)) { fail++; std::printf("FAIL UA ::selection missing\n"); }
+    }
 
     /* a narrow viewport re-evaluates @media */
     {

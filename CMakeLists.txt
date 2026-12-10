@@ -1,15 +1,29 @@
 cmake_minimum_required(VERSION 3.20)
-project(LibVeyra C CXX)
+# Versions are YY.MM.VV[.HH]: year, month, the release in that month, and an optional hotfix / patch, each two
+# digits (26.12.01, 26.12.01.02). The shared library's ABI number is separate: bump VEYRA_ABI when the C API or
+# the exported C++ classes change incompatibly, so hosts keep working across dated releases.
+project(LibVeyra VERSION 26.12.01 LANGUAGES C CXX)
+set(VEYRA_ABI 0)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+include(GNUInstallDirs)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
 option(VEYRA_SANITIZE "build everything with ASan and UBSan" OFF)
+# a static library by default; -DBUILD_SHARED_LIBS=ON builds libveyra_css.so (versioned, so hosts pick up updates)
+option(BUILD_SHARED_LIBS "build LibVeyra as a shared library" OFF)
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+  set(VEYRA_TOP_LEVEL ON)
+else()
+  set(VEYRA_TOP_LEVEL OFF)
+endif()
+option(VEYRA_BUILD_TESTS "build the tests, benchmarks and the WPT runner" ${VEYRA_TOP_LEVEL})
+option(VEYRA_INSTALL "generate the install rules" ${VEYRA_TOP_LEVEL})
 if(VEYRA_SANITIZE)
   add_compile_options(-fsanitize=address,undefined -g)
   add_link_options(-fsanitize=address,undefined)
@@ -50,6 +64,9 @@ add_library(veyra_css
   engine/css/src/style/style_engine.cc
   engine/css/src/style/ua_sheet.cc
   engine/css/src/layout/layout.cc
+  engine/css/src/layout/pages.cc
+  engine/css/src/layout/linebreak.cc
+  engine/css/src/layout/dictionary.cc
   engine/css/src/layout/bidi.cc
   engine/css/src/paint/color.cc
   engine/css/src/paint/display_list.cc
@@ -60,18 +77,67 @@ add_library(veyra_css
   engine/css/src/values/shorthands.cc
   engine/css/src/values/spec_only.cc
   engine/css/src/compute/colors.cc)
-target_include_directories(veyra_css PUBLIC engine/css/src)
+add_library(veyra::css ALIAS veyra_css)
+target_include_directories(veyra_css PUBLIC
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/engine/css/src>
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/engine/css/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/veyra/include>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/veyra/src>)
 target_compile_options(veyra_css PRIVATE -Wall -Wextra -Werror)
+target_compile_features(veyra_css PUBLIC cxx_std_20)
+find_package(Threads REQUIRED)
+target_link_libraries(veyra_css PUBLIC Threads::Threads)
+set_target_properties(veyra_css PROPERTIES
+  VERSION ${PROJECT_VERSION}
+  SOVERSION ${VEYRA_ABI}
+  POSITION_INDEPENDENT_CODE ON
+  EXPORT_NAME css)
+
+if(VEYRA_INSTALL)
+  # headers: veyra/veyra_c.h (C) and veyra/veyra.h (C++, with the engine headers it includes), under
+  # <prefix>/include/veyra/include; libveyra.pc for pkg-config; find_package(LibVeyra) -> veyra::css
+  include(CMakePackageConfigHelpers)
+  install(TARGETS veyra_css EXPORT LibVeyraTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+  install(DIRECTORY engine/css/include/veyra DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/veyra/include)
+  install(DIRECTORY engine/css/src/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/veyra/src FILES_MATCHING PATTERN "*.h")
+  install(FILES engine/css/LICENSE.chromium engine/css/LICENSE.w3c engine/css/LICENSE.unicode
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/libveyra)
+  install(EXPORT LibVeyraTargets NAMESPACE veyra:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LibVeyra)
+  configure_package_config_file(cmake/LibVeyraConfig.cmake.in ${PROJECT_BINARY_DIR}/LibVeyraConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LibVeyra)
+  write_basic_package_version_file(${PROJECT_BINARY_DIR}/LibVeyraConfigVersion.cmake COMPATIBILITY AnyNewerVersion)
+  install(FILES ${PROJECT_BINARY_DIR}/LibVeyraConfig.cmake ${PROJECT_BINARY_DIR}/LibVeyraConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LibVeyra)
+  if(IS_ABSOLUTE "${CMAKE_INSTALL_LIBDIR}")
+    set(VEYRA_PC_LIBDIR "${CMAKE_INSTALL_LIBDIR}")
+  else()
+    set(VEYRA_PC_LIBDIR "\${prefix}/${CMAKE_INSTALL_LIBDIR}")
+  endif()
+  if(IS_ABSOLUTE "${CMAKE_INSTALL_INCLUDEDIR}")
+    set(VEYRA_PC_INCLUDEDIR "${CMAKE_INSTALL_INCLUDEDIR}")
+  else()
+    set(VEYRA_PC_INCLUDEDIR "\${prefix}/${CMAKE_INSTALL_INCLUDEDIR}")
+  endif()
+  configure_file(cmake/libveyra.pc.in ${PROJECT_BINARY_DIR}/libveyra.pc @ONLY)
+  install(FILES ${PROJECT_BINARY_DIR}/libveyra.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)
+endif()
+
+if(NOT VEYRA_BUILD_TESTS)
+  return()
+endif()
 
 enable_testing()
-foreach(t keywords_gen_test properties_gen_test tokenizer_test parser_test values_test colors_test declarations_test selectors_test cascade_test compute_test media_test style_engine_test facade_test layout_test paint_test animation_test)
+foreach(t keywords_gen_test properties_gen_test tokenizer_test parser_test values_test colors_test declarations_test selectors_test cascade_test compute_test media_test style_engine_test facade_test layout_test paint_test animation_test pages_test)
   add_executable(${t} engine/css/tests/${t}.cc)
   target_link_libraries(${t} veyra_css)
   target_compile_options(${t} PRIVATE -Wall -Wextra -Werror)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
-foreach(b keywords_bench tokenizer_bench)
+foreach(b keywords_bench tokenizer_bench engine_bench)
   add_executable(${b} engine/css/bench/${b}.cc)
   target_link_libraries(${b} veyra_css)
 endforeach()

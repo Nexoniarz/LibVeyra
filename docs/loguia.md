@@ -12,10 +12,26 @@ Loguia is C and ships as one generated header; LibVeyra is C++20. They meet at `
 4. For transitions and animations call `veyra_set_time(ms)` before each restyle and keep redrawing while
    `veyra_animating()` is 1.
 
-`engine/css/tests/c_api_test.c` is a complete worked example (compiled as C99 with `-pedantic`).
+5. To let the engine lay out and paint too, fill a `veyra_layout_host`: `first_node` / `next_node` over every
+   node (text included), `is_text`, `text`, and `measure_text(text, len, font)` from your font stack (the
+   `veyra_font` carries the computed family list, size, weight, italic and letter-spacing). `metrics`,
+   `replaced_size` (images and other widgets you draw yourself), `image_size` and `image_alpha` are optional.
+   `veyra_layout_document(v, &host, root, w, h)` restyles and lays out; `veyra_layout_box(l, el, &border,
+   &content)` gives an element's geometry (hit testing, placing native widgets); `veyra_display_list(l, &items)`
+   gives the drawing commands in painting order as plain `veyra_paint_item` structs (fills, borders, text with
+   its font, decorations, images and gradients, clips, transforms, opacity, filters, blends, masks). Draw them
+   in order; Push / Pop items nest. `veyra_layout_pages` does the same for print, page by page, and
+   `veyra_layout_scroll` re-applies `position: sticky` for a scroll offset. A layout reads the engine's styles:
+   free it and lay out again after a restyle.
 
-What stays on Loguia's side: turning computed values into its own `lg_style` fields, the draw list, text
-shaping and the window. What it gives up: `style/css.c`'s own parser and cascade (everything `css_api.h`
-promises is `lg__css_apply` / `lg__css_enter`, which become a restyle plus reads as above). Link
-`libveyra_css.a` with the C++ runtime; Loguia's single header can stay single by putting the adapter behind
-a `LOGUIA_VEYRA` switch.
+`engine/css/tests/c_api_test.c` is a complete worked example of both (compiled as C99 with `-pedantic`).
+
+What stays on Loguia's side: text shaping and font loading (behind `measure_text`), rasterizing the display
+list, input and the window; or, if it keeps its own layout, turning computed values into its `lg_style`
+fields. What it gives up: `style/css.c`'s own parser and cascade (everything `css_api.h`
+promises is `lg__css_apply` / `lg__css_enter`, which become a restyle plus reads as above). Link the
+installed library: `find_package(LibVeyra)` and `veyra::css`, or `pkg-config libveyra` (a shared build,
+`-DBUILD_SHARED_LIBS=ON`, lets Loguia pick up engine updates by reinstalling `libveyra_css.so.0`; a static one
+needs the C++ runtime, which `pkg-config --static` and the CMake target add). Loguia stays C99 and includes
+only `<veyra/veyra_c.h>`; its single header can stay single by putting the adapter behind a `LOGUIA_VEYRA`
+switch.

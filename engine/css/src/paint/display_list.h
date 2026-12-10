@@ -89,7 +89,8 @@ struct PaintItem {
         PopOpacity,
         BorderImage,     /* a border-image: url or gradient, border_image; rect is the border-image area (border box plus outset) */
         Outline,         /* like Border, around rect (already expanded by outline-offset) */
-        Replaced,        /* rect = the content box of an image or other replaced element, node, style (object-fit...) */
+        Replaced,        /* rect = the content box of an image or other replaced element, node, style; tile = where its
+                            content goes after object-fit and object-position (clip it to rect) */
     };
     Kind kind = Kind::FillRect;
     Rect rect;
@@ -105,6 +106,8 @@ struct PaintItem {
     std::string text;
     double baseline = 0;          /* Text: y of the baseline; for `vertical` text its x */
     bool vertical = false, upright = false; /* Text: a vertical writing mode run (rotated a quarter turn clockwise, or upright) */
+    bool combine = false;         /* Text: text-combine-upright: draw it horizontally, scaled into rect (1em square) */
+    bool ccw = false;             /* Text: sideways-lr: rotated a quarter turn counter-clockwise, running up from `baseline`... see TextRun */
     const ComputedStyle *style = nullptr;
     ElementHandle node = nullptr;
     LineStyle line_style = LineStyle::Solid;

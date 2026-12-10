@@ -1,12 +1,17 @@
 /* Block and inline layout, on small documents written as HTML. The font is fake: every
    character is half the font size wide, so 16px text is 8px per character and a normal
    line is 19.2px tall (ascent 0.9em + descent 0.3em). */
+#include "../src/layout/bidi.h"
+#include "../src/layout/linebreak.h"
+#include "../src/layout/dictionary.h"
 #include "../src/layout/scroll_source.h"
 #include "test_support.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <map>
 
 using namespace veyra::css;
@@ -20,6 +25,11 @@ int fail = 0;
 void near(const char *what, double got, double want)
 {
     if (std::fabs(got - want) > 0.01) { fail++; std::printf("FAIL %s: got %.3f want %.3f\n", what, got, want); }
+}
+
+void check(const char *what, bool ok)
+{
+    if (!ok) { fail++; std::printf("FAIL %s\n", what); }
 }
 
 #define BODY0 "<body style=\"margin:0\">"
@@ -918,6 +928,55 @@ int main()
         near("vertical-lr width from lines", v->border.w, 38.4);
         if (v->lines.size() == 2) near("lr: first line leftmost", v->lines[0].rect.x, 0);
     }
+    {   /* vertical text: text-orientation (mixed per character, upright, sideways), text-combine-upright,
+           sideways-lr, and horizontal boxes inside vertical ones (orthogonal flows). Upright glyphs advance 1em. */
+        Doc d(BODY0 "<div id=m style=\"writing-mode:vertical-rl;height:200px\">ab\xE6\x97\xA5\xE6\x9C\xAC</div>"
+                    "<div id=u style=\"writing-mode:vertical-rl;height:200px;text-orientation:upright\">ab</div>"
+                    "<div id=s style=\"writing-mode:sideways-rl;height:200px\">\xE6\x97\xA5</div>"
+                    "<div id=c style=\"writing-mode:vertical-rl;height:200px\">x<span style=\"text-combine-upright:all\">12</span>y</div>"
+                    "<div id=l style=\"writing-mode:sideways-lr;height:200px;width:40px\">abc</div>"
+                    "<div id=o style=\"writing-mode:vertical-rl;height:200px;width:100px\"><p id=h style=\"writing-mode:horizontal-tb;margin:0\">abc</p>"
+                    "<p id=h2 style=\"margin:0\">de</p></div></body>");
+        const LayoutBox *m = d.get("m");
+        if (m->lines.empty() || m->lines[0].runs.size() != 2) { fail++; std::printf("FAIL mixed: runs\n"); }
+        else {
+            const TextRun &a = m->lines[0].runs[0], &j = m->lines[0].runs[1];
+            check("mixed: Latin sideways", a.vertical && !a.upright);
+            check("mixed: ideographs upright", j.upright);
+            near("mixed: upright advance 1em each", j.width, 32);
+            near("mixed: upright run follows", j.baseline, a.baseline + a.width);
+        }
+        const LayoutBox *u = d.get("u");
+        check("text-orientation: upright", !u->lines.empty() && u->lines[0].runs[0].upright);
+        if (!u->lines.empty()) near("upright: 1em per letter", u->lines[0].runs[0].width, 32);
+        check("sideways-rl: ideographs turn too", !d.get("s")->lines.empty() && !d.get("s")->lines[0].runs[0].upright);
+        const LayoutBox *c = d.get("c");
+        bool combined = false;
+        for (const TextRun &r : c->lines[0].runs)
+            if (r.combine) { combined = r.text == "12" && std::fabs(r.width - 16) < 0.01 && r.upright; }
+        check("text-combine-upright: one 1em upright cell", combined);
+        const LayoutBox *l = d.get("l");
+        if (l->lines.empty() || l->lines[0].runs.empty()) { fail++; std::printf("FAIL sideways-lr: no runs\n"); }
+        else {
+            const TextRun &r = l->lines[0].runs[0];
+            check("sideways-lr: counter-clockwise", r.vertical && r.ccw);
+            near("sideways-lr: starts at the bottom", r.baseline, l->border.bottom());
+            near("sideways-lr: first line at the left", l->lines[0].rect.x, l->border.x);
+        }
+        const LayoutBox *o = d.get("o"), *h = d.get("h"), *h2 = d.get("h2");
+        if (!h || h->lines.empty() || h->lines[0].runs.empty()) { fail++; std::printf("FAIL orthogonal: no box\n"); }
+        else {
+            check("orthogonal: text stays horizontal", !h->lines[0].runs[0].vertical);
+            near("orthogonal: fit-content width", h->border.w, 24);
+            near("orthogonal: height of its lines", h->border.h, 19.2);
+            near("orthogonal: first block at the right", h->border.right(), o->border.right());
+            near("orthogonal: at the top", h->border.y, o->border.y);
+            if (h2 && !h2->lines.empty() && !h2->lines[0].runs.empty()) {
+                check("the next block is vertical again", h2->lines[0].runs[0].vertical);
+                near("the next block to its left", h2->border.right(), h->border.x);
+            }
+        }
+    }
     {   /* subgrid: the item's columns are the parent's tracks it spans */
         Doc d(BODY0 "<div style=\"display:grid;grid-template-columns:100px 200px 50px;width:350px\">"
                     "<div id=sub style=\"display:grid;grid-column:2 / 4;grid-template-columns:subgrid\">"
@@ -1141,6 +1200,318 @@ int main()
         near("lanes: tolerance prefers the first lane", b.get("d")->border.x, 0);
         near("lanes: tolerance, y", b.get("d")->border.y, 25);
     }
+    {   /* grid lanes along rows: grid-template-rows sets the lanes, items stack from the inline start */
+        Doc a(BODY0 "<div id=g style=\"display:grid-lanes;grid-template-rows:30px 30px 30px;fit-tolerance:0px;gap:0\">"
+                    "<div id=a style=\"width:25px\"></div><div style=\"width:20px\"></div><div style=\"width:60px\"></div>"
+                    "<div id=d style=\"width:10px\"></div><div id=w style=\"grid-row:span 2;width:5px\"></div><div id=t>abcd</div></div></body>");
+        near("row lanes: first item at the start", a.get("a")->border.x, 0);
+        near("row lanes: stretched to the lane", a.get("a")->border.h, 30);
+        near("row lanes: the lane furthest to the start", a.get("d")->border.y, 30);
+        near("row lanes: after its lane's items", a.get("d")->border.x, 20);
+        near("row lanes: spanning item x", a.get("w")->border.x, 30);
+        near("row lanes: spanning item y", a.get("w")->border.y, 0);
+        near("row lanes: spanning item height", a.get("w")->border.h, 60);
+        near("row lanes: fit-content width", a.get("t")->border.w, 32);
+        near("row lanes: text item x", a.get("t")->border.x, 35);
+        near("row lanes: container height", a.get("g")->border.h, 90);
+        Doc b(BODY0 "<div id=g style=\"display:grid-lanes;grid-template-rows:auto 40px;row-gap:5px;column-gap:3px;fit-tolerance:0px\">"
+                    "<div style=\"width:10px;height:15px\"></div><div id=b style=\"width:10px;height:25px\"></div>"
+                    "<div id=c style=\"width:10px;height:5px;align-self:end\"></div></div></body>");
+        near("row lanes: an auto lane fits the tallest item that could land in it", b.get("b")->border.y, 30);
+        near("row lanes: align-self in the lane", b.get("c")->border.y, 20);
+        near("row lanes: column-gap between items", b.get("c")->border.x, 13);
+        near("row lanes: height", b.get("g")->border.h, 70);
+    }
+    {   /* block-level ::before / ::after, and inline ones next to block children */
+        Doc d(BODY0 "<div id=d>text</div><div id=c><div style=\"float:left;width:10px;height:50px\"></div></div>"
+                    "<div id=e><p id=ep style=\"margin:0\">x</p></div><div id=f>y</div><span id=g style=\"display:inline-block\">ab</span></body>", 800,
+              "#d::before { content: 'AB'; display: block; height: 30px; padding: 5px } #d::after { content: ''; display: block; height: 7px }"
+              "#c::after { content: ''; display: block; clear: both }"
+              "#e::before { content: 'hi' } #e::after { content: 'yo'; color: red }"
+              "#f::before { content: counter(x) ' ' ; display: block } #f { counter-reset: x 3 }"
+              "#g::before { content: 'WWWWWWWWWW'; display: block }");
+        LayoutBox *db = d.get("d");
+        if (!db || db->children.size() != 3) { fail++; std::printf("FAIL block ::before: %zu children\n", db ? db->children.size() : 0); }
+        else {
+            near("block ::before height", db->children[0]->border.h, 40);
+            if (db->children[0]->lines.empty() || db->children[0]->lines[0].runs.empty() || db->children[0]->lines[0].runs[0].text != "AB") { fail++; std::printf("FAIL block ::before text\n"); }
+            near("text below the ::before box", db->children[1]->border.y, db->border.y + 40);
+            near("block ::after below the text", db->children[2]->border.y, db->border.y + 40 + 19.2);
+            near("box height with both", db->border.h, 40 + 19.2 + 7);
+            if (db->children[0]->node) { fail++; std::printf("FAIL pseudo box has the element's node\n"); }
+        }
+        near("clearfix ::after contains the float", d.get("c")->border.h, 50);
+        near("inline ::before before a block child", d.get("ep")->border.y, d.get("e")->border.y + 19.2);
+        near("inline ::after after a block child", d.get("e")->border.h, 3 * 19.2);
+        LayoutBox *fb = d.get("f");
+        if (fb && !fb->children.empty() && !fb->children[0]->lines.empty() && !fb->children[0]->lines[0].runs.empty())
+            check("counter in a block ::before", fb->children[0]->lines[0].runs[0].text.rfind("3", 0) == 0);
+        else { fail++; std::printf("FAIL counter in a block ::before: no text\n"); }
+        near("shrink-to-fit counts a block ::before", d.get("g")->border.w, 80);
+    }
+    {   /* ::marker: content (strings, counter(list-item) with start / reversed / value, none) and its own style */
+        Doc d(BODY0 "<ul><li id=a>x</li></ul><ol start=3><li id=b>y</li><li id=c>z</li></ol><ol reversed=reversed><li id=r1>p</li><li id=r2>q</li></ol>"
+                    "<ul class=n><li id=n>w</li></ul><ul class=i><li id=i>v</li></ul></body>", 800,
+              "ul li::marker { content: '> '; color: rgb(200, 0, 0) } ol li::marker { content: '(' counter(list-item) ') ' }"
+              "ul.n li::marker { content: none } ul.i { list-style-position: inside } ul.i li::marker { content: '* ' }");
+        auto mk = [&](const char *id) { LayoutBox *b = d.get(id); return b ? b->marker.text : std::string("<no box>"); };
+        check("::marker string", mk("a") == "> ");
+        check("::marker style", d.get("a")->marker.style && serialize(d.get("a")->marker.style->get(PropertyId::Color)) == "rgb(200, 0, 0)");
+        check("::marker counter(list-item) with start", mk("b") == "(3) ");
+        check("::marker next item", mk("c") == "(4) ");
+        check("::marker reversed list", mk("r1") == "(2) " && mk("r2") == "(1) ");
+        check("::marker content: none", !d.get("n")->has_marker);
+        LayoutBox *ib = d.get("i");
+        check("inside ::marker content", ib && !ib->lines.empty() && !ib->lines[0].runs.empty() && ib->lines[0].runs[0].text.rfind("* ", 0) == 0);
+        Doc e(BODY0 "<ul><li id=a>x</li></ul><ol type=a><li id=b>y</li></ol></body>");
+        check("no ::marker rule: list-style-type", e.get("a")->marker.text.find("\xE2\x80\xA2") != std::string::npos);
+    }
+    {   /* soft hyphens and CJK line breaking (the fake font is 8px per byte: a CJK character is 24px) */
+        auto line_text = [](const LineBox &l) { std::string t; for (const TextRun &r : l.runs) t += r.text; return t; };
+        Doc d(BODY0 "<div id=a style=\"width:80px\">aaaa\xC2\xAD" "bbbbbbbb</div><div id=b style=\"width:80px;hyphens:none\">aaaa\xC2\xAD" "bbbbbbbb</div>"
+                    "<div id=c>aa\xC2\xAD" "bb</div>"
+                    "<div id=j style=\"width:100px\">\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x81\xAE\xE6\x96\x87\xE7\xAB\xA0\xE3\x81\xA7\xE3\x81\x99</div>"
+                    "<div id=k style=\"width:72px\">\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x80\x82</div>"
+                    "<div id=l style=\"width:72px;word-break:keep-all\">\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x80\x82</div></body>");
+        LayoutBox *a = d.get("a"), *b = d.get("b"), *c = d.get("c"), *j = d.get("j"), *k = d.get("k"), *l = d.get("l");
+        check("soft hyphen: two lines", a->lines.size() == 2);
+        if (a->lines.size() == 2) {
+            check("soft hyphen: the hyphen shows at the break", line_text(a->lines[0]) == "aaaa-");
+            check("soft hyphen: the rest", line_text(a->lines[1]) == "bbbbbbbb");
+        }
+        check("hyphens: none: no break there", b->lines.size() == 1 && line_text(b->lines[0]) == "aaaabbbbbbbb");
+        check("an unused soft hyphen is invisible", c->lines.size() == 1 && line_text(c->lines[0]) == "aabb");
+        check("CJK: breaks between characters", j->lines.size() == 2);
+        check("kinsoku: a full stop does not start a line", k->lines.size() == 2 && k->lines.back().runs.size() >= 1 &&
+                                                              line_text(k->lines.back()) == "\xE8\xAA\x9E\xE3\x80\x82");
+        check("word-break: keep-all", l->lines.size() == 1);
+    }
+    {   /* grid: baseline-aligned items in a row make it tall enough to hold them */
+        Doc d(BODY0 "<div id=g style=\"display:grid;grid-template-columns:100px 100px;align-items:baseline\">"
+                    "<div id=a style=\"padding-top:30px\">a</div><div id=b style=\"padding-bottom:40px\">b</div></div></body>");
+        near("grid baseline row grows", d.get("g")->border.h, 44.4 + 44.8);
+        near("grid baseline: shifted item", d.get("b")->border.y, 30);
+    }
+    {   /* inline-block ::before: an atom on the line, sized by its width or its text */
+        Doc d(BODY0 "<div id=x>cd</div><div id=y>ef</div></body>", 800,
+              "#x::before { content: 'ab'; display: inline-block; width: 40px; height: 20px }"
+              "#y::before { content: 'abc'; display: inline-block; padding: 0 5px }");
+        LayoutBox *x = d.get("x"), *y = d.get("y");
+        check("inline-block pseudo: an atom", !x->lines.empty() && x->lines[0].atoms.size() == 1);
+        if (!x->lines.empty() && x->lines[0].atoms.size() == 1) {
+            near("inline-block pseudo width", x->lines[0].atoms[0]->border.w, 40);
+            near("inline-block pseudo height", x->lines[0].atoms[0]->border.h, 20);
+            near("text after it", x->lines[0].runs.back().x, 40);
+        }
+        if (!y->lines.empty() && y->lines[0].atoms.size() == 1) {
+            near("inline-block pseudo shrinks to its text", y->lines[0].atoms[0]->border.w, 34);
+            check("its text inside", !y->lines[0].atoms[0]->lines.empty() && y->lines[0].atoms[0]->lines[0].runs[0].text == "abc");
+        } else { fail++; std::printf("FAIL inline-block pseudo (shrink): no atom\n"); }
+    }
+    {   /* text-align: justify spreads the free space over the gaps; the last line follows text-align-last */
+        Doc d(BODY0 "<p id=a style=\"margin:0;width:100px;text-align:justify\">aa bb cc dd ee ff</p>"
+                    "<p id=b style=\"margin:0;width:100px;text-align:justify;text-align-last:center\">aa bb cc dd ee ff</p>"
+                    "<p id=c style=\"margin:0;width:100px;text-align:justify\">aa bb<br>cc dd ee ff gg</p></body>");
+        LayoutBox *a = d.get("a"), *b = d.get("b"), *c = d.get("c");
+        if (a->lines.size() != 2 || a->lines[0].runs.size() != 4) { fail++; std::printf("FAIL justify: %zu lines\n", a->lines.size()); }
+        else {
+            near("justify: second word", a->lines[0].runs[1].x, 28);
+            near("justify: last word ends at the edge", a->lines[0].runs[3].x + a->lines[0].runs[3].width, 100);
+            near("justify: last line starts at the start", a->lines[1].runs[0].x, 0);
+        }
+        if (b->lines.size() == 2) near("text-align-last: center", b->lines[1].runs[0].x, 30);
+        if (c->lines.size() >= 2) near("a line before a forced break is not justified", c->lines[0].runs[0].x + c->lines[0].runs[0].width, 40);
+    }
+    {   /* text-overflow, line clamping, tab-size (the fake font: 8px per byte, so the 3-byte ellipsis is 24px) */
+        auto texts = [](const LineBox &l) { std::string t; for (const TextRun &r : l.runs) t += r.text + "|"; return t; };
+        Doc d(BODY0 "<div id=e style=\"width:50px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis\">aaaa bbbb</div>"
+                    "<div id=v style=\"width:50px;white-space:nowrap;text-overflow:ellipsis\">aaaa bbbb</div>"
+                    "<div id=s style=\"width:50px;overflow:hidden;white-space:nowrap;text-overflow:'>'\">aaaa bbbb</div>"
+                    "<div id=c style=\"width:40px;line-clamp:2\">aa bb cc dd ee</div>"
+                    "<div id=w style=\"width:40px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1\">aa bb cc dd</div>"
+                    "<div id=t style=\"white-space:pre;tab-size:2\">a\tb</div><div id=u style=\"white-space:pre;tab-size:20px\">a\tb</div></body>");
+        check("ellipsis at the edge", texts(d.get("e")->lines[0]) == "aaa|\xE2\x80\xA6|");
+        check("no ellipsis without clipping", texts(d.get("v")->lines[0]) == "aaaa bbbb|");
+        check("a string as the overflow mark", texts(d.get("s")->lines[0]) == "aaaa |>|");
+        LayoutBox *c = d.get("c");
+        check("line-clamp: two lines", c->lines.size() == 2);
+        near("line-clamp: box height", c->border.h, 2 * 19.2);
+        if (c->lines.size() == 2) check("line-clamp: the last line ends in an ellipsis", texts(c->lines[1]) == "cc|\xE2\x80\xA6|");
+        check("-webkit-line-clamp", d.get("w")->lines.size() == 1);
+        near("tab-size: spaces", d.get("t")->lines[0].runs[0].width, 8 + 2 * 8 + 8);
+        near("tab-size: a length", d.get("u")->lines[0].runs[0].width, 8 + 20 + 8);
+    }
+    {   /* column-fill: balance (default) with a height balances; auto fills the first column first */
+        auto cols = [](const char *fill) {
+            return std::string(BODY0 "<div style=\"columns:2;column-gap:0;width:200px;height:200px;column-fill:") + fill +
+                   "\"><div style=\"height:30px\"></div><div style=\"height:30px\"></div><div id=c style=\"height:30px\"></div><div style=\"height:30px\"></div></div></body>";
+        };
+        Doc b(cols("balance"));
+        near("column-fill: balance with a height", b.get("c")->border.x, 100);
+        Doc a(cols("auto"));
+        near("column-fill: auto fills in order", a.get("c")->border.x, 0);
+    }
+    {   /* bidi: explicit embeddings, overrides and isolates (UAX #9 X1-X10) */
+        using B = BidiClass;
+        auto lv = [](std::vector<B> c, uint8_t base) { std::string s; for (uint8_t l : bidi_levels(c, base)) s += char('0' + l); return s; };
+        check("isolate: inner text one level up", lv({ B::L, B::RLI, B::L, B::PDI, B::L }, 0) == "00200");
+        check("embedding", lv({ B::L, B::RLE, B::L, B::PDF }, 0) == "0022");
+        check("override", lv({ B::RLO, B::L, B::L, B::PDF }, 0) == "0111");
+        check("first-strong isolate", lv({ B::FSI, B::R, B::PDI }, 0) == "010");
+        {   /* N0: a bracket pair around right-to-left text after right-to-left text is right-to-left */
+            std::vector<B> c { B::R, B::ON, B::R, B::ON, B::L };
+            std::vector<uint32_t> cp { 0x5D0, '(', 0x5D1, ')', 'a' };
+            std::string with, without;
+            for (uint8_t l : bidi_levels(c, 0, &cp)) with += char('0' + l);
+            for (uint8_t l : bidi_levels(c, 0)) without += char('0' + l);
+            check("N0 bracket pair", with == "11110");
+            check("without code points: N1 only", without == "11100");
+            std::vector<uint32_t> cq { 0x5D0, '[', 0x5D1, ']', 'a' };
+            std::string sq;
+            for (uint8_t l : bidi_levels(c, 0, &cq)) sq += char('0' + l);
+            check("N0 square brackets", sq == "11110");
+        }
+        check("an isolate does not affect neutrals outside it", lv({ B::R, B::WS, B::LRI, B::L, B::PDI, B::WS, B::R }, 1) == "1112111");
+        auto visual = [](const LineBox &l) {
+            std::vector<const TextRun *> r;
+            for (const TextRun &t : l.runs) r.push_back(&t);
+            std::sort(r.begin(), r.end(), [](const TextRun *a, const TextRun *b) { return a->x < b->x; });
+            std::string s;
+            for (const TextRun *t : r) { std::string x = t->text; while (!x.empty() && x.back() == ' ') x.pop_back(); while (!x.empty() && x.front() == ' ') x.erase(0, 1); if (!x.empty()) s += x + "|"; }
+            return s;
+        };
+        Doc d(BODY0 "<p id=a style=\"margin:0\">abc\xD7\x90\xD7\x91</p>"
+                    "<p id=b style=\"margin:0\">abc <span style=\"unicode-bidi:isolate;direction:rtl\">\xD7\x90 \xD7\x91</span> jkl</p>"
+                    "<p id=e style=\"margin:0\">abc <span style=\"unicode-bidi:isolate;direction:rtl\">def ghi</span> jkl</p>"
+                    "<p id=c style=\"margin:0\"><span style=\"unicode-bidi:bidi-override;direction:rtl\">abc</span></p></body>");
+        LayoutBox *a = d.get("a");
+        check("a word with a direction change splits", a->lines[0].runs.size() == 2 && a->lines[0].runs[1].rtl && a->lines[0].runs[1].text == "\xD7\x90\xD7\x91");
+        check("an rtl isolate reverses its words", visual(d.get("b")->lines[0]) == "abc|\xD7\x91|\xD7\x90|jkl|");
+        check("ltr words in an rtl isolate keep their order", visual(d.get("e")->lines[0]) == "abc|def ghi|jkl|");
+        LayoutBox *c = d.get("c");
+        check("bidi-override: right to left", !c->lines.empty() && !c->lines[0].runs.empty() && c->lines[0].runs[0].rtl);
+    }
+    {   /* UAX #14 line break opportunities: a string of '|' (allowed) and '.' (none) between the code points */
+        auto ops = [](std::vector<uint32_t> cps, LineBreakOptions o = {}) {
+            std::vector<BreakKind> out;
+            line_break_opportunities(cps, o, out);
+            std::string s;
+            for (size_t i = 1; i < out.size(); i++) s += out[i] == BreakKind::None ? '.' : '|';
+            return s;
+        };
+        auto u = [](const char *a) { std::vector<uint32_t> v; for (const char *p = a; *p; p++) v.push_back(uint32_t((unsigned char)*p)); return v; };
+        check("after a hyphen", ops(u("foo-bar")) == "...|..");
+        check("prefix and number", ops(u("$100")) == "...");
+        check("number and suffix", ops(u("100%")) == "...");
+        check("brackets", ops(u("(abc)")) == "....");
+        check("ideographs", ops({ 0x65E5, 0x672C, 0x8A9E }) == "||");
+        check("no break before a closing mark", ops({ 0x65E5, 0x3002 }) == ".");
+        check("zero width space", ops({ 'a', 'b', 0x200B, 'c' }) == "..|");
+        check("word joiner", ops({ 'a', 0x2060, 'b' }) == "..");
+        check("em dash", ops({ 'a', 0x2014, 'b' }) == "||");
+        check("decimal number", ops(u("3.14")) == "...");
+        check("url-ish slash", ops(u("a/b")) == ".|");
+        LineBreakOptions strict;
+        strict.strictness = LineBreakOptions::Strictness::Strict;
+        check("line-break: normal breaks before small kana", ops({ 0x65E5, 0x3041 }) == "|");
+        check("line-break: strict does not", ops({ 0x65E5, 0x3041 }, strict) == ".");
+        LineBreakOptions all;
+        all.words = LineBreakOptions::Words::BreakAll;
+        check("word-break: break-all", ops(u("abc"), all) == "||");
+        LineBreakOptions any;
+        any.strictness = LineBreakOptions::Strictness::Anywhere;
+        check("line-break: anywhere", ops(u("a.b"), any) == "||");
+        Doc d(BODY0 "<div id=h style=\"width:40px\">foo-bar</div></body>");
+        auto line_text = [](const LineBox &l) { std::string t; for (const TextRun &r : l.runs) t += r.text; return t; };
+        LayoutBox *h = d.get("h");
+        check("a line breaks after a hyphen", h->lines.size() == 2 && line_text(h->lines[0]) == "foo-" && line_text(h->lines[1]) == "bar");
+    }
+    {   /* a spanner nested in a section of the multi-column box: the section is cut around it */
+        Doc d(BODY0 "<div style=\"columns:2;column-gap:0;width:200px\"><section>"
+                    "<div id=p1 style=\"height:40px\"></div><div id=p2 style=\"height:40px\"></div>"
+                    "<h2 id=h style=\"column-span:all;height:20px;margin:0\"></h2>"
+                    "<div id=p3 style=\"height:40px\"></div></section></div></body>");
+        near("nested spanner: before it, balanced columns", d.get("p2")->border.x, 100);
+        near("nested spanner: across all columns", d.get("h")->border.w, 200);
+        near("nested spanner: below the first set", d.get("h")->border.y, 40);
+        near("nested spanner: content after it", d.get("p3")->border.y, 60);
+        near("nested spanner: after it, at the start", d.get("p3")->border.x, 0);
+        Doc e(BODY0 "<div style=\"columns:2;column-gap:0;width:200px\"><section style=\"overflow:hidden\">"
+                    "<div style=\"height:40px\"></div><h2 id=h style=\"column-span:all;height:20px;margin:0\"></h2></section></div></body>");
+        near("a spanner inside its own formatting context does not span", e.get("h")->border.w, 100);
+    }
+    {   /* shape-outside: <image>: lines wrap around the opaque part of the image's alpha channel (a triangle,
+           10 px wide on the first row and 1 px on the last, stretched over a 100px float) */
+        struct Host : Dom {
+            bool image_alpha(std::string_view url, int &w, int &h, std::vector<uint8_t> &a) const override
+            {
+                if (url != "tri.png") return false;
+                w = h = 10;
+                a.assign(100, 0);
+                for (int y = 0; y < 10; y++)
+                    for (int x = 0; x < 10 - y; x++) a[size_t(y * 10 + x)] = 255;
+                return true;
+            }
+        };
+        Node root;
+        root.tag = "html";
+        size_t pos = 0;
+        parse_html(root, BODY0 "<div id=f style=\"float:left;width:100px;height:100px;shape-outside:url(tri.png)\"></div>"
+                                "<p id=t style=\"margin:0\">aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa"
+                                " aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa</p></body>", pos);
+        Host host;
+        StyleEngine st(host);
+        st.update(&root);
+        auto box = layout_document(host, st, &root, 300, 600);
+        const LayoutBox *t = nullptr;
+        std::function<void(const LayoutBox &)> find = [&](const LayoutBox &b) {
+            if (b.node && Dom::n(b.node)->attrs.count("id") && Dom::n(b.node)->attrs.at("id") == "t") t = &b;
+            for (auto &c : b.children) find(*c);
+        };
+        find(*box);
+        if (!t || t->lines.size() < 4) { fail++; std::printf("FAIL image shape: lines\n"); }
+        else {
+            near("image shape: the wide top", t->lines[0].rect.x, 100);
+            near("image shape: narrower further down", t->lines[3].rect.x, 50);
+        }
+    }
+    {   /* dictionary word breaking (Thai, Khmer, Myanmar) and hyphens: auto (Liang patterns) */
+        auto seg = [](std::vector<uint32_t> v) {
+            std::vector<BreakKind> out;
+            line_break_opportunities(v, {}, out);
+            std::string s;
+            for (size_t i = 1; i < out.size(); i++) s += out[i] == BreakKind::None ? '.' : '|';
+            return s;
+        };
+        /* สวัสดี|ครับ */
+        check("Thai words", seg({ 0xE2A, 0xE27, 0xE31, 0xE2A, 0xE14, 0xE35, 0xE04, 0xE23, 0xE31, 0xE1A }) == ".....|...");
+        /* မင်္ဂလာ|ပါ */
+        check("Myanmar words", seg({ 0x1019, 0x1004, 0x103A, 0x1039, 0x1002, 0x101C, 0x102C, 0x1015, 0x102B }) == "......|.");
+        auto hy = [](const char32_t *w, const char *lang) {
+            std::u32string word(w);
+            std::string r;
+            std::vector<size_t> at = hyphenation_points(word, lang);
+            for (size_t i = 0; i < word.size(); i++) {
+                if (std::find(at.begin(), at.end(), i) != at.end()) r += '-';
+                r += char(word[i]);
+            }
+            return r;
+        };
+        check("hyphenation patterns", hy(U"hyphenation", "en-US") == "hy-phen-ation");
+        check("hyphenation exceptions", hy(U"table", "en") == "ta-ble");
+        check("no patterns for an unknown language", hy(U"hyphenation", "xx") == "hyphenation");
+        add_hyphenation_patterns("zz", "a1b", "");
+        check("patterns a host adds", hy(U"aaabbb", "zz") == "aaa-bbb");
+        auto line_text = [](const LineBox &l) { std::string t; for (const TextRun &r : l.runs) t += r.text; return t; };
+        Doc d(BODY0 "<div lang=en><p id=a style=\"margin:0;width:64px;hyphens:auto\">extraordinary</p>"
+                    "<p id=b style=\"margin:0;width:64px;hyphens:manual\">extraordinary</p></div>"
+                    "<p id=c style=\"margin:0;width:64px;hyphens:auto\">extraordinary</p></body>");
+        LayoutBox *a = d.get("a");
+        check("hyphens: auto breaks the word", a->lines.size() >= 2 && line_text(a->lines[0]).back() == '-');
+        if (a->lines.size() >= 2) check("hyphens: auto at a pattern point", line_text(a->lines[0]) == "extraor-");
+        check("hyphens: manual does not", d.get("b")->lines.size() == 1);
+        check("no language, no hyphenation", d.get("c")->lines.size() == 1);
+    }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,
               "@function --double(--x <length>) returns <length> { result: calc(var(--x) * 2); }"
@@ -1157,6 +1528,16 @@ int main()
         near("@function: argument of the wrong type", d.get("f")->border.w, 800);
         near("@function: unknown function", d.get("g")->border.w, 800);
         near("@function: var() argument", d.get("h")->border.w, 6);
+    }
+    {   /* @function: @media and @supports in the body */
+        Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div></body>", 800,
+              "@function --m() { result: 10px; @media (min-width: 100px) { result: 20px } @media (max-width: 100px) { result: 30px } }"
+              "@function --n() { --l: 1px; @supports (display: grid) { --l: 4px } @supports (display: nonsense) { --l: 9px } result: calc(var(--l) * 2) }"
+              "@function --o() { @media all { result: 5px } result: 6px }"
+              "div { height: 1px } #a { width: --m() } #b { width: --n() } #c { width: --o() }");
+        near("@function: @media that applies", d.get("a")->border.w, 20);
+        near("@function: @supports sets a local", d.get("b")->border.w, 8);
+        near("@function: body order", d.get("c")->border.w, 6);
     }
     {   /* widows and orphans at column breaks: five lines over two balanced columns */
         auto cols = [](const char *extra) {
@@ -1179,6 +1560,22 @@ int main()
         Doc c(cols("orphans:4;widows:1"));
         const LayoutBox *r = c.get("p");
         if (r->lines.size() == 5) near("orphans: 4 lines stay in column 1", r->lines[3].rect.x, 0);
+    }
+    {   /* multi-column with a fixed height: a line taller than the columns breaks inside its inline-block */
+        Doc d(BODY0 "<div style=\"columns:2;column-gap:0;width:200px;height:58px;column-fill:auto\"><p style=\"margin:0\">"
+                    "<span style=\"display:inline-block;width:40px\">aaaa aaaa aaaa aaaa aaaa</span></p></div></body>");
+        LayoutBox *ib = nullptr;
+        std::function<void(LayoutBox &)> walk = [&](LayoutBox &b) {
+            for (auto &l : b.lines) for (LayoutBox *a : l.atoms) ib = a;
+            for (auto &c : b.children) walk(*c);
+        };
+        walk(*d.box);
+        if (!ib || ib->lines.size() != 5) { fail++; std::printf("FAIL multicol inline-block split: lines\n"); }
+        else {
+            near("multicol inline-block split: line 3 in column 1", ib->lines[2].rect.x, 0);
+            near("multicol inline-block split: line 4 in column 2", ib->lines[3].rect.x, 100);
+            near("multicol inline-block split: at the column top", ib->lines[3].rect.y, ib->lines[0].rect.y);
+        }
     }
     {   /* LayoutScrollSource: scroll ranges and subject boxes from a layout */
         Doc d(BODY0 "<div id=s style=\"height:200px;overflow:auto;border:5px solid\"><div style=\"height:600px\"></div>"

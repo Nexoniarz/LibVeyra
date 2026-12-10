@@ -13,6 +13,7 @@
 #include "../cascade/cascade.h"
 #include "../compute/computed.h"
 #include "../media/media_query.h"
+#include "../selectors/bloom.h"
 
 #include <array>
 #include <memory>
@@ -24,10 +25,23 @@ namespace veyra::css {
 enum class StyledPseudo : uint8_t { Before, After, Marker, FirstLine, FirstLetter, Placeholder, Selection, Backdrop, Count };
 PseudoElement pseudo_element_of(StyledPseudo p);
 
+class StyleEngine;
+
 struct ElementStyle {
     std::shared_ptr<const ComputedStyle> style;
-    std::array<std::shared_ptr<const ComputedStyle>, size_t(StyledPseudo::Count)> pseudo;
-    const ComputedStyle *pseudo_style(StyledPseudo p) const { return pseudo[size_t(p)].get(); }
+    /* a pseudo-element's style where a rule matched it, else null. ::before, ::after and ::marker (which
+       layout reads) are computed with the element; the others on the first pseudo_style() call. Read them
+       through pseudo_style(). */
+    const ComputedStyle *pseudo_style(StyledPseudo p) const;
+    mutable std::array<std::shared_ptr<const ComputedStyle>, size_t(StyledPseudo::Count)> pseudo;
+
+private:
+    friend class StyleEngine;
+    const StyleEngine *engine = nullptr;
+    ElementHandle element = nullptr;
+    mutable uint8_t lazy = 0;          /* pseudos (bit per StyledPseudo) not resolved yet */
+    double cq_w = -1, cq_h = -1;       /* the container sizes it was styled with */
+    bool vertical = false, rl = false, rtl = false; /* its writing context */
 };
 
 struct StyleConfig {
@@ -44,6 +58,9 @@ public:
     /* the author (and user) sheets, in order. The rule set is rebuilt on the next update. */
     void set_sheets(std::vector<SheetInput> sheets);
     void set_config(StyleConfig config); /* viewport or scheme changed */
+    const StyleConfig &config() const { return config_; }
+    /* the author (and user) sheets as set_sheets gave them: layout reads their @page rules */
+    const std::vector<SheetInput> &sheets() const { return sheets_; }
 
     /* the content-box sizes layout measured for the elements that are size containers; @container
        size queries read them (a fixed-length width and height stand in until there are any) */
@@ -58,6 +75,9 @@ public:
        a scroll. Null (the default) leaves them inactive. The source must outlive its use. */
     void set_scroll_source(const ScrollSource *source);
     bool animating() const { return animator_.animating(); }
+    /* animationstart / -iteration / -end / -cancel and transitionrun / -start / -end / -cancel since the last
+       call, in order (take them after each restyle) */
+    std::vector<AnimationEvent> take_animation_events() { return animator_.take_events(); }
 
     /* styles root and everything under it from scratch */
     void update(ElementHandle root);
@@ -69,12 +89,15 @@ public:
     void update_subtree(ElementHandle e);
 
     const ElementStyle *get(ElementHandle e) const;
+    /* a lazily resolved pseudo-element style (ElementStyle::pseudo_style) */
+    std::shared_ptr<const ComputedStyle> compute_pseudo(const ElementStyle &es, StyledPseudo p) const;
     const ComputedStyle *style(ElementHandle e) const;
     const RuleSet &rules() const { return rules_; }
     size_t styled_count() const { return styles_.size(); }
 
 private:
     void rebuild();
+    TimelineContext timeline_context() const; /* for timelines and triggers, over the styles so far */
     /* recent siblings' cascades and styles: an element with the same cascade under the same parent takes
        the same computed style (style sharing) */
     struct ShareSlot {
@@ -104,6 +127,9 @@ private:
     const ScrollSource *scroll_source_ = nullptr;
     ElementHandle timeline_self_ = nullptr;           /* the element being styled, and its style before */
     const ComputedStyle *timeline_self_style_ = nullptr; /* animations, for its own named timelines */
+    AncestorFilter filter_; /* the ancestors of the element being styled */
+    SiblingIndexCache sibling_index_; /* :nth-child positions, for one update */
+    void seed_filter(ElementHandle e);
     FunctionRegistry functions_;
 
 public:

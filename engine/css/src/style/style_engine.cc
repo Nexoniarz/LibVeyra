@@ -21,7 +21,28 @@ PseudoElement pseudo_element_of(StyledPseudo p)
     return PseudoElement::None;
 }
 
-StyleEngine::StyleEngine(const MatchDom &dom, StyleConfig config) : dom_(dom), config_(std::move(config)) {}
+StyleEngine::StyleEngine(const MatchDom &dom, StyleConfig config) : dom_(dom), config_(std::move(config))
+{
+    animator_.set_trigger_resolver([this](ElementHandle e, const std::string &name, bool was, bool &active) {
+        TimelineContext cx = timeline_context();
+        return trigger_active(cx, e, name, was, active);
+    });
+}
+
+TimelineContext StyleEngine::timeline_context() const
+{
+    TimelineContext cx;
+    cx.dom = &dom_;
+    cx.source = scroll_source_;
+    cx.style = [this](ElementHandle x) -> const ComputedStyle * {
+        if (x == timeline_self_) return timeline_self_style_;
+        if (const ComputedStyle *st = style(x)) return st;
+        /* named timelines and triggers may be declared later in the tree (timeline-scope, trigger-scope):
+           until restyled, those elements answer with their style before this update */
+        return animator_.previous_style(x);
+    };
+    return cx;
+}
 StyleEngine::~StyleEngine() = default;
 
 void StyleEngine::set_sheets(std::vector<SheetInput> sheets)
@@ -48,14 +69,15 @@ void StyleEngine::rebuild()
         all.push_back({ ua_.get(), CascadeOrigin::UserAgent });
     }
     all.insert(all.end(), sheets_.begin(), sheets_.end());
-    rules_.build(all, rule_conditions(config_.media));
+    RuleConditions conditions = rule_conditions(config_.media);
+    rules_.build(all, conditions);
     registry_.clear();
     for (const SheetInput &s : all)
         if (s.sheet) collect_registered(*s.sheet, registry_);
     functions_.clear();
     for (const auto &s : sheets_)
-        if (s.sheet) collect_functions(*s.sheet, functions_);
-    animator_.set_sheets(all);
+        if (s.sheet) collect_functions(*s.sheet, functions_, conditions);
+    animator_.set_sheets(all, conditions);
     rules_.container_check = [this](const ContainerChain &chain, ElementHandle element, bool pseudo) {
         ContainerLookup lookup = [this](ElementHandle el, ContainerInfo &out) {
             const ComputedStyle *st = style(el);
@@ -153,6 +175,8 @@ void StyleEngine::ShareSlot::add(const CascadedStyle &c, const std::shared_ptr<c
 void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedStyle> &parent, ShareSlot *sibling)
 {
     MatchContext mc { dom_ };
+    mc.filter = &filter_;
+    mc.sibling_index = &sibling_index_;
     const DeclBlock *inline_block = nullptr;
     std::string_view attr;
     if (dom_.attribute(e, "style", attr) && !attr.empty()) {
@@ -219,18 +243,31 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
     double saved_w = cq_w_, saved_h = cq_h_;
     container_extent(e, *self, cq_w_, cq_h_);
     cx.container_w = cq_w_; cx.container_h = cq_h_;
+    es.engine = this;
+    es.element = e;
+    es.cq_w = cq_w_; es.cq_h = cq_h_;
+    es.vertical = wc.vertical; es.rl = wc.rl; es.rtl = wc.rtl;
+    es.lazy = 0;
     for (size_t i = 0; i < size_t(StyledPseudo::Count); i++) {
         PseudoElement pe = pseudo_element_of(StyledPseudo(i));
         if (!rules_.has_pseudo(pe))
             continue;
+        StyledPseudo sp = StyledPseudo(i);
+        if (sp != StyledPseudo::Before && sp != StyledPseudo::After && sp != StyledPseudo::Marker) {
+            es.lazy |= uint8_t(1u << i); /* ::selection, ::placeholder...: when someone asks */
+            continue;
+        }
         CascadedStyle pc;
         cascade(rules_, e, mc, pc, pe, nullptr, wc);
         if (!pc.items.empty() || !pc.custom.empty())
             es.pseudo[i] = compute_style(pc, self, cx, wc);
     }
     ShareSlot kids;
-    for (ElementHandle k = dom_.first_child(e); k; k = dom_.next_sibling(k))
+    ElementHandle first = dom_.first_child(e);
+    if (first) filter_.push(dom_, e);
+    for (ElementHandle k = first; k; k = dom_.next_sibling(k))
         element(k, self, &kids);
+    if (first) filter_.pop(dom_, e);
     cq_w_ = saved_w; cq_h_ = saved_h;
 }
 
@@ -239,14 +276,7 @@ void StyleEngine::set_scroll_source(const ScrollSource *source)
     scroll_source_ = source;
     if (!source) { animator_.set_timeline_resolver(nullptr); return; }
     animator_.set_timeline_resolver([this](ElementHandle e, const Value &tl, const Value &rs, const Value &re, double &p) {
-        TimelineContext cx;
-        cx.dom = &dom_;
-        cx.source = scroll_source_;
-        cx.style = [this](ElementHandle x) -> const ComputedStyle * {
-            if (x == timeline_self_) return timeline_self_style_;
-            return style(x);
-        };
-        return timeline_progress(cx, e, tl, rs, re, p);
+        return timeline_progress(timeline_context(), e, tl, rs, re, p);
     });
 }
 
@@ -276,6 +306,12 @@ void StyleEngine::container_extent(ElementHandle e, const ComputedStyle &st, dou
     if (size && ch >= 0) h = ch;
 }
 
+void StyleEngine::seed_filter(ElementHandle e)
+{
+    filter_ = AncestorFilter();
+    for (ElementHandle a = dom_.parent(e); a; a = dom_.parent(a)) filter_.push(dom_, a);
+}
+
 void StyleEngine::update(ElementHandle root)
 {
     if (dirty_)
@@ -290,8 +326,11 @@ void StyleEngine::update(ElementHandle root)
     cq_w_ = cq_h_ = -1;
     uses_cq_ = false;
     shared_count_ = 0;
+    seed_filter(root);
+    sibling_index_.clear();
     element(root, nullptr);
     animator_.end_update();
+    sibling_index_.clear();
 }
 
 void StyleEngine::update_subtree(ElementHandle e)
@@ -332,8 +371,38 @@ void StyleEngine::update_subtree(ElementHandle e)
         for (auto r = chain.rbegin(); r != chain.rend(); ++r)
             if (const ElementStyle *as = get(*r); as && as->style) container_extent(*r, *as->style, cq_w_, cq_h_);
     }
+    seed_filter(e);
+    sibling_index_.clear();
     element(e, parent_style);
+    sibling_index_.clear();
     animator_.end_update(true);
+}
+
+const ComputedStyle *ElementStyle::pseudo_style(StyledPseudo p) const
+{
+    size_t i = size_t(p);
+    if (lazy & (1u << i)) {
+        lazy = uint8_t(lazy & ~(1u << i));
+        if (engine) pseudo[i] = engine->compute_pseudo(*this, p);
+    }
+    return pseudo[i].get();
+}
+
+std::shared_ptr<const ComputedStyle> StyleEngine::compute_pseudo(const ElementStyle &es, StyledPseudo p) const
+{
+    PseudoElement pe = pseudo_element_of(p);
+    if (!es.style || !rules_.has_pseudo(pe)) return nullptr;
+    MatchContext mc { dom_ };
+    WritingContext wc;
+    wc.vertical = es.vertical; wc.rl = es.rl; wc.rtl = es.rtl;
+    CascadedStyle pc;
+    cascade(rules_, es.element, mc, pc, pe, nullptr, wc);
+    if (pc.items.empty() && pc.custom.empty()) return nullptr;
+    ComputeContext cx = config_.compute;
+    cx.container_w = es.cq_w; cx.container_h = es.cq_h;
+    if (!registry_.empty() && registry_matters(registry_)) cx.registry = &registry_;
+    if (!functions_.empty()) cx.functions = &functions_;
+    return compute_style(pc, es.style, cx, wc);
 }
 
 const ElementStyle *StyleEngine::get(ElementHandle e) const

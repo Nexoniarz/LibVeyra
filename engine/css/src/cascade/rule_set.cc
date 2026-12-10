@@ -1,5 +1,6 @@
 /* See rule_set.h */
 #include "rule_set.h"
+#include "../selectors/bloom.h"
 
 #include "../values/strings.h"
 
@@ -55,6 +56,38 @@ uint16_t RuleSet::layer_index(const std::string &path, bool anonymous)
         layer_ids_[path] = id;
     return id;
 }
+
+namespace {
+
+/* the tags, ids and classes the selector's compounds left of a descendant or child combinator need: those
+   compounds match ancestors of the subject. Selectors that cross shadow trees are left unfiltered. */
+std::array<uint32_t, 4> ancestor_hashes(const ComplexSelector &s)
+{
+    std::array<uint32_t, 4> out {};
+    for (const Compound &c : s.compounds)
+        for (const Component &p : c.parts)
+            if (p.type == Component::Type::PseudoClass &&
+                (p.pseudo == PseudoType::Host || p.pseudo == PseudoType::HostContext))
+                return out;
+    for (size_t k = 0; k + 1 < s.compounds.size(); k++)
+        for (const Component &p : s.compounds[k].parts)
+            if (p.type == Component::Type::PseudoElement) return out; /* ::part(), ::slotted() */
+    size_t n = 0;
+    for (size_t k = s.compounds.size() - 1; k-- > 0 && n < out.size();) {
+        Combinator right = s.compounds[k + 1].combinator;
+        if (right != Combinator::Descendant && right != Combinator::Child) continue;
+        for (const Component &p : s.compounds[k].parts) {
+            if (n == out.size()) break;
+            if (p.type == Component::Type::Id) out[n++] = filter_hash(FilterKind::Id, p.name);
+            else if (p.type == Component::Type::Class) out[n++] = filter_hash(FilterKind::Class, p.name);
+            else if (p.type == Component::Type::TagName && p.name != "*" && p.name.find('|') == std::string::npos)
+                out[n++] = filter_hash(FilterKind::Tag, p.name);
+        }
+    }
+    return out;
+}
+
+} // namespace
 
 void RuleSet::index(const RuleEntry &e)
 {
@@ -186,6 +219,7 @@ void RuleSet::add_rules(const StyleSheet &sheet, const std::vector<std::unique_p
                     e.chain = chain;
                     e.scope = scope;
                     e.starting = in_starting_;
+                    e.ancestor_hashes = ancestor_hashes(s);
                     has_starting_ = has_starting_ || in_starting_;
                     entries_.push_back(e);
                     index(e);
