@@ -9,6 +9,7 @@
 #pragma once
 
 #include "animation.h"
+#include "timeline.h"
 #include "../cascade/cascade.h"
 #include "../compute/computed.h"
 #include "../media/media_query.h"
@@ -53,6 +54,9 @@ public:
     /* animations and transitions: the clock in milliseconds. Restyle (update) after changing it;
        animating() says whether anything is still running (restyle again next frame). */
     void set_time(double ms) { animator_.set_time(ms); }
+    /* scroll-driven animations read scroll offsets and boxes from here (timeline.h); restyle after
+       a scroll. Null (the default) leaves them inactive. The source must outlive its use. */
+    void set_scroll_source(const ScrollSource *source);
     bool animating() const { return animator_.animating(); }
 
     /* styles root and everything under it from scratch */
@@ -97,6 +101,9 @@ private:
     double cq_w_ = -1, cq_h_ = -1; /* for the element being styled */
     bool uses_cq_ = false;
     PropertyRegistry registry_;
+    const ScrollSource *scroll_source_ = nullptr;
+    ElementHandle timeline_self_ = nullptr;           /* the element being styled, and its style before */
+    const ComputedStyle *timeline_self_style_ = nullptr; /* animations, for its own named timelines */
     FunctionRegistry functions_;
 
 public:

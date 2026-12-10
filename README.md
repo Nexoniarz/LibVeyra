@@ -25,7 +25,7 @@ CSS implementation without taking a whole web engine.
 | paint | backgrounds, gradients, borders, `border-image`, shadows, text and decorations, clips, opacity, transforms, filters, blend modes, masks, `clip-path`, outlines, stacking order |
 | motion | `@keyframes` animations and transitions with the full easing set |
 
-Known gaps (scroll timelines, orthogonal flows...) are listed in
+Known gaps (orthogonal flows...) are listed in
 [docs/embedding.md](docs/embedding.md#what-is-in-and-what-is-not).
 
 ## Build and test

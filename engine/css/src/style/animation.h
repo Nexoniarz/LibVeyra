@@ -15,6 +15,7 @@
 #include "../compute/computed.h"
 #include "../paint/color.h"
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -52,6 +53,11 @@ public:
                                            const ComputeContext &context, const WritingContext &writing);
 
     bool has_keyframes() const { return !sets_.empty(); }
+    /* scroll-driven animations: the progress (0..1 over the attachment range) of an animation on an
+       element with a timeline and range, false when the timeline is inactive (timeline.h) */
+    using TimelineFn = std::function<bool(ElementHandle, const Value &timeline, const Value &range_start,
+                                          const Value &range_end, double &progress)>;
+    void set_timeline_resolver(TimelineFn fn) { timeline_ = std::move(fn); }
     /* animations or transitions are running (or were) on e */
     bool has_state(ElementHandle e) const { return state_.count(e) != 0; }
 
@@ -78,6 +84,7 @@ private:
     };
 
     void collect(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules);
+    TimelineFn timeline_;
 
     std::unordered_map<std::string, KeyframeSet> sets_;
     std::unordered_map<ElementHandle, ElementState> state_;

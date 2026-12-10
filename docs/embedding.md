@@ -51,10 +51,19 @@ Not yet:
 - Grid: baseline alignment does not grow the rows; grid lanes only in columns (`grid-template-rows` lanes are laid out as a plain grid).
 - `shape-outside: <image>` (only shapes and boxes).
 - Multi-column: spanners nested below the container's children; `widows`/`orphans` only count a paragraph's own lines (not lines of nested inline-blocks). Page media (`@page`).
-- `preserve-3d`: intersecting planes are not split, and depth is sorted per level, not across nested 3D contexts; scroll/view timelines.
+- `preserve-3d`: intersecting planes are not split, and depth is sorted per level, not across nested 3D contexts.
 - Transitions and animations of registered custom properties; `@media`/`@supports` inside an `@function` body (their declarations are ignored).
 
 ## Feature notes
+
+- Scroll-driven animations: `animation-timeline: scroll(<scroller> <axis>)`, `view(<axis> <inset>)` and
+  timelines named by `scroll-timeline-name` / `view-timeline-name` on the element or an ancestor, with
+  `animation-range` over `cover`, `contain`, `entry`, `exit`, `entry-crossing` and `exit-crossing`. The host
+  owns scrolling: give `Engine::set_scroll_source` a `css::LayoutScrollSource` built from the last layout
+  (call `scroll_to(element, x, y)` as the user scrolls) or its own `css::ScrollSource`, and restyle after each
+  scroll. The animation's delay and iterations scale into the range; an `auto` duration fills it. Not yet:
+  `timeline-scope`, the `animation-trigger` / `timeline-trigger` behavior (they parse), and named ranges'
+  `view-timeline-inset: auto` taking `scroll-padding` (it is 0).
 
 - `@function --name(--param <type>: default, ...) returns <type> { --local: ...; result: ... }`: a call
   `--name(args)` in a property value is replaced at computed-value time, after `var()`, by the result.

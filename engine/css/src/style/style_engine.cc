@@ -191,7 +191,10 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
             animator_.set_starting(e, compute_style(sc, parent, cx, wc));
         }
         {
-            const std::vector<Longhand> &ov = animator_.overrides(e, *self, parent, config_.compute, wc);
+            timeline_self_ = e;
+        timeline_self_style_ = self.get();
+        const std::vector<Longhand> &ov = animator_.overrides(e, *self, parent, config_.compute, wc);
+        timeline_self_ = nullptr;
             overridden = !ov.empty();
             if (!ov.empty()) {
                 for (const Longhand &l : ov) {
@@ -227,6 +230,22 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
     for (ElementHandle k = dom_.first_child(e); k; k = dom_.next_sibling(k))
         element(k, self, &kids);
     cq_w_ = saved_w; cq_h_ = saved_h;
+}
+
+void StyleEngine::set_scroll_source(const ScrollSource *source)
+{
+    scroll_source_ = source;
+    if (!source) { animator_.set_timeline_resolver(nullptr); return; }
+    animator_.set_timeline_resolver([this](ElementHandle e, const Value &tl, const Value &rs, const Value &re, double &p) {
+        TimelineContext cx;
+        cx.dom = &dom_;
+        cx.source = scroll_source_;
+        cx.style = [this](ElementHandle x) -> const ComputedStyle * {
+            if (x == timeline_self_) return timeline_self_style_;
+            return style(x);
+        };
+        return timeline_progress(cx, e, tl, rs, re, p);
+    });
 }
 
 void StyleEngine::container_extent(ElementHandle e, const ComputedStyle &st, double &w, double &h) const

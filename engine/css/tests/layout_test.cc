@@ -1,6 +1,7 @@
 /* Block and inline layout, on small documents written as HTML. The font is fake: every
    character is half the font size wide, so 16px text is 8px per character and a normal
    line is 19.2px tall (ascent 0.9em + descent 0.3em). */
+#include "../src/layout/scroll_source.h"
 #include "test_support.h"
 
 #include <chrono>
@@ -1178,6 +1179,27 @@ int main()
         Doc c(cols("orphans:4;widows:1"));
         const LayoutBox *r = c.get("p");
         if (r->lines.size() == 5) near("orphans: 4 lines stay in column 1", r->lines[3].rect.x, 0);
+    }
+    {   /* LayoutScrollSource: scroll ranges and subject boxes from a layout */
+        Doc d(BODY0 "<div id=s style=\"height:200px;overflow:auto;border:5px solid\"><div style=\"height:600px\"></div>"
+                    "<div id=v style=\"height:100px\"></div><div style=\"height:500px\"></div></div><div style=\"height:2000px\"></div></body>");
+        LayoutScrollSource src(*d.box, 800, 600);
+        ScrollerGeometry g;
+        const LayoutBox *s = d.get("s");
+        if (!src.scroller(s->node, g)) { fail++; std::printf("FAIL scroll source: #s is not a scroller\n"); }
+        else {
+            near("scroll source: client height", g.client_h, 200);
+            near("scroll source: scroll range", g.max_y, 1000);
+            src.scroll_to(s->node, 0, 5000);
+            src.scroller(s->node, g);
+            near("scroll source: offset clamps", g.scroll_y, 1000);
+        }
+        TimelineBox tb;
+        if (!src.box_in(d.get("v")->node, s->node, tb)) { fail++; std::printf("FAIL scroll source: no subject box\n"); }
+        else near("scroll source: subject in scroller content", tb.y, 600);
+        ElementHandle root = d.box->node ? d.box->node : nullptr;
+        for (const LayoutBox *b = d.box.get(); !root && b && !b->children.empty(); b = b->children.front().get()) root = b->children.front()->node;
+        if (root && src.scroller(root, g)) near("scroll source: the root scrolls the viewport", g.max_y, 200 + 10 + 2000 - 600);
     }
     std::printf("layout: %d failed\n", fail);
     return fail ? 1 : 0;

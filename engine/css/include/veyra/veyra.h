@@ -19,6 +19,7 @@
 #include "../../src/layout/layout.h"
 #include "../../src/style/resources.h"
 #include "../../src/style/style_engine.h"
+#include "../../src/layout/scroll_source.h"
 
 #include <memory>
 #include <string>
@@ -55,6 +56,10 @@ public:
        increasing). Set it, then restyle()/layout(); repeat while animating() is true. */
     void set_time(double ms) { engine_->set_time(ms); }
     bool animating() const { return engine_->animating(); }
+    /* Scroll-driven animations (animation-timeline: scroll(), view(), named timelines) read scroll
+       offsets from a source: css::LayoutScrollSource over the last layout, with scroll_to() for each
+       scroller, or your own css::ScrollSource. Restyle after a scroll. Null turns them off. */
+    void set_scroll_source(const css::ScrollSource *source) { engine_->set_scroll_source(source); }
 
     /* styles root and its descendants */
     void restyle(ElementHandle root);

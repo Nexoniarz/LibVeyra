@@ -2,6 +2,7 @@
    on a changed property, colors, transforms. */
 #include "test_support.h"
 #include "../src/paint/color.h"
+#include "../src/style/timeline.h"
 #include <cmath>
 #include <cstdio>
 using namespace veyra::css;
@@ -43,6 +44,24 @@ struct Anim {
         Rgba c;
         to_rgba(val(id, PropertyId::Color), Rgba { 0, 0, 0, 255 }, c);
         return c.r;
+    }
+};
+
+/* a scroller (#s) 200px tall over 1200px of content, and a subject box at y 600, 100px tall */
+struct FakeScroll : ScrollSource {
+    ElementHandle s = nullptr;
+    double y = 0;
+    bool scroller(ElementHandle e, ScrollerGeometry &g) const override
+    {
+        if (e != s) return false;
+        g.scroll_y = y; g.max_y = 1000; g.client_h = 200; g.client_w = 300;
+        return true;
+    }
+    bool box_in(ElementHandle, ElementHandle sc, TimelineBox &b) const override
+    {
+        if (sc != s) return false;
+        b.y = 600; b.h = 100; b.w = 300;
+        return true;
     }
 };
 
@@ -256,6 +275,37 @@ int main()
         a.by_id(a.root, "a")->attrs["class"] = "y";
         a.at(100);
         if (a.val("a", PropertyId::Float).id != ValueId::Right) { fail++; std::printf("FAIL normal: discrete flips at once\n"); }
+    }
+    {   /* scroll-driven animations */
+        const char *css = "@keyframes grow { from { width: 100px } to { width: 200px } }"
+                          "#s { overflow: auto; scroll-timeline: --main } div div { animation: grow linear }"
+                          "#a { animation-timeline: scroll() } #v { animation-timeline: view() }"
+                          "#c { animation-timeline: view(); animation-range: contain }"
+                          "#n { animation-timeline: --main } #e { animation-timeline: view(); animation-range: entry 0% entry 100% }";
+        Anim a("<body><div id=s><div id=a></div><div id=v></div><div id=c></div><div id=n></div><div id=e></div></div></body>", css);
+        a.at(0);
+        if (a.val("a", PropertyId::Width).kind != ValueKind::Keyword) { fail++; std::printf("FAIL scroll timeline without a source is inactive\n"); }
+        FakeScroll src;
+        src.s = a.by_id(a.root, "s");
+        a.styles.set_scroll_source(&src);
+        src.y = 250;
+        a.at(0);
+        near("scroll(): 25% scrolled", a.num("a", PropertyId::Width), 125);
+        near("named scroll timeline", a.num("n", PropertyId::Width), 125);
+        src.y = 550;
+        a.at(0);
+        near("view(): halfway through cover", a.num("v", PropertyId::Width), 150);
+        near("view() contain range", a.num("c", PropertyId::Width), 150);
+        src.y = 450;
+        a.at(0);
+        near("view() entry range", a.num("e", PropertyId::Width), 150);
+        src.y = 1000;
+        a.at(0);
+        near("scroll(): the end of the range is inclusive", a.num("a", PropertyId::Width), 200);
+        if (a.styles.animating()) { fail++; std::printf("FAIL scroll-driven animations do not need frames\n"); }
+        src.y = 100;
+        a.at(0);
+        if (a.val("v", PropertyId::Width).kind != ValueKind::Keyword) { fail++; std::printf("FAIL view(): before the range, no fill\n"); }
     }
     std::printf("animation: %d failed\n", fail);
     return fail ? 1 : 0;

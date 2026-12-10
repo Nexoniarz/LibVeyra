@@ -1,5 +1,6 @@
 /* See animation.h */
 #include "animation.h"
+#include "timeline.h"
 
 #include "../paint/color.h"
 
@@ -333,7 +334,8 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
         const Value &dur = base.get(P::AnimationDuration), &delay = base.get(P::AnimationDelay),
                     &iters = base.get(P::AnimationIterationCount), &dir = base.get(P::AnimationDirection),
                     &fill = base.get(P::AnimationFillMode), &play = base.get(P::AnimationPlayState),
-                    &tf = base.get(P::AnimationTimingFunction);
+                    &tf = base.get(P::AnimationTimingFunction), &timelines = base.get(P::AnimationTimeline),
+                    &range_starts = base.get(P::AnimationRangeStart), &range_ends = base.get(P::AnimationRangeEnd);
         size_t n = count_of(names);
         for (size_t i = 0; i < n; i++) {
             std::string name = ident_of(nth(names, i));
@@ -357,6 +359,26 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             bool fwd = fillm == "forwards" || fillm == "both", back = fillm == "backwards" || fillm == "both";
             double eff_now = as.paused_at >= 0 ? as.paused_at : now_;
             double t = eff_now - as.start - dl;
+            /* a scroll-driven animation: its time is the timeline's progress, a timeline 100 units long
+               into which the delay and the iterations scale (an auto duration fills it) */
+            const Value &tlv = nth(timelines, i);
+            bool scrolled = scroll_driven(tlv);
+            if (scrolled) {
+                double tp;
+                if (!timeline_ || !timeline_(e, tlv, nth(range_starts, i), nth(range_ends, i), tp)) continue;
+                const double total = 100;
+                if (std::isinf(count) || count <= 0) continue;
+                if (d <= 0) {
+                    dl = 0;
+                    d = total / count;
+                } else {
+                    double scale = total / (std::max(0.0, dl) + d * count);
+                    d *= scale;
+                    dl *= scale;
+                }
+                t = tp * total - dl;
+                if (std::fabs(t - d * count) < 1e-9) t = d * count - 1e-9; /* the range's end is inclusive */
+            }
             double active = d * count;
             double p;
             bool apply = true;
@@ -368,7 +390,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             if (t < 0) {
                 if (!back) apply = false;
                 p = progress(0, 0);
-                if (!paused) active_next_ = true;
+                if (!paused && !scrolled) active_next_ = true;
             } else if (t >= active || d <= 0) {
                 if (!fwd) apply = false;
                 double iter = count > 0 ? std::ceil(count) - 1 : 0, frac = std::fmod(count, 1.0);
@@ -377,7 +399,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             } else {
                 double iter = std::floor(t / d);
                 p = progress(iter, t / d - iter);
-                if (!paused) active_next_ = true;
+                if (!paused && !scrolled) active_next_ = true;
             }
             if (!apply) continue;
 
