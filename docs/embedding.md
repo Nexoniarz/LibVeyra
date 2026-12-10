@@ -47,9 +47,10 @@ clip-path, outlines), animations and transitions, `@font-face` / `@import` hand-
 
 Not yet:
 
-- Bidirectional text: UAX #9 bracket pairs (N0) are not paired. Vertical writing modes (vertical-rl/lr, sideways-*) lay a box out as horizontal text and rotate it; runs then have `vertical` set (`x` is the baseline's x, `baseline` the start y), and their decorations run down beside them. Horizontal boxes inside vertical ones are laid out vertically too.
+- Vertical writing modes (vertical-rl/lr, sideways-*) lay a box out as horizontal text and rotate it; runs then have `vertical` set (`x` is the baseline's x, `baseline` the start y), and their decorations run down beside them. Horizontal boxes inside vertical ones are laid out vertically too.
 - `shape-outside: <image>` (only shapes and boxes).
 - Text: `text-align` (start, end, left, right, center, `justify` over the inter-word spaces) and `text-align-last` (`text-justify: none` turns justification off); `text-overflow` (`clip`, `ellipsis` or a string, on lines that run past a box that clips its overflow); `line-clamp` / `max-lines` and `-webkit-line-clamp` (the first N lines of the box's own inline content, the last ending in `…`); `tab-size` (spaces or a length).
+- Bidirectional text (UAX #9): explicit embeddings, overrides and isolates (X1-X10, from `unicode-bidi` on inline boxes and from control characters), weak and neutral types including bracket pairs (W1-W7, N0-N2), implicit levels and reordering per line; a word whose characters resolve to different levels is split there.
 - Line breaking: spaces, soft hyphens (`hyphens: manual`/`auto` break at U+00AD and show `-`; `auto` has no dictionary), between CJK characters (with kinsoku for common closing and opening punctuation; `word-break: keep-all` turns it off), `word-break: break-all` and `overflow-wrap`. Not yet: the full UAX #14 pair table, `line-break: strict/loose` differences.
 - Multi-column: spanners nested below the container's children.
 - `preserve-3d`: planes are ordered per level, not across nested 3D contexts, and with an orthographic viewer (a parent's `perspective` does not move the eye for the ordering).

@@ -59,12 +59,45 @@ namespace {
 using C = BidiClass;
 
 bool strong(C c) { return c == C::L || c == C::R || c == C::AL; }
+
+/* Bidi_Paired_Bracket: the closing bracket of an opening one (0 if none), and the reverse */
+uint32_t closing_of(uint32_t c)
+{
+    switch (c) {
+    case '(': return ')';
+    case '[': return ']';
+    case '{': return '}';
+    case 0x0F3A: return 0x0F3B;
+    case 0x0F3C: return 0x0F3D;
+    case 0x169B: return 0x169C;
+    case 0x2045: return 0x2046;
+    case 0x207D: return 0x207E;
+    case 0x208D: return 0x208E;
+    case 0x2329: return 0x232A;
+    case 0x29FC: return 0x29FD;
+    case 0xFF08: return 0xFF09;
+    case 0xFF3B: return 0xFF3D;
+    case 0xFF5B: return 0xFF5D;
+    case 0xFF5F: return 0xFF60;
+    case 0xFF62: return 0xFF63;
+    default: break;
+    }
+    auto pair_range = [&](uint32_t lo, uint32_t hi) { return c >= lo && c <= hi && (c - lo) % 2 == 0; };
+    if (pair_range(0x2308, 0x230B) || pair_range(0x2768, 0x2775) || pair_range(0x27C5, 0x27C6) || pair_range(0x27E6, 0x27EF) ||
+        pair_range(0x2983, 0x2998) || pair_range(0x29D8, 0x29DB) || pair_range(0x2E22, 0x2E29) || pair_range(0x3008, 0x3011) ||
+        pair_range(0x3014, 0x301B) || pair_range(0xFE59, 0xFE5E))
+        return c + 1;
+    return 0;
+}
+/* canonical equivalents compare equal: U+2329/232A and U+3008/3009 */
+uint32_t bracket_key(uint32_t c) { return c == 0x2329 ? 0x3008 : c == 0x232A ? 0x3009 : c; }
+bool is_closing(uint32_t c) { return c > 2 && (closing_of(c - 1) == c || closing_of(c - 2) == c); }
 bool isolate_initiator(C c) { return c == C::LRI || c == C::RLI || c == C::FSI; }
 bool removed(C c) { return c == C::LRE || c == C::RLE || c == C::LRO || c == C::RLO || c == C::PDF || c == C::BN; }
 
 /* W1-W7, N1-N2, I1-I2 over one isolating run sequence: `t` its classes (isolate initiators and PDI count as
    neutrals), `level` its embedding level, `sos` / `eos` the directions at its ends */
-void resolve_sequence(std::vector<C> &t, std::vector<uint8_t> &out, uint8_t level, C sos, C eos)
+void resolve_sequence(std::vector<C> &t, std::vector<uint8_t> &out, uint8_t level, C sos, C eos, const std::vector<uint32_t> &cp)
 {
     const size_t n = t.size();
     auto neutral = [](C c) { return c == C::ON || c == C::WS || c == C::B || isolate_initiator(c) || c == C::PDI; };
@@ -106,10 +139,51 @@ void resolve_sequence(std::vector<C> &t, std::vector<uint8_t> &out, uint8_t leve
             else if (t[i] == C::EN && last == C::L) t[i] = C::L;
         }
     }
-    /* N1/N2: a run of neutrals takes the direction both neighbours agree on (numbers count as R), else the
-       embedding direction */
     auto dir = [](C c) { return c == C::L ? C::L : C::R; };
     C embedding = level % 2 ? C::R : C::L;
+    /* N0: paired brackets (BD16) take the embedding direction when they enclose a strong type of it, else the
+       opposite direction when they enclose that and the context before them agrees */
+    if (!cp.empty()) {
+        struct Open { uint32_t close; size_t at; };
+        std::vector<Open> stack;
+        std::vector<std::pair<size_t, size_t>> pairs;
+        for (size_t i = 0; i < n; i++) {
+            if (t[i] != C::ON || !cp[i]) continue;
+            if (uint32_t cl = closing_of(cp[i])) {
+                if (stack.size() == 63) break;
+                stack.push_back({ bracket_key(cl), i });
+            } else if (is_closing(cp[i])) {
+                for (size_t k = stack.size(); k-- > 0;)
+                    if (stack[k].close == bracket_key(cp[i])) {
+                        pairs.push_back({ stack[k].at, i });
+                        stack.resize(k);
+                        break;
+                    }
+            }
+        }
+        std::sort(pairs.begin(), pairs.end());
+        auto strong_dir = [](C c) -> int { return c == C::L ? 0 : (c == C::R || c == C::EN || c == C::AN) ? 1 : -1; };
+        int e = level % 2;
+        for (auto [o, cl] : pairs) {
+            bool same = false, other = false;
+            for (size_t k = o + 1; k < cl; k++) {
+                int d = strong_dir(t[k]);
+                if (d == e) same = true;
+                else if (d >= 0) other = true;
+            }
+            C set = C::ON;
+            if (same) set = e ? C::R : C::L;
+            else if (other) {
+                int before = sos == C::R ? 1 : 0;
+                for (size_t k = o; k-- > 0;)
+                    if (int d = strong_dir(t[k]); d >= 0) { before = d; break; }
+                set = before != e ? (e ? C::L : C::R) : (e ? C::R : C::L);
+            }
+            if (set != C::ON) { t[o] = set; t[cl] = set; }
+        }
+    }
+    /* N1/N2: a run of neutrals takes the direction both neighbours agree on (numbers count as R), else the
+       embedding direction */
     for (size_t i = 0; i < n; i++) {
         if (!neutral(t[i])) continue;
         size_t j = i;
@@ -132,7 +206,7 @@ void resolve_sequence(std::vector<C> &t, std::vector<uint8_t> &out, uint8_t leve
 
 } // namespace
 
-std::vector<uint8_t> bidi_levels(const std::vector<BidiClass> &in, uint8_t base)
+std::vector<uint8_t> bidi_levels(const std::vector<BidiClass> &in, uint8_t base, const std::vector<uint32_t> *code_points)
 {
     const size_t n = in.size();
     std::vector<uint8_t> levels(n, base);
@@ -255,9 +329,13 @@ std::vector<uint8_t> bidi_levels(const std::vector<BidiClass> &in, uint8_t base)
         C sos = std::max(lvl, prev) % 2 ? C::R : C::L;
         C eos = std::max(lvl, nxt) % 2 ? C::R : C::L;
         std::vector<C> types;
-        for (size_t i : seq) types.push_back(t[i]);
+        std::vector<uint32_t> cps;
+        for (size_t i : seq) {
+            types.push_back(t[i]);
+            if (code_points && code_points->size() == n) cps.push_back((*code_points)[i]);
+        }
         std::vector<uint8_t> out;
-        resolve_sequence(types, out, lvl, sos, eos);
+        resolve_sequence(types, out, lvl, sos, eos, cps);
         for (size_t k = 0; k < seq.size(); k++) levels[seq[k]] = out[k];
     }
     /* removed characters take the level of the character before them */

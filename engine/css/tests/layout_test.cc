@@ -1307,6 +1307,19 @@ int main()
         check("embedding", lv({ B::L, B::RLE, B::L, B::PDF }, 0) == "0022");
         check("override", lv({ B::RLO, B::L, B::L, B::PDF }, 0) == "0111");
         check("first-strong isolate", lv({ B::FSI, B::R, B::PDI }, 0) == "010");
+        {   /* N0: a bracket pair around right-to-left text after right-to-left text is right-to-left */
+            std::vector<B> c { B::R, B::ON, B::R, B::ON, B::L };
+            std::vector<uint32_t> cp { 0x5D0, '(', 0x5D1, ')', 'a' };
+            std::string with, without;
+            for (uint8_t l : bidi_levels(c, 0, &cp)) with += char('0' + l);
+            for (uint8_t l : bidi_levels(c, 0)) without += char('0' + l);
+            check("N0 bracket pair", with == "11110");
+            check("without code points: N1 only", without == "11100");
+            std::vector<uint32_t> cq { 0x5D0, '[', 0x5D1, ']', 'a' };
+            std::string sq;
+            for (uint8_t l : bidi_levels(c, 0, &cq)) sq += char('0' + l);
+            check("N0 square brackets", sq == "11110");
+        }
         check("an isolate does not affect neutrals outside it", lv({ B::R, B::WS, B::LRI, B::L, B::PDI, B::WS, B::R }, 1) == "1112111");
         auto visual = [](const LineBox &l) {
             std::vector<const TextRun *> r;

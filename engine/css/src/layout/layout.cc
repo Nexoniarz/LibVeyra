@@ -4264,6 +4264,7 @@ struct Layouter {
         }
         if (!any || line.empty()) return;
         std::vector<BidiClass> classes;
+        std::vector<uint32_t> chars; /* the code point of each class, 0 for item boundaries */
         std::vector<size_t> first(line.size()), count(line.size());
         std::vector<std::vector<std::pair<size_t, uint32_t>>> word_cps(line.size());
         bool plaintext = false;
@@ -4277,6 +4278,8 @@ struct Layouter {
                 for (auto &c : word_cps[k]) {
                     BidiClass bc = bidi_class(c.second);
                     if (seen == BidiClass::ON && (bc == BidiClass::L || bc == BidiClass::R || bc == BidiClass::AL)) seen = bc;
+                    chars.resize(classes.size(), 0);
+                    chars.push_back(c.second);
                     classes.push_back(bc);
                 }
                 if (it.style && is_kw(it.style->get(P::UnicodeBidi), V::Plaintext)) plaintext = true;
@@ -4289,7 +4292,8 @@ struct Layouter {
         }
         uint8_t base = para_rtl ? 1 : 0;
         if (plaintext && seen != BidiClass::ON) base = seen == BidiClass::L ? 0 : 1;
-        std::vector<uint8_t> lv = bidi_levels(classes, base);
+        chars.resize(classes.size(), 0);
+        std::vector<uint8_t> lv = bidi_levels(classes, base, &chars);
         /* a word whose characters resolve to different levels splits there (an isolate or a direction change
            inside a word) */
         std::vector<Placed> split;
