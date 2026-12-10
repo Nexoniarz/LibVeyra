@@ -419,7 +419,9 @@ std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cas, std::shar
         e.saw_cq = cx.saw_container_units;
         const Value *fs = st->ptr_[static_cast<size_t>(PropertyId::FontSize)];
         double px = -1;
-        if (fs->kind == ValueKind::Numeric && fs->unit == Unit::Px)
+        if (!par && !cas.declared(PropertyId::FontSize))
+            px = cx.medium_font_px; /* the root's initial size: medium, as configured */
+        else if (fs->kind == ValueKind::Numeric && fs->unit == Unit::Px)
             px = fs->number; /* inherited, or the initial */
         else if (fs->kind == ValueKind::Keyword)
             px = font_keyword_px(fs->id, cx.medium_font_px, pfont);
@@ -431,7 +433,7 @@ std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cas, std::shar
             if (t.kind == ValueKind::Numeric && t.unit == Unit::Px) px = t.number;
         }
         if (px < 0) px = pfont;
-        if (!(fs->kind == ValueKind::Numeric && fs->unit == Unit::Px)) {
+        if (!(fs->kind == ValueKind::Numeric && fs->unit == Unit::Px && fs->number == px)) {
             st->own_.push_back(Value::numeric(px, Unit::Px));
             st->ptr_[static_cast<size_t>(PropertyId::FontSize)] = &st->own_.back();
         }
