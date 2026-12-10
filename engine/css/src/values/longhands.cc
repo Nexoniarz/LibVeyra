@@ -469,6 +469,36 @@ Maybe easing(Stream &s, const Context &c)
         v.items = std::move(a);
         return v;
     }
+    if (t.is_function("linear")) {
+        /* linear( [ <number> && <percentage>{0,2} ]# ) (css-easing-2) */
+        Stream inner = s.block();
+        inner.consume_ws();
+        std::vector<Value> stops;
+        do {
+            inner.consume_ws();
+            Maybe out, at1, at2;
+            for (int k = 0; k < 3; k++) {
+                if (!out) if ((out = consume_number(inner, c, kAll))) { inner.consume_ws(); continue; }
+                Maybe pct = consume_percent(inner, c, kAll);
+                if (!pct) break;
+                inner.consume_ws();
+                if (!at1) at1 = pct; else if (!at2) at2 = pct; else return std::nullopt;
+            }
+            if (!out) return std::nullopt;
+            if (!at1) { stops.push_back(std::move(*out)); continue; }
+            std::vector<Value> parts { std::move(*out), std::move(*at1) };
+            if (at2) parts.push_back(std::move(*at2));
+            stops.push_back(Value::list(ValueKind::List, std::move(parts)));
+        } while (consume_comma(inner));
+        if (!inner.at_end() || stops.size() < 2)
+            return std::nullopt;
+        s.consume_ws();
+        Value v;
+        v.kind = ValueKind::Function;
+        v.id = V::Linear;
+        v.items = std::move(stops);
+        return v;
+    }
     if (t.is_function("steps")) {
         Stream inner = s.block();
         inner.consume_ws();

@@ -307,6 +307,16 @@ int main()
         a.at(0);
         if (a.val("v", PropertyId::Width).kind != ValueKind::Keyword) { fail++; std::printf("FAIL view(): before the range, no fill\n"); }
     }
+    {   /* linear() with stop positions: 1.5 half way, then back to 1 */
+        Anim a("<body><div id=a class=x></div></body>", "#a { width: 100px; transition: width 1s linear(0, 1.5 50%, 1) } #a.y { width: 200px }");
+        a.at(0);
+        a.by_id(a.root, "a")->attrs["class"] = "y";
+        a.at(0);
+        a.at(500);
+        near("linear() stop at 50%", a.num("a", PropertyId::Width), 250);
+        a.at(750);
+        near("linear() after the stop", a.num("a", PropertyId::Width), 225);
+    }
     {   /* events */
         using T = AnimationEvent::Type;
         Anim a("<body><div id=a></div><div id=b class=x></div></body>",

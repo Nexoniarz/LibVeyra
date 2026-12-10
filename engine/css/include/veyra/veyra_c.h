@@ -60,16 +60,25 @@ int veyra_add_stylesheet(veyra_engine *v, const char *css, size_t len);
 void veyra_clear_stylesheets(veyra_engine *v);
 void veyra_set_viewport(veyra_engine *v, double width, double height);
 void veyra_set_dark_mode(veyra_engine *v, int dark);
+void veyra_set_reduced_motion(veyra_engine *v, int reduced);  /* prefers-reduced-motion */
+void veyra_set_default_font_size(veyra_engine *v, double px); /* font-size: medium, the initial size (16) */
+/* the built-in browser defaults (on by default); a toolkit with its own look turns them off */
+void veyra_set_user_agent_sheet(veyra_engine *v, int on);
 
 /* styles `root` and everything under it; call again after the tree, states or sheets change */
 void veyra_restyle(veyra_engine *v, const void *root);
 
-/* restyle just `el` and its subtree (its classes, attributes or states changed; not for sibling-selector changes) */
+/* restyle just `el` and its subtree (its classes, attributes or states changed; not for sibling-selector changes).
+   `el` may be new, as long as its parent was styled. */
 void veyra_restyle_subtree(veyra_engine *v, const void *el);
+/* drop what the engine keeps for an element you are about to free (its styles, transitions, animations) */
+void veyra_forget(veyra_engine *v, const void *el);
 
 /* animations and transitions: a clock in ms, then restyle; veyra_animating says whether to go on */
 void veyra_set_time(veyra_engine *v, double ms);
 int veyra_animating(const veyra_engine *v);
+/* 1 while the element's own animations or transitions still move (restyle it each frame until 0) */
+int veyra_element_animating(const veyra_engine *v, const void *el);
 
 /* animation and transition events, after a restyle: one at a time, in order. Returns 0 when there are none.
    type: 0 animationstart, 1 animationiteration, 2 animationend, 3 animationcancel, 4 transitionrun,
@@ -89,6 +98,9 @@ int veyra_get_number(const veyra_engine *v, const void *el, const char *property
 int veyra_get_color(const veyra_engine *v, const void *el, const char *property, uint32_t *rgba);
 /* the value as CSS text: copied into buf (NUL-terminated, truncated to cap); returns its full length */
 size_t veyra_get_text(const veyra_engine *v, const void *el, const char *property, char *buf, size_t cap);
+/* 1 if a rule (or an animation or transition) declared the property for the element, or, for an inherited
+   property, for the ancestor it inherits it from; 0 when it holds its initial value */
+int veyra_is_declared(const veyra_engine *v, const void *el, const char *property);
 /* 1 if the property's computed value is exactly this keyword ("none", "flex", "bold"...) */
 int veyra_is_keyword(const veyra_engine *v, const void *el, const char *property, const char *keyword);
 

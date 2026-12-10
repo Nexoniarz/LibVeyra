@@ -17,6 +17,7 @@ namespace veyra::css {
 
 struct CascadedStyle {
     std::vector<std::pair<PropertyId, const Value *>> items; /* declared properties; values live in the RuleSet's blocks */
+    std::vector<CascadeOrigin> origins;              /* the winning declaration's origin, parallel to items (may be shorter) */
     std::map<std::string, std::string> custom;       /* --name -> value text */
 
     const Value *find(PropertyId id) const

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 
 namespace veyra::css {
@@ -153,18 +154,39 @@ double ease(const Value &t, double x)
         if (fn == "steps" && !t.items.empty())
             return steps(static_cast<int>(t.items[0].number), t.items.size() > 1 ? ident_of(t.items[1]) : "end", x);
         if (fn == "linear") {
-            /* linear(a, b, c): equally spaced outputs (explicit stop positions are ignored) */
-            std::vector<double> ys;
+            /* linear(): the points, their inputs filled in (css-easing-2 2.1.1), then the line between them */
+            std::vector<double> out, at; /* at: NaN where not given */
+            const double nan = std::numeric_limits<double>::quiet_NaN();
             for (const Value &i : t.items) {
-                if (i.kind == ValueKind::Numeric) ys.push_back(i.number);
-                else if ((i.kind == ValueKind::Pair || i.kind == ValueKind::List) && !i.items.empty()) ys.push_back(i.items[0].number);
+                if (i.kind == ValueKind::Numeric) { out.push_back(i.number); at.push_back(nan); }
+                else if (i.kind == ValueKind::List && i.items.size() >= 2) {
+                    for (size_t k = 1; k < i.items.size(); k++) { out.push_back(i.items[0].number); at.push_back(i.items[k].number / 100); }
+                }
             }
-            if (ys.size() < 2) return x;
-            double pos = x * (ys.size() - 1);
-            size_t k = std::min<size_t>(static_cast<size_t>(pos), ys.size() - 2);
-            return ys[k] + (ys[k + 1] - ys[k]) * (pos - k);
-        }
-    }
+            size_t n = out.size();
+            if (n < 2) return x;
+            if (std::isnan(at[0])) at[0] = 0;
+            if (std::isnan(at[n - 1])) at[n - 1] = 1;
+            double most = at[0];
+            for (size_t k = 1; k < n; k++)
+                if (!std::isnan(at[k])) { at[k] = std::max(at[k], most); most = at[k]; }
+            for (size_t k = 1; k < n;) { /* a run without inputs: spread evenly between its neighbours */
+                if (!std::isnan(at[k])) { k++; continue; }
+                size_t e = k;
+                while (std::isnan(at[e])) e++;
+                for (size_t j = k; j < e; j++) at[j] = at[k - 1] + (at[e] - at[k - 1]) * double(j - k + 1) / double(e - k + 1);
+                k = e;
+            }
+            /* the segment x falls in: the last point at or before it (the first two before the start, the last two
+               after the end) */
+            size_t a = 0;
+            for (size_t k = 0; k + 1 < n; k++) if (at[k] <= x) a = k;
+            if (x > at[n - 1]) a = n - 2;
+            size_t b = a + 1;
+            while (b + 1 < n && at[b] == at[a]) { a = b; b++; }
+            if (at[b] == at[a]) return out[b];
+            return out[a] + (out[b] - out[a]) * (x - at[a]) / (at[b] - at[a]);
+        }    }
     return x;
 }
 
@@ -266,11 +288,11 @@ void Animator::end_update(bool partial)
 {
     if (!partial)
         for (auto it = state_.begin(); it != state_.end();) {
-            if (it->second.epoch != epoch_) { cancel_all(it->first, it->second); it = state_.erase(it); } /* gone or display: none */
+            if (it->second.epoch != epoch_) { cancel_all(it->first, it->second); running_.erase(it->first); it = state_.erase(it); } /* gone or display: none */
             else ++it;
         }
     previous_.clear();
-    active_ = partial ? (active_ || active_next_) : active_next_;
+    (void)partial; /* animating() asks running_, kept per element */
 }
 
 namespace {
@@ -306,6 +328,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
 {
     out_.clear();
     custom_out_.clear();
+    running_.erase(e); /* set again below if something still moves */
     const Value &names = base.get(P::AnimationName);
     const Value &durs = base.get(P::TransitionDuration), &tdelays = base.get(P::TransitionDelay);
     bool want_anim = false;
@@ -433,7 +456,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 it = st.transitions.erase(it);
                 continue;
             }
-            active_next_ = true;
+            running_.insert(e);
             if (tr.discrete) {
                 /* display and content-visibility keep the visible value for the whole transition
                    (css-transitions-2 / css-display-4); anything else flips halfway */
@@ -525,7 +548,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 it = st.custom_transitions.erase(it);
                 continue;
             }
-            active_next_ = true;
+            running_.insert(e);
             Value v = tr.from;
             if (t >= 0) {
                 double p = tr.duration > 0 ? ease(tr.easing, t / tr.duration) : 1;
@@ -617,7 +640,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 if (ns.idle) continue;
                 double c = current();
                 if (ns.playing && ((ns.rate > 0 && c >= total) || (ns.rate < 0 && c <= 0))) { ns.cur = c; ns.playing = false; }
-                else if (ns.playing) active_next_ = true;
+                else if (ns.playing) running_.insert(e);
                 t = c - dl;
             }
             if (scrolled) {
@@ -647,7 +670,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             if (t < 0) {
                 if (!back) apply = false;
                 p = progress(0, 0);
-                if (!paused && !scrolled && !triggered) active_next_ = true;
+                if (!paused && !scrolled && !triggered) running_.insert(e);
             } else if (t >= active || d <= 0) {
                 if (!fwd) apply = false;
                 double iter = count > 0 ? std::ceil(count) - 1 : 0, frac = std::fmod(count, 1.0);
@@ -656,7 +679,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             } else {
                 double iter = std::floor(t / d);
                 p = progress(iter, t / d - iter);
-                if (!paused && !scrolled && !triggered) active_next_ = true;
+                if (!paused && !scrolled && !triggered) running_.insert(e);
             }
             {   /* events: the phase and iteration against what was last seen */
                 AnimState &ev = next.back();

@@ -92,9 +92,11 @@ struct Applier {
                 if (at < 0) {
                     slot[i] = static_cast<int16_t>(out.items.size());
                     out.items.emplace_back(id, &l.value);
+                    out.origins.push_back(origin);
                     keys.push_back(k);
                 } else if (!(k < keys[at])) { /* later declarations at the same key win */
                     out.items[at].second = &l.value;
+                    out.origins[size_t(at)] = origin;
                     keys[at] = k;
                 }
             }
@@ -115,6 +117,7 @@ void cascade(const RuleSet &rules, ElementHandle element, const MatchContext &co
              PseudoElement pseudo, const DeclBlock *inline_style, const WritingContext &writing, bool starting)
 {
     out.items.clear();
+    out.origins.clear();
     out.custom.clear();
     struct Hit { const RuleEntry *e; uint16_t prox; };
     thread_local std::vector<const RuleEntry *> cand;

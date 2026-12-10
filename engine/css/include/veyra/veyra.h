@@ -52,11 +52,15 @@ public:
     void set_viewport(double width, double height);
     void set_dark_mode(bool dark);
     void set_media(const css::MediaValues &media); /* everything else @media can ask */
+    void set_reduced_motion(bool reduced);         /* prefers-reduced-motion */
+    void set_default_font_size(double px);        /* what font-size: medium (the initial size) is; 16 by default */
+    void set_user_agent_sheet(bool on);            /* the built-in browser defaults (on); off for a toolkit */
 
     /* Animations and transitions run on a clock you set, in milliseconds (any origin, steadily
        increasing). Set it, then restyle()/layout(); repeat while animating() is true. */
     void set_time(double ms) { engine_->set_time(ms); }
     bool animating() const { return engine_->animating(); }
+    bool animating(ElementHandle element) const { return engine_->animating(element); }
     /* the animation and transition events of the restyles since the last call (dispatch them to your DOM) */
     std::vector<css::AnimationEvent> take_animation_events() { return engine_->take_animation_events(); }
     /* Scroll-driven animations (animation-timeline: scroll(), view(), named timelines) read scroll
@@ -87,6 +91,10 @@ public:
     const ComputedStyle *pseudo_style(ElementHandle element, css::StyledPseudo pseudo) const;
 
     css::StyleEngine &engine() { return *engine_; }
+    /* was the property declared for the element (or inherited from where it was)? see StyleEngine::declared */
+    bool declared(ElementHandle element, std::string_view property) const;
+    /* drops what the engine keeps for an element that is gone */
+    void forget(ElementHandle element) { engine_->forget(element); }
 
 private:
     void push();

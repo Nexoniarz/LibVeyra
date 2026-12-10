@@ -10,7 +10,15 @@ Loguia is C and ships as one generated header; LibVeyra is C++20. They meet at `
 3. Read what you draw from: `veyra_get_color(el, "background-color", &rgba)`, `veyra_get_number(el,
    "padding-top", &px)`, `veyra_get_text` / `veyra_is_keyword` for the rest.
 4. For transitions and animations call `veyra_set_time(ms)` before each restyle and keep redrawing while
-   `veyra_animating()` is 1.
+   `veyra_animating()` is 1 (or, per element, `veyra_element_animating(el)`).
+
+A host that styles widgets as it draws them, as Loguia does, restyles one element at a time with
+`veyra_restyle_subtree(el)` (a new element, or the root, gets a full update) and can skip elements whose
+place, classes and states did not change and that are not animating. `veyra_is_declared(el, name)` says
+whether a rule (not the user-agent sheet) set a property, so the host keeps its own theme for the rest;
+`veyra_set_user_agent_sheet(v, 0)` turns the HTML defaults off, `veyra_set_default_font_size` sets what
+`medium` is, `veyra_set_reduced_motion` drives `prefers-reduced-motion`, and `veyra_forget(el)` drops a
+widget that went away (its animations start again if it comes back).
 
 5. To let the engine lay out and paint too, fill a `veyra_layout_host`: `first_node` / `next_node` over every
    node (text included), `is_text`, `text`, and `measure_text(text, len, font)` from your font stack (the
@@ -28,10 +36,9 @@ Loguia is C and ships as one generated header; LibVeyra is C++20. They meet at `
 
 What stays on Loguia's side: text shaping and font loading (behind `measure_text`), rasterizing the display
 list, input and the window; or, if it keeps its own layout, turning computed values into its `lg_style`
-fields. What it gives up: `style/css.c`'s own parser and cascade (everything `css_api.h`
-promises is `lg__css_apply` / `lg__css_enter`, which become a restyle plus reads as above). Link the
-installed library: `find_package(LibVeyra)` and `veyra::css`, or `pkg-config libveyra` (a shared build,
-`-DBUILD_SHARED_LIBS=ON`, lets Loguia pick up engine updates by reinstalling `libveyra_css.so.0`; a static one
-needs the C++ runtime, which `pkg-config --static` and the CMake target add). Loguia stays C99 and includes
-only `<veyra/veyra_c.h>`; its single header can stay single by putting the adapter behind a `LOGUIA_VEYRA`
-switch.
+fields. Loguia 0.24 does exactly this: its `modules/css.c` is now a bridge over `veyra_c.h` (a mirror tree of
+`lg__css_node` elements, restyled as widgets draw and cached between frames), its own parser and cascade are
+gone, and its `.css` is real CSS. Link the installed library: `find_package(LibVeyra)` and `veyra::css`, or
+`pkg-config libveyra` (a shared build, `-DBUILD_SHARED_LIBS=ON`, lets Loguia pick up engine updates by
+reinstalling `libveyra_css.so.0`; a static one needs the C++ runtime, which `pkg-config --static` and the CMake
+target add). Loguia stays C99 and includes only `<veyra/veyra_c.h>`.

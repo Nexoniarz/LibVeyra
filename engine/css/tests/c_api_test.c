@@ -104,6 +104,31 @@ int main(void)
         CHECK(run == 1 && start == 1 && end == 1, "transition events");
     }
 
+    /* declared or initial; a new element styled on its own against its styled parent; forgetting it */
+    CHECK(veyra_is_declared(v, &button, "color") && veyra_is_declared(v, &button, "padding-left"), "declared");
+    CHECK(!veyra_is_declared(v, &button, "margin-top") && !veyra_is_declared(v, &panel, "color"), "not declared");
+    veyra_set_default_font_size(v, 20);
+    veyra_restyle(v, &html);
+    CHECK(veyra_get_number(v, &panel, "font-size", &px) && px == 20, "default font size");
+    veyra_set_default_font_size(v, 16);
+    veyra_restyle(v, &html);
+    {
+        node extra = { "span", "", "", &button, 0, 0, 0, 0, 0, 0, 0 };
+        button.first = &extra;
+        veyra_restyle_subtree(v, &extra);
+        CHECK(veyra_get_color(v, &extra, "color", &rgba), "new element styled");
+        {
+            uint32_t mine = 0, parent = 1;
+            veyra_get_color(v, &extra, "color", &mine);
+            veyra_get_color(v, &button, "color", &parent);
+            CHECK(mine == parent, "new element inherits its parent's color");
+            CHECK(veyra_is_declared(v, &extra, "color") && !veyra_is_declared(v, &extra, "padding-left"), "declared through inheritance only");
+        }
+        veyra_forget(v, &extra);
+        CHECK(!veyra_get_color(v, &extra, "color", &rgba), "forgotten");
+        button.first = 0;
+    }
+
     button.states = VEYRA_DISABLED;
     veyra_restyle(v, &html);
     CHECK(veyra_get_number(v, &button, "opacity", &px) && px == 0.5, "disabled opacity");
@@ -142,6 +167,12 @@ int main(void)
         veyra_add_stylesheet(e, "body { margin: 0; font-family: Inter, sans-serif } #box { padding: 10px; background: #336699 }"
                                 "@page { size: 300px 200px; margin: 20px }", 0);
         veyra_set_viewport(e, 800, 600);
+        veyra_restyle(e, &lhtml);
+        CHECK(veyra_is_keyword(e, &lbox, "display", "block"), "user-agent sheet on");
+        veyra_set_user_agent_sheet(e, 0);
+        veyra_restyle(e, &lhtml);
+        CHECK(veyra_is_keyword(e, &lbox, "display", "inline"), "user-agent sheet off");
+        veyra_set_user_agent_sheet(e, 1);
         l = veyra_layout_document(e, &host, &lhtml, 800, 600);
         CHECK(l != NULL, "layout");
         CHECK(veyra_layout_box(l, &lbox, &border, &content), "box of an element");
