@@ -3,6 +3,7 @@
    line is 19.2px tall (ascent 0.9em + descent 0.3em). */
 #include "../src/layout/bidi.h"
 #include "../src/layout/linebreak.h"
+#include "../src/layout/dictionary.h"
 #include "../src/layout/scroll_source.h"
 #include "test_support.h"
 
@@ -1424,6 +1425,43 @@ int main()
             near("image shape: the wide top", t->lines[0].rect.x, 100);
             near("image shape: narrower further down", t->lines[3].rect.x, 50);
         }
+    }
+    {   /* dictionary word breaking (Thai, Khmer, Myanmar) and hyphens: auto (Liang patterns) */
+        auto seg = [](std::vector<uint32_t> v) {
+            std::vector<BreakKind> out;
+            line_break_opportunities(v, {}, out);
+            std::string s;
+            for (size_t i = 1; i < out.size(); i++) s += out[i] == BreakKind::None ? '.' : '|';
+            return s;
+        };
+        /* สวัสดี|ครับ */
+        check("Thai words", seg({ 0xE2A, 0xE27, 0xE31, 0xE2A, 0xE14, 0xE35, 0xE04, 0xE23, 0xE31, 0xE1A }) == ".....|...");
+        /* မင်္ဂလာ|ပါ */
+        check("Myanmar words", seg({ 0x1019, 0x1004, 0x103A, 0x1039, 0x1002, 0x101C, 0x102C, 0x1015, 0x102B }) == "......|.");
+        auto hy = [](const char32_t *w, const char *lang) {
+            std::u32string word(w);
+            std::string r;
+            std::vector<size_t> at = hyphenation_points(word, lang);
+            for (size_t i = 0; i < word.size(); i++) {
+                if (std::find(at.begin(), at.end(), i) != at.end()) r += '-';
+                r += char(word[i]);
+            }
+            return r;
+        };
+        check("hyphenation patterns", hy(U"hyphenation", "en-US") == "hy-phen-ation");
+        check("hyphenation exceptions", hy(U"table", "en") == "ta-ble");
+        check("no patterns for an unknown language", hy(U"hyphenation", "xx") == "hyphenation");
+        add_hyphenation_patterns("zz", "a1b", "");
+        check("patterns a host adds", hy(U"aaabbb", "zz") == "aaa-bbb");
+        auto line_text = [](const LineBox &l) { std::string t; for (const TextRun &r : l.runs) t += r.text; return t; };
+        Doc d(BODY0 "<div lang=en><p id=a style=\"margin:0;width:64px;hyphens:auto\">extraordinary</p>"
+                    "<p id=b style=\"margin:0;width:64px;hyphens:manual\">extraordinary</p></div>"
+                    "<p id=c style=\"margin:0;width:64px;hyphens:auto\">extraordinary</p></body>");
+        LayoutBox *a = d.get("a");
+        check("hyphens: auto breaks the word", a->lines.size() >= 2 && line_text(a->lines[0]).back() == '-');
+        if (a->lines.size() >= 2) check("hyphens: auto at a pattern point", line_text(a->lines[0]) == "extraor-");
+        check("hyphens: manual does not", d.get("b")->lines.size() == 1);
+        check("no language, no hyphenation", d.get("c")->lines.size() == 1);
     }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,

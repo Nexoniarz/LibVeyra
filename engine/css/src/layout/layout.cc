@@ -4,6 +4,7 @@
 #include <deque>
 #include "bidi.h"
 #include "linebreak.h"
+#include "dictionary.h"
 
 #include "../values/strings.h"
 #include "../media/media_query.h"
@@ -664,7 +665,13 @@ struct Layouter {
         if (is_kw(lbv, V::Strict)) lb_opts.strictness = LineBreakOptions::Strictness::Strict;
         else if (is_kw(lbv, V::Loose)) lb_opts.strictness = LineBreakOptions::Strictness::Loose;
         else if (is_kw(lbv, V::Anywhere)) lb_opts.strictness = LineBreakOptions::Strictness::Anywhere;
-        bool hyphenate = wrap && !is_kw(s.get(P::Hyphens), V::None); /* manual, and auto without a dictionary */
+        bool hyphenate = wrap && !is_kw(s.get(P::Hyphens), V::None);
+        /* hyphens: auto: soft hyphens where the language's patterns allow, before the break rules see the word */
+        const std::string *auto_hyphens = nullptr;
+        if (wrap && is_kw(s.get(P::Hyphens), V::Auto)) {
+            const std::string &lang = lang_of(node);
+            if (can_hyphenate(lang)) auto_hyphens = &lang;
+        }
         std::vector<std::pair<size_t, uint32_t>> cps;
         auto glued = [&] {
             if (c.last_space) return false;
@@ -678,6 +685,7 @@ struct Layouter {
         auto flush_word = [&](size_t from, size_t to) {
             if (to <= from) return;
             std::string text = transform == V::None ? std::string(t.substr(from, to - from)) : transform_text(t.substr(from, to - from), transform);
+            if (auto_hyphens) text = insert_hyphens(text, *auto_hyphens);
             auto push = [&](const std::string &piece, bool glue, bool hyphen = false) {
                 Item it;
                 it.hyphen = hyphen;
@@ -1153,6 +1161,56 @@ struct Layouter {
     }
 
     std::vector<std::unique_ptr<LayoutBox>> atom_store;
+    /* the language of an element (its or its nearest ancestor's lang attribute) */
+    std::unordered_map<ElementHandle, std::string> lang_cache;
+    const std::string &lang_of(ElementHandle e)
+    {
+        static const std::string none;
+        if (!e) return none;
+        if (auto it = lang_cache.find(e); it != lang_cache.end()) return it->second;
+        std::string_view v;
+        std::string r;
+        if (host.attribute(e, "lang", v)) r = std::string(v);
+        else if (ElementHandle p = host.parent(e)) r = lang_of(p);
+        return lang_cache[e] = r;
+    }
+    /* soft hyphens inserted at the hyphenation points of each run of letters in a word */
+    std::string insert_hyphens(const std::string &text, const std::string &lang)
+    {
+        std::vector<std::pair<size_t, uint32_t>> cps;
+        code_points(text, cps);
+        auto letter = [](uint32_t c) {
+            return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= 0xC0 && c != 0xD7 && c != 0xF7 && c < 0x2000 &&
+                                                                       line_break_class(c) == LB::AL);
+        };
+        std::string out;
+        size_t k = 0;
+        while (k < cps.size()) {
+            size_t e = k;
+            while (e < cps.size() && letter(cps[e].second)) e++;
+            if (e == k) { /* not a letter */
+                size_t b1 = k + 1 < cps.size() ? cps[k + 1].first : text.size();
+                out.append(text, cps[k].first, b1 - cps[k].first);
+                k++;
+                continue;
+            }
+            std::u32string word;
+            for (size_t j = k; j < e; j++) {
+                uint32_t c = cps[j].second;
+                if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+                word += char32_t(c);
+            }
+            std::vector<size_t> at = hyphenation_points(word, lang);
+            size_t next = 0;
+            for (size_t j = k; j < e; j++) {
+                if (next < at.size() && at[next] == j - k) { out += "\xC2\xAD"; next++; }
+                size_t b1 = j + 1 < cps.size() ? cps[j + 1].first : text.size();
+                out.append(text, cps[j].first, b1 - cps[j].first);
+            }
+            k = e;
+        }
+        return out;
+    }
     std::vector<uint32_t> lb_cps;  /* scratch for line breaking */
     std::vector<BreakKind> lb_out;
 

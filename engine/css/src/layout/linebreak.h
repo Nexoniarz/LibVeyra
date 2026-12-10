@@ -3,8 +3,8 @@
  *
  * Tailored as css-text-3 asks: line-break: strict treats CJ as NS (no break before small kana), normal and
  * loose as ID; word-break: break-all lets letters and digits break like ideographs, keep-all keeps
- * ideographs together. Not done: dictionary breaking of South East Asian scripts (SA is treated as AL) and
- * Extended_Pictographic in LB30b beyond the emoji base / modifier pair. */
+ * ideographs together. Thai, Lao, Khmer and Myanmar (SA) break between dictionary words (dictionary.h).
+ * Not done: Extended_Pictographic in LB30b beyond the emoji base / modifier pair. */
 #pragma once
 
 #include <cstdint>

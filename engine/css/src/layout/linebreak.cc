@@ -1,5 +1,6 @@
 /* See linebreak.h. Written from UAX #14 (revision for Unicode 16.0), section 6.1. */
 #include "linebreak.h"
+#include "dictionary.h"
 
 #include <algorithm>
 
@@ -64,8 +65,10 @@ void line_break_opportunities(const std::vector<uint32_t> &cps, const LineBreakO
     }
     /* LB1 and the CSS tailorings: the resolved class of each code point */
     std::vector<LB> raw(n), c(n);
+    std::vector<bool> sa(n, false);
     for (size_t i = 0; i < n; i++) {
         LB k = line_break_class(cps[i]);
+        sa[i] = k == LB::SA;
         if (k == LB::AI || k == LB::SG || k == LB::XX || k == LB::SA) k = LB::AL;
         if (k == LB::CJ) k = o.strictness == S::Strict ? LB::NS : LB::ID;
         if (o.words == LineBreakOptions::Words::BreakAll && (k == LB::AL || k == LB::HL || k == LB::NU)) k = LB::ID;
@@ -231,6 +234,18 @@ void line_break_opportunities(const std::vector<uint32_t> &cps, const LineBreakO
         r = decide();
         (void)spaces;
         out[i] = r;
+    }
+    /* South East Asian scripts break between dictionary words */
+    for (size_t i = 0; i < n;) {
+        int script = sa[i] ? dictionary_script(cps[i]) : 0;
+        if (!script) { i++; continue; }
+        size_t j = i + 1;
+        while (j < n && sa[j] && dictionary_script(cps[j]) == script) j++;
+        std::vector<bool> starts;
+        if (j - i > 1 && dictionary_breaks(cps.data() + i, j - i, starts))
+            for (size_t k = 1; k < j - i; k++)
+                if (starts[k] && out[i + k] == BreakKind::None) out[i + k] = BreakKind::Allowed;
+        i = j;
     }
 }
 

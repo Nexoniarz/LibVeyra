@@ -83,5 +83,8 @@ scripts                    table generators and the WPT scripts
 
 The engine follows public specifications. Where a BSD-licensed Chromium (Blink) file helped shape the code,
 the source path and revision are in the file header, and the notices are in `engine/css/LICENSE.chromium`
-and `engine/css/LICENSE.w3c`. Blink's LGPL files are not used. See
+and `engine/css/LICENSE.w3c`. Blink's LGPL files are not used. The line-breaking data (Unicode Character
+Database) and the Thai, Lao, Khmer and Myanmar word lists (ICU) are under the Unicode License V3
+(`engine/css/LICENSE.unicode`); the American English hyphenation patterns (hyph-utf8, Gerard D.C. Kuiken)
+carry their notice in `layout/hyphenation.gen.inc`. See
 [docs/architecture.md](docs/architecture.md#provenance-and-licences).

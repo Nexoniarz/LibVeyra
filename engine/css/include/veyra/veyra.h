@@ -16,6 +16,7 @@
  * Re-run restyle() after the tree, its classes/attributes, or the sheets change. */
 #pragma once
 
+#include "../../src/layout/dictionary.h"
 #include "../../src/layout/layout.h"
 #include "../../src/style/resources.h"
 #include "../../src/style/style_engine.h"
