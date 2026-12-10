@@ -11,7 +11,8 @@
  *   double px;     veyra_get_number(v, button, "padding-top", &px); // px, or the plain number
  *
  * Elements are your own pointers, opaque to the engine. Strings you return must stay valid until
- * the next call into the engine. All functions return 0 or NULL on failure. */
+ * the next call into the engine. All functions return 0 or NULL on failure. Layout and painting (with a
+ * veyra_layout_host for text and fonts) are at the end of this header. */
 #ifndef VEYRA_C_H
 #define VEYRA_C_H
 
@@ -94,6 +95,164 @@ int veyra_is_keyword(const veyra_engine *v, const void *el, const char *property
 /* @import urls and @font-face sources of the sheets added so far, as "kind\tdata" lines in buf
    (kind: import, face-family, face-src). Returns the full length. */
 size_t veyra_resources(const veyra_engine *v, char *buf, size_t cap);
+
+/* ---- layout and painting ----
+ *
+ *   veyra_layout_host host = { ... };                  // text nodes, measure_text (+ optional hooks)
+ *   veyra_layout *l = veyra_layout_document(v, &host, root, 800, 600);   // restyles, then lays out
+ *   const veyra_paint_item *items; size_t n = veyra_display_list(l, &items);
+ *   for (i < n) draw(items[i]);                         // fill, border, text, clip, transform...
+ *   veyra_layout_free(l);
+ *
+ * A layout reads the engine's styles: free it (or lay out again) after any restyle or sheet change. */
+
+typedef struct veyra_rect { double x, y, w, h; } veyra_rect;
+
+/* the font text is set in: computed values (family is the font-family list as CSS text) */
+typedef struct veyra_font {
+    const char *family;
+    double size;           /* px */
+    double weight;         /* 1..1000 */
+    int italic;            /* font-style: italic or oblique */
+    double letter_spacing; /* px */
+} veyra_font;
+
+typedef struct veyra_layout_host {
+    void *user;
+    /* every node, elements and text: the first child node, the next sibling node (NULL at the end) */
+    const void *(*first_node)(void *user, const void *parent);
+    const void *(*next_node)(void *user, const void *node);
+    int (*is_text)(void *user, const void *node);
+    /* a text node's UTF-8 text and its length in bytes */
+    const char *(*text)(void *user, const void *text_node, size_t *len);
+    /* the advance width in px of UTF-8 text set in the font */
+    double (*measure_text)(void *user, const char *text, size_t len, const veyra_font *font);
+    /* optional: ascent and descent in px (default 0.9em and 0.3em) */
+    void (*metrics)(void *user, const veyra_font *font, double *ascent, double *descent);
+    /* optional: an element whose content you draw (an image...): return 1 and set what you know of its natural
+       size (a negative width / height: unknown; ratio width / height, 0: unknown) */
+    int (*replaced_size)(void *user, const void *el, double *width, double *height, double *ratio);
+    /* optional: the natural size of an image a style names (content: url()) */
+    int (*image_size)(void *user, const char *url, double *width, double *height);
+    /* optional: an image's alpha channel for shape-outside: width * height bytes, valid until the next call */
+    int (*image_alpha)(void *user, const char *url, int *width, int *height, const uint8_t **alpha);
+} veyra_layout_host;
+
+typedef struct veyra_layout veyra_layout;
+
+/* lays the document out at a viewport size (restyling first; with @container rules, until sizes settle) */
+veyra_layout *veyra_layout_document(veyra_engine *v, const veyra_layout_host *host, const void *root, double width,
+                                    double height);
+/* for print: pages of the given default size (what @page size: auto means), stacked downwards `gap` apart */
+veyra_layout *veyra_layout_pages(veyra_engine *v, const veyra_layout_host *host, const void *root, double page_width,
+                                 double page_height, double gap);
+void veyra_layout_free(veyra_layout *l);
+
+/* an element's first box: its border box and content box, absolute. 0 if it has none. */
+int veyra_layout_box(veyra_layout *l, const void *el, veyra_rect *border, veyra_rect *content);
+/* paged layouts: how many pages, and one page's box and the area its content flows in */
+size_t veyra_layout_page_count(const veyra_layout *l);
+int veyra_layout_page(const veyra_layout *l, size_t index, veyra_rect *page, veyra_rect *area);
+/* position: sticky against a scrollport (x, y is the scroll offset); rebuilds the display list next time */
+void veyra_layout_scroll(veyra_layout *l, double x, double y, double width, double height);
+
+/* what a paint item is (in painting order; Push / Pop pairs nest) */
+enum {
+    VEYRA_PAINT_FILL_RECT, VEYRA_PAINT_BORDER, VEYRA_PAINT_BOX_SHADOW, VEYRA_PAINT_TEXT, VEYRA_PAINT_TEXT_DECORATION,
+    VEYRA_PAINT_IMAGE, VEYRA_PAINT_GRADIENT, VEYRA_PAINT_PUSH_CLIP, VEYRA_PAINT_POP_CLIP, VEYRA_PAINT_PUSH_TRANSFORM,
+    VEYRA_PAINT_POP_TRANSFORM, VEYRA_PAINT_PUSH_FILTER, VEYRA_PAINT_POP_FILTER, VEYRA_PAINT_BACKDROP_FILTER,
+    VEYRA_PAINT_PUSH_BLEND, VEYRA_PAINT_POP_BLEND, VEYRA_PAINT_PUSH_SHAPE_CLIP, VEYRA_PAINT_PUSH_MASK, VEYRA_PAINT_MASK_LAYER,
+    VEYRA_PAINT_MASK_CONTENT, VEYRA_PAINT_POP_MASK, VEYRA_PAINT_PUSH_OPACITY, VEYRA_PAINT_POP_OPACITY,
+    VEYRA_PAINT_BORDER_IMAGE, VEYRA_PAINT_OUTLINE, VEYRA_PAINT_REPLACED
+};
+/* border and decoration line styles */
+enum {
+    VEYRA_LINE_NONE, VEYRA_LINE_HIDDEN, VEYRA_LINE_SOLID, VEYRA_LINE_DASHED, VEYRA_LINE_DOTTED, VEYRA_LINE_DOUBLE,
+    VEYRA_LINE_GROOVE, VEYRA_LINE_RIDGE, VEYRA_LINE_INSET, VEYRA_LINE_OUTSET
+};
+/* filter functions */
+enum {
+    VEYRA_FILTER_BLUR, VEYRA_FILTER_BRIGHTNESS, VEYRA_FILTER_CONTRAST, VEYRA_FILTER_GRAYSCALE, VEYRA_FILTER_HUE_ROTATE,
+    VEYRA_FILTER_INVERT, VEYRA_FILTER_OPACITY, VEYRA_FILTER_SATURATE, VEYRA_FILTER_SEPIA, VEYRA_FILTER_DROP_SHADOW,
+    VEYRA_FILTER_URL
+};
+
+typedef struct veyra_radii { double tl_x, tl_y, tr_x, tr_y, br_x, br_y, bl_x, bl_y; } veyra_radii;
+
+typedef struct veyra_filter {
+    int kind;
+    double amount;              /* blur: px (std deviation); hue-rotate: degrees; others: 1 = unchanged */
+    double dx, dy, blur;        /* drop-shadow */
+    uint32_t color;             /* drop-shadow, 0xRRGGBBAA */
+    const char *url;            /* url() */
+} veyra_filter;
+
+typedef struct veyra_gradient {
+    int kind;                   /* 0 linear, 1 radial, 2 conic */
+    int repeating;
+    double x0, y0, x1, y1;      /* linear: the line from t = 0 to t = 1, in tile coordinates */
+    double cx, cy, rx, ry;      /* radial: center and radii; conic: center */
+    double from_deg;            /* conic: where t = 0 starts, clockwise from up */
+    size_t stop_count;
+    const double *stop_t;       /* 0..1 */
+    const uint32_t *stop_color; /* 0xRRGGBBAA */
+} veyra_gradient;
+
+typedef struct veyra_shape {    /* clip-path, or a piece of a 3D plane */
+    int kind;                   /* 0 inset (rect, radii), 1 ellipse (cx, cy, rx, ry), 2 polygon (points) */
+    veyra_rect rect;
+    veyra_radii radii;
+    double cx, cy, rx, ry;
+    size_t point_count;
+    const double *points;       /* x, y pairs */
+    int evenodd;
+} veyra_shape;
+
+typedef struct veyra_border_image {
+    double slice[4];            /* top, right, bottom, left: a fraction of the image when slice_percent, else image px */
+    int slice_percent[4];
+    int fill;
+    double width[4];            /* the border-image area's edges in px; negative: the slice's size */
+    double outset[4];
+    const char *repeat_x, *repeat_y; /* stretch, repeat, round, space */
+} veyra_border_image;
+
+typedef struct veyra_paint_item {
+    int kind;                   /* VEYRA_PAINT_* */
+    veyra_rect rect;
+    veyra_radii radii;
+    uint32_t color;             /* 0xRRGGBBAA */
+    double widths[4];           /* border, outline: top, right, bottom, left */
+    uint32_t colors[4];
+    int styles[4];              /* VEYRA_LINE_* */
+    double shadow_dx, shadow_dy, shadow_blur, shadow_spread; /* box and text shadows */
+    int inset;
+    const char *text;           /* text (UTF-8, text_len bytes) */
+    size_t text_len;
+    double baseline;            /* text: the baseline's y (vertical text: its x) */
+    int vertical, upright, combine, ccw; /* vertical text: see the C++ TextRun */
+    veyra_font font;            /* text */
+    const void *element;        /* the element it belongs to (NULL for generated content) */
+    int line_style;             /* text decoration: VEYRA_LINE_* */
+    double opacity;             /* push opacity */
+    double matrix[16];          /* push transform: 4x4, column-major, in the coordinates of what is already drawn */
+    const char *blend;          /* push blend: a mix-blend-mode name; push mask: the first layer's mask-mode;
+                                   mask layer: its mask-composite operator */
+    const char *mode;           /* mask layer: its mask-mode (alpha, luminance, match-source) */
+    const char *url;            /* image, border image */
+    veyra_rect tile;            /* image, gradient: one tile, absolute; replaced: where object-fit puts the content */
+    int repeat_x, repeat_y;     /* image, gradient: 0 once, 1 tiled */
+    double gap_x, gap_y;        /* background-repeat: space */
+    const veyra_filter *filters; /* push filter, backdrop filter */
+    size_t filter_count;
+    const veyra_shape *shape;   /* push shape clip */
+    const veyra_gradient *gradient;
+    const veyra_border_image *border_image;
+} veyra_paint_item;
+
+/* the drawing commands in painting order (paged layouts: each page's box with its margin boxes, then the
+   document). The items and everything they point to stay valid until the layout changes or is freed. */
+size_t veyra_display_list(veyra_layout *l, const veyra_paint_item **items);
 
 #ifdef __cplusplus
 }
