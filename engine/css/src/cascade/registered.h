@@ -11,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace veyra::css {
 
@@ -26,6 +27,26 @@ using PropertyRegistry = std::unordered_map<std::string, RegisteredProperty>;
 /* adds the sheet's valid @property rules (top level, and in @media / @supports / @layer blocks); a
    later rule for the same name replaces an earlier one */
 void collect_registered(const StyleSheet &sheet, PropertyRegistry &out);
+
+/* @function (css-mixins-1): a custom function's parameters, its local custom properties and its result,
+   all as text. A call `--name(args)` is replaced by the result with var() of the parameters and locals
+   resolved; the caller's custom properties are visible too. */
+struct CustomFunction {
+    struct Param {
+        std::string name, type, def; /* type: a syntax like "<length>" or empty; def: the default, if has_def */
+        bool has_def = false;
+    };
+    std::vector<Param> params;
+    std::string returns;                                   /* the return syntax, or empty */
+    std::vector<std::pair<std::string, std::string>> locals; /* --name: value, in order */
+    std::string result;
+    bool has_result = false;
+};
+using FunctionRegistry = std::unordered_map<std::string, CustomFunction>;
+
+/* adds the sheet's @function rules (at top level and in @media / @supports / @layer blocks); conditional
+   rules inside a function's body are not evaluated */
+void collect_functions(const StyleSheet &sheet, FunctionRegistry &out);
 
 /* is the syntax string (without quotes) one we understand? */
 bool syntax_valid(std::string_view syntax);

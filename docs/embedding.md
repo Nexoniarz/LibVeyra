@@ -52,11 +52,18 @@ Not yet:
 - `shape-outside: <image>` (only shapes and boxes).
 - Multi-column: spanners nested below the container's children; `widows`/`orphans`. Page media (`@page`).
 - `preserve-3d`: intersecting planes are not split, and depth is sorted per level, not across nested 3D contexts; scroll/view timelines.
-- `@function`; transitions and animations of registered custom properties.
+- Transitions and animations of registered custom properties; `@media`/`@supports` inside an `@function` body (their declarations are ignored).
 - A few properties have no value grammar yet: `timeline-trigger` and its longhands, `-webkit-border-image`,
   `-webkit-mask-box-image`, and the experimental `flex-line-count`; declarations of them are dropped.
 
 ## Feature notes
+
+- `@function --name(--param <type>: default, ...) returns <type> { --local: ...; result: ... }`: a call
+  `--name(args)` in a property value is replaced at computed-value time, after `var()`, by the result.
+  Parameters and locals are custom properties visible to `var()` in the body, over the caller's own;
+  calls nest, and `{...}` wraps an argument that holds commas. An unknown function, a missing argument
+  without default, or a value that does not match a parameter or return type makes the declaration
+  invalid at computed-value time.
 
 - `@scope`: `(<start>) to (<end>)` preludes, no prelude (the document), nesting in style rules (`@scope (&)`) and in other `@scope`s. Rules inside get an implied `:scope` descendant prefix unless they name `:scope` or `&`; declarations directly inside style the root. Between rules of equal specificity, the nearer root wins (scope proximity).
 - `@property`: `syntax` (the data types, `|` alternatives, `+` and `#` lists, idents, `*`), `inherits` and `initial-value`. A registered property that is unset, or set to a value its syntax rejects, takes the inherited or initial value; `<length>` and `<color>` values compute to px and `rgb()`. Registrations with a missing descriptor, an unknown syntax, or a font-relative initial length are ignored.

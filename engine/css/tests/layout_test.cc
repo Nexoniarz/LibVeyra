@@ -1140,6 +1140,23 @@ int main()
         near("lanes: tolerance prefers the first lane", b.get("d")->border.x, 0);
         near("lanes: tolerance, y", b.get("d")->border.y, 25);
     }
+    {   /* @function */
+        Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,
+              "@function --double(--x <length>) returns <length> { result: calc(var(--x) * 2); }"
+              "@function --pad(--a, --b: 7px) { --sum: calc(var(--a) + var(--b)); result: var(--sum); }"
+              "@function --outer(--v) { result: --double(calc(var(--v) + var(--base))); }"
+              "div { height: 1px; width: 1px; --base: 5px }"
+              "#a { width: --double(20px) } #b { width: --pad(10px) } #c { width: --pad(10px, 1px) }"
+              "#e { width: --outer(10px) } #f { width: 50px; width: --double(red) } #g { width: 40px; width: --nope(1px) }"
+              "#h { --w: 3px; width: --double(var(--w)) }");
+        near("@function: result", d.get("a")->border.w, 40);
+        near("@function: default and local", d.get("b")->border.w, 17);
+        near("@function: given argument", d.get("c")->border.w, 11);
+        near("@function: nested call, caller's custom property", d.get("e")->border.w, 30);
+        near("@function: argument of the wrong type", d.get("f")->border.w, 800);
+        near("@function: unknown function", d.get("g")->border.w, 800);
+        near("@function: var() argument", d.get("h")->border.w, 6);
+    }
     std::printf("layout: %d failed\n", fail);
     return fail ? 1 : 0;
 }

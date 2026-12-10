@@ -332,6 +332,11 @@ std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cas, std::shar
         std::string text = spec[k].second.text, out;
         std::vector<Longhand> parsed;
         bool ok = substitute_vars(text, lookup, out);
+        if (ok && cx.functions && contains_function_call(out)) {
+            std::string expanded;
+            ok = substitute_functions(out, *cx.functions, lookup, expanded);
+            out = std::move(expanded);
+        }
         if (ok) {
             Tokenizer tz(out);
             auto toks = tz.all();

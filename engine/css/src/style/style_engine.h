@@ -97,6 +97,7 @@ private:
     double cq_w_ = -1, cq_h_ = -1; /* for the element being styled */
     bool uses_cq_ = false;
     PropertyRegistry registry_;
+    FunctionRegistry functions_;
 
 public:
     /* a computed value used container units: layout must settle the container sizes, as for @container */

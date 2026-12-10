@@ -244,6 +244,115 @@ void collect_rules(const StyleSheet &sheet, const std::vector<std::unique_ptr<Ru
 
 void collect_registered(const StyleSheet &sheet, PropertyRegistry &out) { collect_rules(sheet, sheet.rules, out); }
 
+namespace {
+
+/* "<length>" or "type(<length> | auto)" as a syntax string; empty for none or `*` */
+std::string param_type(std::string_view t)
+{
+    t = trim_ws(t);
+    if (t.size() > 6 && equal_ignoring_ascii_case(t.substr(0, 5), "type(") && t.back() == ')')
+        t = trim_ws(t.substr(5, t.size() - 6));
+    if (t == "*") return {};
+    return std::string(t);
+}
+
+/* top-level comma pieces of t */
+std::vector<std::string_view> split_commas(std::string_view t)
+{
+    std::vector<std::string_view> out;
+    int depth = 0;
+    size_t from = 0;
+    for (size_t i = 0; i < t.size(); i++) {
+        char c = t[i];
+        if (c == '"' || c == '\'') {
+            for (i++; i < t.size() && t[i] != c; i++)
+                if (t[i] == '\\') i++;
+        } else if (c == '(' || c == '[' || c == '{') depth++;
+        else if (c == ')' || c == ']' || c == '}') depth--;
+        else if (c == ',' && depth == 0) { out.push_back(t.substr(from, i - from)); from = i + 1; }
+    }
+    out.push_back(t.substr(from));
+    return out;
+}
+
+bool parse_function_prelude(std::string_view pre, CustomFunction &f)
+{
+    size_t open = pre.find('(');
+    if (open == std::string_view::npos) return false;
+    int depth = 0;
+    size_t close = std::string_view::npos;
+    for (size_t i = open; i < pre.size(); i++) {
+        if (pre[i] == '(') depth++;
+        else if (pre[i] == ')' && --depth == 0) { close = i; break; }
+    }
+    if (close == std::string_view::npos) return false;
+    std::string_view params = trim_ws(pre.substr(open + 1, close - open - 1));
+    if (!params.empty())
+        for (std::string_view p : split_commas(params)) {
+            p = trim_ws(p);
+            CustomFunction::Param par;
+            size_t colon = std::string_view::npos;
+            for (size_t i = 0, d = 0; i < p.size(); i++) {
+                if (p[i] == '(') d++;
+                else if (p[i] == ')') d--;
+                else if (p[i] == ':' && d == 0) { colon = i; break; }
+            }
+            std::string_view head = trim_ws(colon == std::string_view::npos ? p : p.substr(0, colon));
+            size_t sp = 0;
+            while (sp < head.size() && head[sp] != ' ' && head[sp] != '\t' && head[sp] != '\n' && head[sp] != '<') sp++;
+            std::string_view name = head.substr(0, sp);
+            if (name.size() < 3 || name[0] != '-' || name[1] != '-') return false;
+            par.name = std::string(name);
+            par.type = param_type(head.substr(sp));
+            if (!par.type.empty() && !syntax_valid(par.type)) return false;
+            if (colon != std::string_view::npos) {
+                par.def = std::string(trim_ws(p.substr(colon + 1)));
+                par.has_def = true;
+            }
+            f.params.push_back(std::move(par));
+        }
+    std::string_view rest = trim_ws(pre.substr(close + 1));
+    if (!rest.empty()) {
+        if (rest.size() < 8 || !equal_ignoring_ascii_case(rest.substr(0, 7), "returns")) return false;
+        f.returns = param_type(rest.substr(7));
+        if (!f.returns.empty() && !syntax_valid(f.returns)) return false;
+    }
+    return true;
+}
+
+void collect_function_rules(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, FunctionRegistry &out)
+{
+    for (const auto &rp : rules) {
+        const Rule &r = *rp;
+        if (r.type == RuleType::Media || r.type == RuleType::Supports || r.type == RuleType::LayerBlock) {
+            collect_function_rules(sheet, r.children, out);
+            continue;
+        }
+        if (r.type != RuleType::Function) continue;
+        CustomFunction f;
+        if (!parse_function_prelude(sheet.text(r.prelude), f)) continue;
+        auto take = [&](const std::vector<Declaration> &decls) {
+            for (const Declaration &d : decls) {
+                std::string v(trim_ws(sheet.text(d.value)));
+                if (d.name.size() > 2 && d.name[0] == '-' && d.name[1] == '-') {
+                    f.locals.emplace_back(std::string(d.name), std::move(v));
+                } else if (equal_ignoring_ascii_case(d.name, "result")) {
+                    f.result = std::move(v);
+                    f.has_result = true;
+                }
+            }
+        };
+        take(r.declarations);
+        for (const auto &c : r.children) /* the body's declarations, between any conditional rules */
+            if (c->type == RuleType::NestedDeclarations) take(c->declarations);
+        out[std::string(r.name)] = std::move(f);
+    }
+}
+
+} // namespace
+
+void collect_functions(const StyleSheet &sheet, FunctionRegistry &out) { collect_function_rules(sheet, sheet.rules, out); }
+
 bool registry_matters(const PropertyRegistry &registry)
 {
     for (const auto &kv : registry)

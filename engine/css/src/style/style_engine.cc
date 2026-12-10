@@ -52,6 +52,9 @@ void StyleEngine::rebuild()
     registry_.clear();
     for (const SheetInput &s : all)
         if (s.sheet) collect_registered(*s.sheet, registry_);
+    functions_.clear();
+    for (const auto &s : sheets_)
+        if (s.sheet) collect_functions(*s.sheet, functions_);
     animator_.set_sheets(all);
     rules_.container_check = [this](const ContainerChain &chain, ElementHandle element, bool pseudo) {
         ContainerLookup lookup = [this](ElementHandle el, ContainerInfo &out) {
@@ -171,6 +174,7 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
     cx.container_w = cq_w_; cx.container_h = cq_h_;
     cx.saw_container_units = &uses_cq_;
     if (!registry_.empty() && registry_matters(registry_)) cx.registry = &registry_;
+    if (!functions_.empty()) cx.functions = &functions_;
     const ShareSlot::Entry *hit = sibling && !inline_block && !sibling->entries.empty() ? sibling->find(c) : nullptr;
     bool share = hit && !animator_.has_state(e);
     bool overridden = false;

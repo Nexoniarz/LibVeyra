@@ -7,6 +7,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 
 namespace veyra::css {
 
@@ -23,5 +24,13 @@ std::map<std::string, std::string> resolve_custom_properties(const std::map<std:
                                                              const std::map<std::string, std::string> *parent);
 
 bool contains_var(std::string_view text);
+
+struct CustomFunction;
+/* text with every custom function call (`--name(args)`, @function) replaced by its result; false when
+   a call names no function, misses an argument without default, or a value does not match its type */
+bool substitute_functions(std::string_view text, const std::unordered_map<std::string, CustomFunction> &functions,
+                          const VarLookup &lookup, std::string &out, int depth = 0);
+/* does text call a dashed (custom) function? */
+bool contains_function_call(std::string_view text);
 
 } // namespace veyra::css

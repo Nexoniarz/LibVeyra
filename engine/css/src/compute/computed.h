@@ -28,6 +28,7 @@ struct ComputeContext {
     double container_w = -1, container_h = -1;
     bool *saw_container_units = nullptr; /* set when a value used them (layout must then settle the sizes) */
     const PropertyRegistry *registry = nullptr; /* @property registrations, if any matter */
+    const FunctionRegistry *functions = nullptr; /* @function rules, if any */
 };
 
 /* A style holds a pointer per property: to its own value where the element declared or

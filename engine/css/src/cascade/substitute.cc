@@ -1,5 +1,6 @@
 /* See substitute.h */
 #include "substitute.h"
+#include "registered.h"
 
 #include "../values/strings.h"
 
@@ -163,6 +164,135 @@ std::map<std::string, std::string> resolve_custom_properties(const std::map<std:
         else if (auto it = done.find(kv.first); it != done.end()) out[kv.first] = it->second;
     }
     return out;
+}
+
+} // namespace veyra::css
+
+namespace veyra::css {
+
+namespace {
+
+bool ident_char(char p)
+{
+    return (p >= 'a' && p <= 'z') || (p >= 'A' && p <= 'Z') || (p >= '0' && p <= '9') || p == '-' || p == '_' || (unsigned char)p >= 0x80;
+}
+
+/* the length of a dashed function name at i ("--foo" of "--foo("), or 0 */
+size_t call_at(std::string_view t, size_t i)
+{
+    if (i + 3 > t.size() || t[i] != '-' || t[i + 1] != '-') return 0;
+    if (i > 0 && ident_char(t[i - 1])) return 0;
+    size_t j = i + 2;
+    while (j < t.size() && ident_char(t[j])) j++;
+    if (j == i + 2 || j >= t.size() || t[j] != '(') return 0;
+    return j - i;
+}
+
+std::string_view trimmed(std::string_view t)
+{
+    size_t b = 0, e = t.size();
+    while (b < e && (t[b] == ' ' || t[b] == '\t' || t[b] == '\n' || t[b] == '\r' || t[b] == '\f')) b++;
+    while (e > b && (t[e - 1] == ' ' || t[e - 1] == '\t' || t[e - 1] == '\n' || t[e - 1] == '\r' || t[e - 1] == '\f')) e--;
+    return t.substr(b, e - b);
+}
+
+} // namespace
+
+bool contains_function_call(std::string_view t)
+{
+    for (size_t i = 0; i + 3 <= t.size(); i++)
+        if (call_at(t, i)) return true;
+    return false;
+}
+
+bool substitute_functions(std::string_view text, const std::unordered_map<std::string, CustomFunction> &functions,
+                          const VarLookup &lookup, std::string &out, int depth)
+{
+    if (depth > kMaxDepth)
+        return false;
+    out.clear();
+    size_t i = 0;
+    while (i < text.size()) {
+        char c = text[i];
+        if (c == '"' || c == '\'') {
+            size_t j = i + 1;
+            for (; j < text.size() && text[j] != c; j++)
+                if (text[j] == '\\') j++;
+            out.append(text.substr(i, j + 1 - i));
+            i = j + 1;
+            continue;
+        }
+        size_t n = call_at(text, i);
+        if (!n) {
+            out.push_back(c);
+            i++;
+            continue;
+        }
+        auto fit = functions.find(std::string(text.substr(i, n)));
+        if (fit == functions.end()) return false;
+        const CustomFunction &f = fit->second;
+        size_t end = close_paren(text, i + n + 1);
+        if (end == std::string_view::npos) return false;
+        std::string_view args = text.substr(i + n + 1, end - (i + n + 1));
+
+        /* the arguments, in the caller's context; {} wraps one that holds commas */
+        std::vector<std::string> given;
+        if (!trimmed(args).empty()) {
+            size_t from = 0;
+            for (size_t k = 0, d = 0; k <= args.size(); k++) {
+                char a = k < args.size() ? args[k] : ',';
+                if (k < args.size() && (a == '"' || a == '\'')) {
+                    for (k++; k < args.size() && args[k] != a; k++)
+                        if (args[k] == '\\') k++;
+                    continue;
+                }
+                if (a == '(' || a == '[' || a == '{') d++;
+                else if (a == ')' || a == ']' || a == '}') d--;
+                else if (a == ',' && d == 0) {
+                    std::string_view one = trimmed(args.substr(from, k - from));
+                    if (one.size() >= 2 && one.front() == '{' && one.back() == '}') one = trimmed(one.substr(1, one.size() - 2));
+                    std::string v;
+                    if (!substitute_functions(one, functions, lookup, v, depth + 1)) return false;
+                    given.push_back(std::move(v));
+                    from = k + 1;
+                }
+            }
+        }
+        if (given.size() > f.params.size()) return false;
+
+        /* parameters, then locals, visible over the caller's custom properties */
+        std::map<std::string, std::string> scope;
+        VarLookup inner = [&](std::string_view name) -> const std::string * {
+            auto it = scope.find(std::string(name));
+            if (it != scope.end()) return &it->second;
+            return lookup(name);
+        };
+        auto evaluate = [&](std::string_view src, std::string &v) {
+            std::string t;
+            return substitute_vars(src, inner, t, depth + 1) && substitute_functions(t, functions, inner, v, depth + 1);
+        };
+        for (size_t k = 0; k < f.params.size(); k++) {
+            const CustomFunction::Param &p = f.params[k];
+            std::string v;
+            if (k < given.size() && !given[k].empty()) v = given[k];
+            else if (p.has_def) { if (!evaluate(p.def, v)) return false; }
+            else return false;
+            if (!p.type.empty() && !syntax_matches(p.type, v)) return false;
+            scope[p.name] = std::move(v);
+        }
+        for (const auto &l : f.locals) {
+            std::string v;
+            if (evaluate(l.second, v)) scope[l.first] = std::move(v);
+            else scope.erase(l.first); /* guaranteed-invalid */
+        }
+        if (!f.has_result) return false;
+        std::string r;
+        if (!evaluate(f.result, r)) return false;
+        if (!f.returns.empty() && !syntax_matches(f.returns, r)) return false;
+        out.append(trimmed(r));
+        i = end + 1;
+    }
+    return true;
 }
 
 } // namespace veyra::css

@@ -1106,8 +1106,8 @@ bool is_wide(V id) { return id == V::Initial || id == V::Inherit || id == V::Uns
 bool has_var(const Token *t, size_t n)
 {
     for (size_t i = 0; i < n; i++)
-        if (t[i].type == TokenType::Function && t[i].id == V::Var)
-            return true;
+        if (t[i].type == TokenType::Function && (t[i].id == V::Var || (t[i].value.size() > 2 && t[i].value[0] == '-' && t[i].value[1] == '-')))
+            return true; /* var() or a custom function: both substituted at computed-value time */
     return false;
 }
 
