@@ -89,7 +89,7 @@ std::unique_ptr<css::LayoutBox> Engine::layout(const css::LayoutHost &host, Elem
     for (int pass = 0; pass < 4; pass++) {
         engine_->update(root);
         box = css::layout_document(host, *engine_, root, viewport_width, viewport_height);
-        if (!box || !engine_->rules().has_container_rules() || !css::collect_container_sizes(*box, *engine_))
+        if (!box || !engine_->needs_container_sizes() || !css::collect_container_sizes(*box, *engine_))
             break;
     }
     return box;

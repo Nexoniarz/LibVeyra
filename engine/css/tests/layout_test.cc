@@ -933,6 +933,60 @@ int main()
         near("subgrid row 1 height", d.get("r1")->border.h, 30);
         near("subgrid row 2 height", d.get("r2")->border.h, 40);
     }
+    {   /* vertical-align: top and bottom align to the line box, not the baseline */
+        Doc d(BODY0 "<div id=t>x<span id=a style=\"display:inline-block;width:10px;height:50px;vertical-align:top\"></span></div>"
+                    "<div id=b>x<span id=bb style=\"display:inline-block;width:10px;height:50px;vertical-align:bottom\"></span></div>"
+                    "<div id=c>x<span id=cc style=\"display:inline-block;width:10px;height:10px;vertical-align:text-top\"></span></div></body>");
+        const LayoutBox *t = d.get("t");
+        near("va top: line grows below", t->border.h, 50);
+        near("va top: baseline unchanged", t->lines[0].baseline, 14.4);
+        near("va top: atom at line top", d.get("a")->border.y, 0);
+        const LayoutBox *b = d.get("b");
+        near("va bottom: line height", b->border.h, 50);
+        near("va bottom: baseline pushed down", b->lines[0].baseline - b->border.y, 45.2);
+        near("va bottom: atom at line bottom", d.get("bb")->border.bottom(), b->border.bottom());
+        const LayoutBox *c = d.get("c");
+        near("va text-top: atom top at parent ascent", d.get("cc")->border.y, c->lines[0].baseline - 14.4);
+    }
+    {   /* auto margins on grid items absorb the free space and stop stretching */
+        Doc d(BODY0 "<div style=\"display:grid;grid-template-columns:200px;grid-template-rows:100px\">"
+                    "<div id=g style=\"margin:auto;width:50px;height:20px\"></div></div>"
+                    "<div style=\"display:grid;grid-template-columns:200px;grid-template-rows:100px\">"
+                    "<div id=h style=\"margin-left:auto;margin-top:auto\">ab</div></div></body>");
+        const LayoutBox *g = d.get("g");
+        near("grid auto margins center x", g->border.x, 75);
+        near("grid auto margins center y", g->border.y, 40);
+        const LayoutBox *h = d.get("h");
+        near("grid margin-left:auto: no stretch", h->border.w, 16);
+        near("grid margin-left:auto: pushed right", h->border.right(), 200);
+        near("grid margin-top:auto: pushed down", h->border.bottom(), 200);
+    }
+    {   /* a box establishing a BFC sits beside a float, or below it when too wide */
+        Doc d(BODY0 "<div style=\"width:300px\"><div style=\"float:left;width:100px;height:50px\"></div>"
+                    "<div id=o style=\"overflow:hidden;height:20px\"></div>"
+                    "<div id=w style=\"overflow:hidden;width:250px;height:10px\"></div>"
+                    "<div id=p style=\"height:5px\"></div></div></body>");
+        const LayoutBox *o = d.get("o");
+        near("bfc beside float: x", o->border.x, 100);
+        near("bfc beside float: narrowed", o->border.w, 200);
+        near("bfc beside float: y", o->border.y, 0);
+        const LayoutBox *w = d.get("w");
+        near("too-wide bfc moves below float", w->border.y, 50);
+        near("too-wide bfc keeps x", w->border.x, 0);
+        near("plain block ignores float", d.get("p")->border.x, 0);
+    }
+    {   /* container query units: the nearest container's content box, else the viewport */
+        Doc d(BODY0 "<div style=\"container-type:inline-size;width:400px\"><div id=a style=\"width:50cqw;height:10cqh\"></div></div>"
+                    "<div style=\"container-type:size;width:300px;height:200px;padding:0 50px\"><div id=b style=\"width:10cqmax;height:25cqb\"></div></div>"
+                    "<div style=\"container-type:inline-size\"><div id=c style=\"width:25cqi;height:1px\"></div></div>"
+                    "<div id=v style=\"width:10cqw;height:1px\"></div></body>");
+        near("cqw of an inline-size container", d.get("a")->border.w, 200);
+        near("cqh falls back to the viewport", d.get("a")->border.h, 80); /* the style viewport: 1280x800 */
+        near("cqmax of a size container (content box)", d.get("b")->border.w, 30);
+        near("cqb", d.get("b")->border.h, 50);
+        near("cqi of a measured container", d.get("c")->border.w, 200); /* layout width 800 */
+        near("no container: viewport", d.get("v")->border.w, 128);
+    }
     std::printf("layout: %d failed\n", fail);
     return fail ? 1 : 0;
 }

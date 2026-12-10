@@ -114,7 +114,10 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
         wc.rtl = parent->get(PropertyId::Direction).id == ValueId::Rtl;
     }
     cascade(rules_, e, mc, c, PseudoElement::None, inline_block, wc);
-    std::shared_ptr<const ComputedStyle> self = compute_style(c, parent, config_.compute, wc);
+    ComputeContext cx = config_.compute;
+    cx.container_w = cq_w_; cx.container_h = cq_h_;
+    cx.saw_container_units = &uses_cq_;
+    std::shared_ptr<const ComputedStyle> self = compute_style(c, parent, cx, wc);
     {
         const std::vector<Longhand> &ov = animator_.overrides(e, *self, parent, config_.compute, wc);
         if (!ov.empty()) {
@@ -125,12 +128,16 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
                     if (it.first == id) { it.second = &l.value; found = true; break; }
                 if (!found) c.items.emplace_back(id, &l.value);
             }
-            self = compute_style(c, parent, config_.compute, wc);
+            self = compute_style(c, parent, cx, wc);
         }
     }
     es.style = self;
     if (!root_)
         root_ = self;
+    /* this element is the query container of its pseudo-elements and descendants */
+    double saved_w = cq_w_, saved_h = cq_h_;
+    container_extent(e, *self, cq_w_, cq_h_);
+    cx.container_w = cq_w_; cx.container_h = cq_h_;
     for (size_t i = 0; i < size_t(StyledPseudo::Count); i++) {
         PseudoElement pe = pseudo_element_of(StyledPseudo(i));
         if (!rules_.has_pseudo(pe))
@@ -138,10 +145,37 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
         CascadedStyle pc;
         cascade(rules_, e, mc, pc, pe, nullptr, wc);
         if (!pc.items.empty() || !pc.custom.empty())
-            es.pseudo[i] = compute_style(pc, self, config_.compute, wc);
+            es.pseudo[i] = compute_style(pc, self, cx, wc);
     }
     for (ElementHandle k = dom_.first_child(e); k; k = dom_.next_sibling(k))
         element(k, self);
+    cq_w_ = saved_w; cq_h_ = saved_h;
+}
+
+void StyleEngine::container_extent(ElementHandle e, const ComputedStyle &st, double &w, double &h) const
+{
+    const Value &type = st.get(PropertyId::ContainerType);
+    auto has = [&](ValueId id) {
+        if (type.is(id)) return true;
+        for (const Value &i : type.items)
+            if (i.is(id)) return true;
+        return false;
+    };
+    bool size = has(ValueId::Size), inl = size || has(ValueId::InlineSize);
+    if (!inl)
+        return;
+    double cw = -1, ch = -1;
+    auto it = container_sizes_.find(e);
+    if (it != container_sizes_.end()) {
+        cw = it->second.first;
+        ch = it->second.second;
+    } else { /* before the first layout: a definite px size, when the style has one */
+        const Value &wv = st.get(PropertyId::Width), &hv = st.get(PropertyId::Height);
+        if (wv.kind == ValueKind::Numeric && wv.unit == Unit::Px) cw = wv.number;
+        if (hv.kind == ValueKind::Numeric && hv.unit == Unit::Px) ch = hv.number;
+    }
+    if (cw >= 0) w = cw;
+    if (size && ch >= 0) h = ch;
 }
 
 void StyleEngine::update(ElementHandle root)
@@ -155,6 +189,8 @@ void StyleEngine::update(ElementHandle root)
     styles_.clear();
     inline_.clear();
     root_.reset();
+    cq_w_ = cq_h_ = -1;
+    uses_cq_ = false;
     element(root, nullptr);
     animator_.end_update();
 }
@@ -188,6 +224,14 @@ void StyleEngine::update_subtree(ElementHandle e)
         styles_.erase(n);
         inline_.erase(n);
         for (ElementHandle k = dom_.first_child(n); k; k = dom_.next_sibling(k)) stack.push_back(k);
+    }
+    /* the container units of the subtree come from its ancestors, nearest first */
+    cq_w_ = cq_h_ = -1;
+    {
+        std::vector<ElementHandle> chain;
+        for (ElementHandle a = parent; a; a = dom_.parent(a)) chain.push_back(a);
+        for (auto r = chain.rbegin(); r != chain.rend(); ++r)
+            if (const ElementStyle *as = get(*r); as && as->style) container_extent(*r, *as->style, cq_w_, cq_h_);
     }
     element(e, parent_style);
     animator_.end_update(true);

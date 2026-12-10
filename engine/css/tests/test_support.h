@@ -156,7 +156,7 @@ struct Doc {
         for (int pass = 0; pass < 4; pass++) {
             styles.update(&root);
             box = layout_document(dom, styles, &root, width, 600);
-            if (!box || !styles.rules().has_container_rules() || !collect_container_sizes(*box, styles)) break;
+            if (!box || !styles.needs_container_sizes() || !collect_container_sizes(*box, styles)) break;
         }
     }
     std::unique_ptr<StyleSheet> kept;

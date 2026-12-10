@@ -22,6 +22,10 @@ struct ComputeContext {
     double viewport_width = 1280, viewport_height = 800;
     bool dark = false; /* the used color scheme */
     double medium_font_px = 16;
+    /* the query container's content box for container units (cqw...): width and height, or < 0 for none
+       (the units then fall back to the viewport) */
+    double container_w = -1, container_h = -1;
+    bool *saw_container_units = nullptr; /* set when a value used them (layout must then settle the sizes) */
 };
 
 /* A style holds a pointer per property: to its own value where the element declared or

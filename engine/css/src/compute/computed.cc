@@ -97,6 +97,8 @@ const Initials &initials()
 
 struct Env {
     double font = 16, root_font = 16, vw = 1280, vh = 800;
+    double cqw = 1280, cqh = 800;
+    bool *saw_cq = nullptr;
     bool dark = false;
     const Value *current = nullptr;
 };
@@ -127,13 +129,23 @@ double unit_to_px(Unit u, double n, const Env &e)
     case Unit::Dvb: return n * e.vh / 100;
     case Unit::Vmin: case Unit::Svmin: case Unit::Lvmin: case Unit::Dvmin: return n * std::min(e.vw, e.vh) / 100;
     case Unit::Vmax: case Unit::Svmax: case Unit::Lvmax: case Unit::Dvmax: return n * std::max(e.vw, e.vh) / 100;
-    default: return n; /* container units: left to layout */
+    case Unit::Cqw: case Unit::Cqi: case Unit::Cqh: case Unit::Cqb: case Unit::Cqmin: case Unit::Cqmax:
+        if (e.saw_cq) *e.saw_cq = true;
+        break;
+    default: return n;
+    }
+    switch (u) {
+    case Unit::Cqw: case Unit::Cqi: return n * e.cqw / 100;
+    case Unit::Cqh: case Unit::Cqb: return n * e.cqh / 100;
+    case Unit::Cqmin: return n * std::min(e.cqw, e.cqh) / 100;
+    case Unit::Cqmax: return n * std::max(e.cqw, e.cqh) / 100;
+    default: return n;
     }
 }
 
 bool convertible_length(Unit u)
 {
-    return unit_category(u) == Category::Length && !(u >= Unit::Cqw && u <= Unit::Cqmax);
+    return unit_category(u) == Category::Length;
 }
 
 void absolutize(Value &v, const Env &env)
@@ -364,6 +376,9 @@ std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cas, std::shar
         e.font = pfont;
         e.root_font = st->root_font_px_ > 0 ? st->root_font_px_ : pfont;
         e.vw = cx.viewport_width; e.vh = cx.viewport_height;
+        e.cqw = cx.container_w >= 0 ? cx.container_w : e.vw;
+        e.cqh = cx.container_h >= 0 ? cx.container_h : e.vh;
+        e.saw_cq = cx.saw_container_units;
         const Value *fs = st->ptr_[static_cast<size_t>(PropertyId::FontSize)];
         double px = -1;
         if (fs->kind == ValueKind::Numeric && fs->unit == Unit::Px)
@@ -405,6 +420,9 @@ std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cas, std::shar
     env.font = st->font_px_;
     env.root_font = st->root_font_px_;
     env.vw = cx.viewport_width; env.vh = cx.viewport_height;
+    env.cqw = cx.container_w >= 0 ? cx.container_w : env.vw;
+    env.cqh = cx.container_h >= 0 ? cx.container_h : env.vh;
+    env.saw_cq = cx.saw_container_units;
     env.dark = cx.dark;
     env.current = st->ptr_[static_cast<size_t>(PropertyId::Color)];
     for (auto &m : mine) {

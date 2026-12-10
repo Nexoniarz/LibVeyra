@@ -72,6 +72,17 @@ public:
 private:
     void rebuild();
     void element(ElementHandle e, const std::shared_ptr<const ComputedStyle> &parent);
+    /* the size an element offers its descendants' container units, if it is a query container */
+    void container_extent(ElementHandle e, const ComputedStyle &st, double &w, double &h) const;
+    double cq_w_ = -1, cq_h_ = -1; /* for the element being styled */
+    bool uses_cq_ = false;
+
+public:
+    /* a computed value used container units: layout must settle the container sizes, as for @container */
+    bool uses_container_units() const { return uses_cq_; }
+    bool needs_container_sizes() const { return uses_cq_ || rules_.has_container_rules(); }
+
+private:
 
     const MatchDom &dom_;
     StyleConfig config_;

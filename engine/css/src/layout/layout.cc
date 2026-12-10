@@ -393,6 +393,7 @@ struct Item {
     const ComputedStyle *deco_style = nullptr;
     double min_w = 0;          /* Atom: its min-content outer width, in intrinsic mode */
     uint8_t level = 0;         /* bidi embedding level on its line */
+    uint32_t group = 0;        /* vertical-align top/bottom subtree it belongs to (0: the line's baseline group) */
 };
 
 struct Layouter {
@@ -877,12 +878,15 @@ struct Layouter {
             Item o; o.kind = Item::Open; o.width = pw + bw + ml; o.style = cs; o.node = n;
             c.items.push_back(o);
             push_deco(*cs);
-            shift_stack.push_back((shift_stack.empty() ? 0.0 : shift_stack.back()) + own_shift(*cs, parent_style));
+            uint8_t mode = line_relative(*cs);
+            if (mode) { group_stack.push_back(new_group(mode)); shift_stack.push_back(0); }
+            else shift_stack.push_back((shift_stack.empty() ? 0.0 : shift_stack.back()) + own_shift(*cs, parent_style));
             generated(c, n, StyledPseudo::Before);
             for (ElementHandle k = host.first_node(n); k; k = host.next_node(k))
                 collect_node(c, k, n, *cs);
             generated(c, n, StyledPseudo::After);
             shift_stack.pop_back();
+            if (mode) group_stack.pop_back();
             pop_deco();
             double pr = std::max(0.0, px(cs->get(P::PaddingRight), 0)), br = std::max(0.0, px(cs->get(P::BorderRightWidth), 0));
             double mr = px(cs->get(P::MarginRight), 0);
@@ -893,7 +897,12 @@ struct Layouter {
         /* an atomic inline: inline-block, or a block inside inline content */
         Item a;
         a.kind = Item::Atom; a.style = cs; a.node = n;
-        a.shift = (shift_stack.empty() ? 0.0 : shift_stack.back()) + own_shift(*cs, parent_style);
+        uint8_t amode = line_relative(*cs);
+        if (amode) { a.group = new_group(amode); a.shift = 0; }
+        else {
+            a.group = group_stack.empty() ? 0 : group_stack.back();
+            a.shift = (shift_stack.empty() ? 0.0 : shift_stack.back()) + own_shift(*cs, parent_style, true);
+        }
         if (c.intrinsic) {
             Intr in = outer_intrinsic(n, *cs);
             a.width = in.max; a.min_w = in.min;
@@ -905,6 +914,12 @@ struct Layouter {
             deco_stack.swap(saved);
             a.width = box->margin_box().w;
             a.box = box.get();
+            /* text-top / text-bottom need the atom's height: own_shift gave 0 for them */
+            const Value &va = cs->get(P::VerticalAlign);
+            if (!amode && (is_kw(va, V::TextTop) || is_kw(va, V::TextBottom))) {
+                FontMetrics pm = metrics(parent_style);
+                a.shift += is_kw(va, V::TextTop) ? pm.ascent - box->margin_box().h : -pm.descent;
+            }
             atom_store.push_back(std::move(box));
         }
         c.items.push_back(std::move(a));
@@ -1221,6 +1236,50 @@ struct Layouter {
         owner.atoms.push_back(std::move(box));
     }
 
+    /* a block box that establishes a formatting context must not overlap the margin boxes of floats in
+       its parent's context (css2 9.5): it is laid out in the band beside them, narrowed if its width is
+       auto, and moved below floats until it fits */
+    std::unique_ptr<LayoutBox> bfc_beside_floats(ElementHandle n, const ComputedStyle &cs, double cw, double cbh, double cx, Flow &flow)
+    {
+        Flow saved = flow;
+        size_t abs_n = abs_stack.empty() ? 0 : abs_stack.back()->size(), fixed_n = fixed_list.size();
+        Acc probe = flow.acc;
+        probe.add(px(cs.get(P::MarginTop), cw));
+        double y = flow.cursor + probe.value(), h = 0;
+        std::unique_ptr<LayoutBox> child;
+        for (int guard = 0; guard < 64; guard++) {
+            double L, R;
+            fit(y, h, cx, cx + cw, L, R);
+            child = std::make_unique<LayoutBox>();
+            block(*child, n, cs, R - L, cbh, L, flow, true, false, false);
+            const Rect r = child->border;
+            double L2, R2;
+            fit(r.y, r.h, cx, cx + cw, L2, R2);
+            bool fits = r.x >= L2 - 0.001 && r.right() <= R2 + 0.001;
+            bool narrowed = L2 > cx + 1e-9 || R2 < cx + cw - 1e-9;
+            if (fits || !narrowed) return child;
+            /* undo the attempt */
+            flow = saved;
+            if (!abs_stack.empty()) abs_stack.back()->resize(abs_n);
+            fixed_list.resize(fixed_n);
+            if (r.w <= R2 - L2 + 0.001 && r.h > h + 1e-9) { y = r.y; h = r.h; continue; } /* taller than guessed: same place, narrower band */
+            double nb = kInf, y2 = r.y + std::max(r.h, 0.01);
+            for (const FloatBox &f : floats)
+                if (f.mb.y < y2 && f.mb.bottom() > r.y) nb = std::min(nb, f.mb.bottom());
+            if (nb == kInf) break;
+            /* clearance: start the box's margin below the float */
+            flow.resolve();
+            flow.cursor = std::max(flow.cursor, nb);
+            saved = flow;
+            y = nb + px(cs.get(P::MarginTop), cw);
+            h = 0;
+        }
+        /* no place found: lay it out over the floats as before */
+        child = std::make_unique<LayoutBox>();
+        block(*child, n, cs, cw, cbh, cx, flow, true, false, false);
+        return child;
+    }
+
     void layout_atom(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double avail)
     {
         b.node = el; b.style = &s; b.inline_block = true;
@@ -1254,9 +1313,23 @@ struct Layouter {
     {
         if (!deco_stack.empty()) { it.deco = deco_stack.back().mask; it.deco_style = deco_stack.back().style; }
         if (!shift_stack.empty()) it.shift = shift_stack.back();
+        if (!group_stack.empty()) it.group = group_stack.back();
+    }
+    /* vertical-align: top (1) and bottom (2) align a subtree to the line box rather than the baseline */
+    std::vector<uint8_t> va_modes{ 0 };
+    std::vector<uint32_t> group_stack;
+    static uint8_t line_relative(const ComputedStyle &cs)
+    {
+        const Value &v = cs.get(P::VerticalAlign);
+        return is_kw(v, V::Top) ? 1 : is_kw(v, V::Bottom) ? 2 : 0;
+    }
+    uint32_t new_group(uint8_t mode)
+    {
+        va_modes.push_back(mode);
+        return static_cast<uint32_t>(va_modes.size() - 1);
     }
     /* the baseline shift (px, up) an element's own vertical-align gives its box */
-    double own_shift(const ComputedStyle &cs, const ComputedStyle &parent)
+    double own_shift(const ComputedStyle &cs, const ComputedStyle &parent, bool atom = false)
     {
         const Value &v = cs.get(P::VerticalAlign);
         double f = parent.font_px();
@@ -1269,6 +1342,13 @@ struct Layouter {
         case V::Sub: return -(f / 5 + 1);
         case V::Super: return f / 3 + 1;
         case V::Middle: { FontMetrics m = metrics(cs); return 0.25 * f - (m.ascent - m.descent) / 2; }
+        case V::TextTop:
+        case V::TextBottom: {
+            if (atom) return 0; /* settled once the atom is laid out */
+            FontMetrics m = metrics(cs), pm = metrics(parent);
+            double half = (line_height_px(cs, m) - (m.ascent + m.descent)) / 2;
+            return v.id == V::TextTop ? pm.ascent - (m.ascent + half) : (m.descent + half) - pm.descent;
+        }
         default: return 0;
         }
     }
@@ -1756,8 +1836,13 @@ struct Layouter {
                 add_abs(n, *cs, cx, flow.cursor + flow.acc.value());
             } else if (cs && display_of(*cs) == Disp::Block && !out_of_flow(*cs) && !float_side(*cs)) {
                 flush();
-                auto child = std::make_unique<LayoutBox>();
-                block(*child, n, *cs, cw, cbh, cx, flow, establishes_bfc(*cs), false, false);
+                bool child_bfc = establishes_bfc(*cs);
+                std::unique_ptr<LayoutBox> child;
+                if (child_bfc && !floats.empty()) child = bfc_beside_floats(n, *cs, cw, cbh, cx, flow);
+                else {
+                    child = std::make_unique<LayoutBox>();
+                    block(*child, n, *cs, cw, cbh, cx, flow, child_bfc, false, false);
+                }
                 b.children.push_back(std::move(child));
                 any = true;
             } else if (!cs || (display_of(*cs) != Disp::None && !out_of_flow(*cs))) {
@@ -2799,7 +2884,8 @@ struct Layouter {
             V a = js.kind == ValueKind::Keyword && js.id == V::Auto ? align_keyword(s.get(P::JustifyItems), normal) : align_keyword(js, normal);
             double v;
             bool width_auto = !(eval_math(it.st->get(P::Width), cw, v) && !std::isnan(v));
-            stretch = a == V::Stretch && width_auto && !is_replaced(it.el);
+            stretch = a == V::Stretch && width_auto && !is_replaced(it.el) &&
+                      !is_kw(it.st->get(P::MarginLeft), V::Auto) && !is_kw(it.st->get(P::MarginRight), V::Auto);
             return a;
         };
         auto block_mode = [&](GItem &it, bool &stretch) {
@@ -2808,7 +2894,8 @@ struct Layouter {
             V a = as.kind == ValueKind::Keyword && as.id == V::Auto ? align_keyword(s.get(P::AlignItems), normal) : align_keyword(as, normal);
             double v;
             bool height_auto = !(eval_math(it.st->get(P::Height), cbh, v) && !std::isnan(v));
-            stretch = a == V::Stretch && height_auto && !is_replaced(it.el);
+            stretch = a == V::Stretch && height_auto && !is_replaced(it.el) &&
+                      !is_kw(it.st->get(P::MarginTop), V::Auto) && !is_kw(it.st->get(P::MarginBottom), V::Auto);
             return a;
         };
         auto layout_item = [&](GItem &it, double area_w, double area_h, bool force_h, bool final_rows) {
@@ -2866,6 +2953,15 @@ struct Layouter {
             V ja = inline_mode(it, sw);
             double dx = ja == V::Center ? (aw - mb.w) / 2 : ja == V::End ? aw - mb.w : 0;
             double dy = ba == V::Center ? (ah - mb.h) / 2 : ba == V::End ? ah - mb.h : 0;
+            /* auto margins take the free space before any self-alignment (css-grid-1 11.2) */
+            auto auto_margins = [&](P start, P end, double free, double &d) {
+                bool a0 = is_kw(it.st->get(start), V::Auto), a1 = is_kw(it.st->get(end), V::Auto);
+                if (!a0 && !a1) return;
+                free = std::max(0.0, free);
+                d = a0 && a1 ? free / 2 : a0 ? free : 0;
+            };
+            auto_margins(P::MarginLeft, P::MarginRight, aw - mb.w, dx);
+            auto_margins(P::MarginTop, P::MarginBottom, ah - mb.h, dy);
             translate(bx, ax0 + std::max(0.0, dx) - mb.x, ay0 + std::max(0.0, dy) - mb.y);
             b.children.push_back(std::move(it.box));
         }
@@ -3406,20 +3502,37 @@ struct Layouter {
         auto finish = [&](bool force_empty) {
             while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
             if (line.empty() && !force_empty) return;
-            double above = strut_above, below = strut_below;
+            /* per alignment group: extent above and below its baseline; group 0 is the line's own */
+            struct GE { uint32_t g; double a, b, base; };
+            std::vector<GE> ge{ { 0, strut_above, strut_below, 0 } };
+            auto group_of = [&](uint32_t g) -> GE & {
+                for (GE &e : ge) if (e.g == g) return e;
+                ge.push_back({ g, -kInf, -kInf, 0 });
+                return ge.back();
+            };
             for (Placed &p : line) {
                 const Item &i = p.item;
                 if (i.kind == Item::Word || i.kind == Item::Space) {
                     FontMetrics m = metrics(*i.style);
                     double l = line_height_px(*i.style, m);
                     double half = (l - (m.ascent + m.descent)) / 2;
-                    above = std::max(above, m.ascent + half + i.shift);
-                    below = std::max(below, m.descent + half - i.shift);
+                    GE &e = group_of(i.group);
+                    e.a = std::max(e.a, m.ascent + half + i.shift);
+                    e.b = std::max(e.b, m.descent + half - i.shift);
                 } else if (i.kind == Item::Atom) {
-                    above = std::max(above, i.box->margin_box().h + i.shift);
-                    below = std::max(below, -i.shift);
+                    GE &e = group_of(i.group);
+                    e.a = std::max(e.a, i.box->margin_box().h + i.shift);
+                    e.b = std::max(e.b, -i.shift);
                 }
             }
+            double above = ge[0].a, below = ge[0].b;
+            /* the line box grows to hold top/bottom subtrees taller than the baseline group (css2 10.8) */
+            for (int pass = 1; pass <= 2; pass++)
+                for (size_t k = 1; k < ge.size(); k++) {
+                    if (va_modes[ge[k].g] != pass) continue;
+                    double need = ge[k].a + ge[k].b;
+                    if (need > above + below) { if (pass == 1) below = need - above; else above = need - below; }
+                }
             reorder_bidi(line, rtl);
             flow.resolve();
             double used = x;
@@ -3429,6 +3542,12 @@ struct Layouter {
             LineBox lb;
             lb.rect = { cx + lx, flow.cursor, lw, above + below };
             lb.baseline = flow.cursor + above;
+            for (GE &e : ge)
+                e.base = e.g == 0 ? lb.baseline : va_modes[e.g] == 1 ? flow.cursor + e.a : flow.cursor + above + below - e.b;
+            auto base_of = [&](const Item &i) {
+                for (GE &e : ge) if (e.g == i.group) return e.base - i.shift;
+                return lb.baseline - i.shift;
+            };
             TextRun *cur = nullptr;
             for (Placed &p : line) {
                 const Item &i = p.item;
@@ -3436,9 +3555,9 @@ struct Layouter {
                 if (i.kind == Item::Word || i.kind == Item::Space) {
                     bool odd = i.level % 2 == 1;
                     if (!cur || odd || cur->rtl || cur->style != i.style || cur->node != i.node || cur->deco != i.deco || cur->deco_style != i.deco_style ||
-                        std::fabs(cur->baseline - (lb.baseline - i.shift)) > 1e-9) {
+                        std::fabs(cur->baseline - base_of(i)) > 1e-9) {
                         TextRun r;
-                        r.x = px_; r.style = i.style; r.node = i.node; r.baseline = lb.baseline - i.shift;
+                        r.x = px_; r.style = i.style; r.node = i.node; r.baseline = base_of(i);
                         r.deco = i.deco; r.deco_style = i.deco_style; r.rtl = odd;
                         FontMetrics m = metrics(*i.style);
                         r.ascent = m.ascent; r.descent = m.descent;
@@ -3452,7 +3571,7 @@ struct Layouter {
                     if (i.kind == Item::Atom) {
                         LayoutBox *a = i.box;
                         Rect mb = a->margin_box();
-                        translate(*a, px_ - mb.x, lb.baseline - i.shift - mb.bottom());
+                        translate(*a, px_ - mb.x, base_of(i) - mb.bottom());
                         lb.atoms.push_back(a);
                     }
                 }
