@@ -744,6 +744,20 @@ struct Painter {
             push(p);
         }
         for (const LineBox &l : b.lines) {
+            /* inline boxes' backgrounds and borders under the line's content; a sliced fragment has no edge
+               where the box continues on another line */
+            for (const InlineFragment &f : l.inlines) {
+                if (!f.style || hidden(*f.style)) continue;
+                LayoutBox frag;
+                frag.style = f.style;
+                frag.node = f.node;
+                frag.border = f.rect;
+                auto w = [&](P p) { double v = 0; return resolve_length(f.style->get(p), 0, v) ? std::max(0.0, v) : 0.0; };
+                frag.border_width = { w(P::BorderTopWidth), f.last ? w(P::BorderRightWidth) : 0, w(P::BorderBottomWidth),
+                                      f.first ? w(P::BorderLeftWidth) : 0 };
+                frag.padding = { w(P::PaddingTop), f.last ? w(P::PaddingRight) : 0, w(P::PaddingBottom), f.first ? w(P::PaddingLeft) : 0 };
+                decoration(frag, &outlines);
+            }
             struct Piece { double x; const TextRun *run; LayoutBox *atom; };
             std::vector<Piece> pieces;
             for (const TextRun &r : l.runs) pieces.push_back({ r.x, &r, nullptr });

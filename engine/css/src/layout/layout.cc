@@ -81,6 +81,21 @@ bool eval_math(const Value &v, double base, double &out)
 
 bool is_kw(const Value &v, V id) { return v.kind == ValueKind::Keyword && v.id == id; }
 
+/* does an inline box paint anything of its own: a background, a border, a shadow or an outline? */
+bool visible_inline(const ComputedStyle &s)
+{
+    const Value &bg = s.get(P::BackgroundColor), &bi = s.get(P::BackgroundImage);
+    Rgba c;
+    bool color = bg.kind == ValueKind::Keyword ? bg.id == V::Currentcolor : (to_rgba(bg, Rgba { 0, 0, 0, 255 }, c) && c.a > 0);
+    bool image = !(bi.kind == ValueKind::Keyword && bi.id == V::None) &&
+                 !(bi.kind == ValueKind::CommaList && bi.items.size() == 1 && bi.items[0].kind == ValueKind::Keyword && bi.items[0].id == V::None);
+    auto line = [&](P st) { const Value &v = s.get(st); return !(v.kind == ValueKind::Keyword && (v.id == V::None || v.id == V::Hidden)); };
+    bool border = line(P::BorderTopStyle) || line(P::BorderRightStyle) || line(P::BorderBottomStyle) || line(P::BorderLeftStyle);
+    const Value &sh = s.get(P::BoxShadow);
+    bool shadow = !(sh.kind == ValueKind::Keyword && sh.id == V::None);
+    return color || image || border || shadow || line(P::OutlineStyle);
+}
+
 double line_height_px(const ComputedStyle &s, const FontMetrics &m)
 {
     const Value &v = s.get(P::LineHeight);
@@ -244,6 +259,7 @@ void translate(LayoutBox &b, double dx, double dy)
     for (LineBox &l : b.lines) {
         l.rect.x += dx; l.rect.y += dy; l.baseline += dy;
         for (TextRun &r : l.runs) { r.x += dx; r.baseline += dy; }
+        for (InlineFragment &f : l.inlines) { f.rect.x += dx; f.rect.y += dy; }
     }
     if (b.has_marker) { b.marker.x += dx; b.marker.baseline += dy; }
 }
@@ -492,6 +508,7 @@ struct Layouter {
         };
         for (LineBox &l : bx.lines) {
             Rect pr = mapr(l.rect);
+            for (InlineFragment &f : l.inlines) f.rect = mapr(f.rect);
             for (TextRun &r : l.runs) fix_run(r, l.rect.y, pr.x, pr.w);
             l.rect = pr;
             l.baseline = pr.y;
@@ -984,7 +1001,23 @@ struct Layouter {
             c.last_space = false;
             return;
         }
-        if (!text.empty()) add_text(c, text, *ps, owner);
+        if (text.empty()) return;
+        /* an inline box of its own: its edges take room on the line and it can have a background and borders */
+        const ComputedStyle *os = styles.style(owner);
+        auto len = [&](P p) { return px(ps->get(p), 0); };
+        Item o; o.kind = Item::Open; o.style = ps;
+        o.width = std::max(0.0, len(P::PaddingLeft)) + std::max(0.0, len(P::BorderLeftWidth)) + len(P::MarginLeft);
+        push_deco(*ps);
+        shift_stack.push_back((shift_stack.empty() ? 0.0 : shift_stack.back()) + (os ? own_shift(*ps, *os) : 0.0));
+        o.shift = shift_stack.back();
+        o.group = group_stack.empty() ? 0 : group_stack.back();
+        c.items.push_back(o);
+        add_text(c, text, *ps, owner);
+        shift_stack.pop_back();
+        pop_deco();
+        Item cl; cl.kind = Item::Close; cl.style = ps;
+        cl.width = std::max(0.0, len(P::PaddingRight)) + std::max(0.0, len(P::BorderRightWidth)) + len(P::MarginRight);
+        c.items.push_back(cl);
     }
 
     /* a block-level ::before / ::after: a block box holding its text */
@@ -1043,11 +1076,13 @@ struct Layouter {
             double pw = std::max(0.0, px(cs->get(P::PaddingLeft), 0)), bw = std::max(0.0, px(cs->get(P::BorderLeftWidth), 0));
             double ml = px(cs->get(P::MarginLeft), 0);
             Item o; o.kind = Item::Open; o.width = pw + bw + ml; o.style = cs; o.node = n;
-            c.items.push_back(o);
             push_deco(*cs);
             uint8_t mode = line_relative(*cs);
             if (mode) { group_stack.push_back(new_group(mode)); shift_stack.push_back(0); }
             else shift_stack.push_back((shift_stack.empty() ? 0.0 : shift_stack.back()) + own_shift(*cs, parent_style));
+            o.shift = shift_stack.back();
+            o.group = group_stack.empty() ? 0 : group_stack.back();
+            c.items.push_back(o);
             generated(c, n, StyledPseudo::Before);
             for (ElementHandle k = host.first_node(n); k; k = host.next_node(k))
                 collect_node(c, k, n, *cs);
@@ -2084,6 +2119,7 @@ struct Layouter {
         LineBox &l = u.box->lines[static_cast<size_t>(u.line)];
         l.rect.x += dx; l.rect.y += dy; l.baseline += dy;
         for (TextRun &r : l.runs) { r.x += dx; r.baseline += dy; }
+        for (InlineFragment &f : l.inlines) { f.rect.x += dx; f.rect.y += dy; }
         for (LayoutBox *a : l.atoms) translate(*a, dx, dy);
     }
 
@@ -4240,6 +4276,7 @@ struct Layouter {
         };
         refit();
 
+        std::vector<Item> open_inlines; /* inline boxes still open at the end of the last line */
         auto finish = [&](bool force_empty) {
             while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
             if (line.empty() && !force_empty) return;
@@ -4289,6 +4326,52 @@ struct Layouter {
                 for (GE &e : ge) if (e.g == i.group) return e.base - i.shift;
                 return lb.baseline - i.shift;
             };
+            /* inline boxes: a fragment per box on this line, from its Open (or the line start) to its Close (or the
+               line end); the border box sits around its font's ascent and descent at its baseline */
+            {
+                auto fragment = [&](const Item &o, double x0, double x1, bool first, bool last) {
+                    const ComputedStyle &st = *o.style;
+                    FontMetrics m = metrics(st);
+                    auto len = [&](P p) { double v = px(st.get(p), 0); return std::max(0.0, v); };
+                    double top = base_of(o) - m.ascent - len(P::PaddingTop) - len(P::BorderTopWidth);
+                    double h = m.ascent + m.descent + len(P::PaddingTop) + len(P::PaddingBottom) + len(P::BorderTopWidth) + len(P::BorderBottomWidth);
+                    InlineFragment f;
+                    f.rect = { x0, top, std::max(0.0, x1 - x0), h };
+                    f.style = &st; f.node = o.node; f.first = first; f.last = last;
+                    return f;
+                };
+                double line_x0 = cx + lx + off, line_x1 = cx + lx + off + used;
+                std::vector<std::pair<Item, size_t>> stack; /* open boxes and their fragment's slot */
+                for (const Item &o : open_inlines) {
+                    stack.push_back({ o, lb.inlines.size() });
+                    lb.inlines.push_back(fragment(o, line_x0, line_x0, false, false));
+                }
+                for (Placed &p : line) {
+                    const Item &i = p.item;
+                    double px_ = cx + lx + off + p.x;
+                    if (i.kind == Item::Open) {
+                        double ml = px(i.style->get(P::MarginLeft), 0);
+                        stack.push_back({ i, lb.inlines.size() });
+                        lb.inlines.push_back(fragment(i, px_ + ml, px_ + ml, true, false));
+                    } else if (i.kind == Item::Close && !stack.empty()) {
+                        double mr = px(i.style->get(P::MarginRight), 0);
+                        InlineFragment &f = lb.inlines[stack.back().second];
+                        f.rect.w = std::max(0.0, px_ + i.width - mr - f.rect.x);
+                        f.last = true;
+                        stack.pop_back();
+                    }
+                }
+                open_inlines.clear();
+                for (auto &[o, slot] : stack) { /* continues on the next line */
+                    InlineFragment &f = lb.inlines[slot];
+                    f.rect.w = std::max(0.0, line_x1 - f.rect.x);
+                    open_inlines.push_back(o);
+                }
+                /* boxes with nothing to show (no background, border or shadow) need no fragment */
+                lb.inlines.erase(std::remove_if(lb.inlines.begin(), lb.inlines.end(), [](const InlineFragment &f) {
+                    return !visible_inline(*f.style);
+                }), lb.inlines.end());
+            }
             TextRun *cur = nullptr;
             for (Placed &p : line) {
                 const Item &i = p.item;

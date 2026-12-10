@@ -134,6 +134,29 @@ int main()
             if (!(line->rect.right() <= text->baseline)) { fail++; std::printf("FAIL vertical underline on the descent side\n"); }
         }
     }
+    {   /* inline boxes paint their backgrounds and borders, sliced where they wrap */
+        Doc d(B0 "<p style=\"margin:0\">a <span style=\"background:#ffff00;border:1px solid;padding:2px\">bc</span> d</p></body>", 800, kCss);
+        is("inline background and border", ops(paint(d)), "F:ffff00 B T:a  T:bc T: d");
+        DisplayList dl = paint(d);
+        near("inline box x", dl.items[0].rect.x, 16);
+        near("inline box width: border, padding, text", dl.items[0].rect.w, 22);
+        near("inline box height around the font", dl.items[0].rect.h, 19.2 + 6);
+        Doc w(B0 "<p style=\"margin:0;width:40px\"><span style=\"background:#ffff00;padding:0 4px\">aaa bbb</span></p></body>", 800, kCss);
+        DisplayList wl = paint(w);
+        std::vector<Rect> frags;
+        for (const PaintItem &i : wl.items) if (i.kind == PaintItem::Kind::FillRect && hex(i.color) == "ffff00") frags.push_back(i.rect);
+        if (frags.size() != 2) { fail++; std::printf("FAIL wrapped inline: %zu fragments\n", frags.size()); }
+        else {
+            near("first fragment: start padding, no end padding", frags[0].w, 4 + 24);
+            near("second fragment on the next line", frags[1].y - frags[0].y, 19.2);
+            near("second fragment: end padding only", frags[1].w, 24 + 4);
+        }
+        Doc g(B0 "<p id=p style=\"margin:0\">x</p></body>", 800, "#p::before { content: 'hi'; background: #00ffff; padding: 0 3px }");
+        is("inline ::before box", ops(paint(g)), "F:ffffff F:00ffff T:hi T:x");
+        DisplayList gl = paint(g);
+        near("inline ::before box width", gl.items[1].rect.w, 16 + 6);
+        near("text after the pseudo box", gl.items[3].rect.x, 22);
+    }
     {   /* mask-composite: one marker per layer, bottom first, with its operator and mode */
         Doc d(B0 "<div style=\"width:10px;height:10px;mask-image:linear-gradient(red,blue),linear-gradient(blue,red);"
                  "mask-composite:subtract,add;mask-mode:luminance,alpha\"></div></body>", 800, kCss);

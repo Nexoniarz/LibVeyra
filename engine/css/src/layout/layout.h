@@ -96,11 +96,22 @@ struct TextRun {
 
 struct LayoutBox;
 
+/* the part of an inline box (a <span>, an inline ::before) on one line: its border box there. A box split
+   over lines is sliced (box-decoration-break: slice): only its first fragment has its start edge, only its last
+   its end edge. Painted (background, borders, shadows) under the line's text. */
+struct InlineFragment {
+    Rect rect;                         /* absolute border box */
+    const ComputedStyle *style = nullptr;
+    ElementHandle node = nullptr;      /* null for a pseudo-element's */
+    bool first = true, last = true;    /* has its left / right edge (in line order) */
+};
+
 struct LineBox {
     Rect rect;                         /* absolute */
     double baseline = 0;               /* absolute y */
     std::vector<TextRun> runs;
     std::vector<LayoutBox *> atoms;    /* inline-blocks on this line, already positioned */
+    std::vector<InlineFragment> inlines; /* inline boxes on this line, outermost first */
 };
 
 struct LayoutBox {
