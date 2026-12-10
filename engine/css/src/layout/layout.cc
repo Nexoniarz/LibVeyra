@@ -1790,10 +1790,31 @@ struct Layouter {
 
     /* Lays out `b` (an element's box, or an anonymous one when el is null) with its border box's
        left margin edge at x. cbh is the containing block's height, NaN when it depends on content. */
+    /* paged media: an element on a named page whose area has another width is laid out at that width (its
+       containing block grows or shrinks by the difference, so the insets around it stay) */
+    std::function<double(std::string_view)> page_width;
+    double page_w_cur = 0;
+    struct PageWidth {
+        Layouter &L;
+        double saved;
+        PageWidth(Layouter &l, const ComputedStyle *s, double &cbw) : L(l), saved(l.page_w_cur)
+        {
+            if (!s || !L.page_width) return;
+            const Value &pv = s->get(P::Page);
+            if (pv.kind != ValueKind::CustomIdent) return;
+            double w = L.page_width(pv.text);
+            if (std::fabs(w - L.page_w_cur) < 1e-9) return;
+            cbw = std::max(0.0, cbw + (w - L.page_w_cur));
+            L.page_w_cur = w;
+        }
+        ~PageWidth() { L.page_w_cur = saved; }
+    };
+
     void block(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cbw, double cbh, double x, Flow &flow,
                bool bfc, bool shrink_to_fit, bool anonymous, const Force *force = nullptr,
                const std::vector<ElementHandle> *nodes = nullptr)
     {
+        PageWidth page_scope(*this, anonymous || !el || pseudo_fill ? nullptr : &s, cbw);
         if (!anonymous && el && !pseudo_fill && vertical_mode(s) && !is_replaced(el)) {
             vertical_block(b, el, s, cbw, cbh, x, flow, shrink_to_fit, force);
             return;
@@ -4909,9 +4930,17 @@ PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, Elem
     std::unique_ptr<LayoutBox> box;
     std::vector<Layouter::ColUnit> units;
     std::vector<LayoutBox *> fixed; /* position: fixed boxes, laid out against the first page's area */
+    std::map<std::string, double, std::less<>> widths; /* named pages' area widths */
     auto run = [&](double cw, double ch) {
         Layouter L(host, styles, cw, ch);
         L.doc_root = root;
+        L.page_w_cur = cw;
+        L.page_width = [&, cw](std::string_view name) {
+            if (name == first_name) return cw;
+            auto it = widths.find(name);
+            if (it == widths.end()) it = widths.emplace(std::string(name), std::max(0.0, context(name, 1, false).area_width())).first;
+            return it->second;
+        };
         box = std::make_unique<LayoutBox>();
         Flow flow;
         std::vector<Layouter::AbsPending> icb;
@@ -4936,9 +4965,9 @@ PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, Elem
         if (!u.attached) {
             if (u.page != first_name) {
                 PageContext again = context(u.page, 0, false);
+                first_name = u.page;
                 if (std::fabs(again.area_width() - first.area_width()) > 1e-9)
                     run(std::max(0.0, again.area_width()), std::max(0.0, again.area_height()));
-                first_name = u.page;
             }
             break;
         }

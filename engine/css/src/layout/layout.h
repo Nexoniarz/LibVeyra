@@ -209,8 +209,8 @@ struct PagedLayout {
    right, recto or verso break inserts a blank page when needed. Each page's context comes from the @page rules
    (StyleEngine::sheets()), with its size, margins and margin boxes (counter(page), counter(pages)).
    Boxes split across pages keep their first page's part, clipped to that page's area. position: fixed boxes
-   repeat on every page (copies placed against each page's area, appended to the root's children). Not yet:
-   content relaid at another width when a named page has a different area width. Paint: the display lists of
+   repeat on every page (copies placed against each page's area, appended to the root's children). An element on a named page of
+   another area width is laid out at that width. Not yet: one element re-flowed across pages of different widths. Paint: the display lists of
    each page's box, then the root's. */
 PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, ElementHandle root, const PageOptions &options = {});
 

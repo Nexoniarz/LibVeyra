@@ -154,6 +154,19 @@ int main()
             check("page 3 unnamed", p.out.pages[2].name.empty());
         }
     }
+    {   /* a named page of another width: its content is laid out at that width */
+        Paged p("<body style=\"margin:0\"><div id=a style=\"height:20px\"></div><div id=w style=\"page:wide\"><p id=t style=\"margin:0\">"
+                "aaaa aaaa aaaa aaaa aaaa</p></div><div id=c style=\"height:20px\"></div></body>",
+                "@page { size: 100px 300px; margin: 0 } @page wide { size: 300px 300px; margin: 0 10px }");
+        check("named width: three pages", p.out.pages.size() == 3);
+        if (p.out.pages.size() == 3) {
+            near("first page content width", p.get("a")->border.w, 100);
+            near("named page content: its area width", p.get("w")->border.w, 280);
+            near("named page content: at its area", p.get("w")->border.x, 10);
+            check("text set at the wider measure", p.get("t")->lines.size() == 1);
+            near("back to the first width", p.get("c")->border.w, 100);
+        }
+    }
     {   /* forced breaks: page, right (inserts a blank left page), :blank rules */
         Paged p("<body style=\"margin:0\"><div id=a style=\"height:20px\"></div><div id=b style=\"height:20px;break-before:right\"></div>"
                 "<div id=c style=\"height:20px;break-before:page\"></div></body>",
