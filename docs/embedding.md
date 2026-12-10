@@ -59,12 +59,18 @@ Not yet:
 - Scroll-driven animations: `animation-timeline: scroll(<scroller> <axis>)`, `view(<axis> <inset>)` and
   timelines named by `scroll-timeline-name` / `view-timeline-name` on the element or an ancestor, or on a
   descendant of an ancestor whose `timeline-scope` names it (or is `all`; exactly one such descendant, else the
-  timeline is inactive), with
-  `view-timeline-inset` (`auto` takes the scroller's `scroll-padding`) and `animation-range` over `cover`, `contain`, `entry`, `exit`, `entry-crossing` and `exit-crossing`. The host
+  timeline is inactive), with `view-timeline-inset` (`auto` takes the scroller's `scroll-padding`) and
+  `animation-range` over `cover`, `contain`, `entry`, `exit`, `entry-crossing` and `exit-crossing`. The host
   owns scrolling: give `Engine::set_scroll_source` a `css::LayoutScrollSource` built from the last layout
   (call `scroll_to(element, x, y)` as the user scrolls) or its own `css::ScrollSource`, and restyle after each
-  scroll. The animation's delay and iterations scale into the range; an `auto` duration fills it. Not yet:
-  the `animation-trigger` / `timeline-trigger` behavior (they parse),.
+  scroll. The animation's delay and iterations scale into the range; an `auto` duration fills it.
+- Triggers: `timeline-trigger` (name, source timeline, activation range, `/` active range) declares a trigger,
+  seen like a named timeline (on the element, an ancestor, or a descendant of an ancestor whose `trigger-scope`
+  names it). `animation-trigger: --name <enter> <exit>?` gives an animation its own clock: idle (no effect)
+  until the trigger first activates, then `play`, `pause`, `reset`, `play-once`, `play-forwards`,
+  `play-backwards`, `replay` or `none` run as the trigger activates (its source's progress enters the
+  activation range) and deactivates (it leaves the active range, by default the activation range). An `auto`
+  source is active from the start. Keep restyling while `animating()` says so, as for time-based animations.
 
 - `@function --name(--param <type>: default, ...) returns <type> { --local: ...; result: ... }`: a call
   `--name(args)` in a property value is replaced at computed-value time, after `var()`, by the result.

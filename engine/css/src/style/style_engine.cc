@@ -21,7 +21,27 @@ PseudoElement pseudo_element_of(StyledPseudo p)
     return PseudoElement::None;
 }
 
-StyleEngine::StyleEngine(const MatchDom &dom, StyleConfig config) : dom_(dom), config_(std::move(config)) {}
+StyleEngine::StyleEngine(const MatchDom &dom, StyleConfig config) : dom_(dom), config_(std::move(config))
+{
+    animator_.set_trigger_resolver([this](ElementHandle e, const std::string &name, bool was, bool &active) {
+        TimelineContext cx = timeline_context();
+        return trigger_active(cx, e, name, was, active);
+    });
+}
+
+TimelineContext StyleEngine::timeline_context() const
+{
+    TimelineContext cx;
+    cx.dom = &dom_;
+    cx.source = scroll_source_;
+    cx.style = [this](ElementHandle x) -> const ComputedStyle * {
+        if (x == timeline_self_) return timeline_self_style_;
+        if (const ComputedStyle *st = style(x)) return st;
+        auto it = previous_.find(x);
+        return it == previous_.end() ? nullptr : it->second.get();
+    };
+    return cx;
+}
 StyleEngine::~StyleEngine() = default;
 
 void StyleEngine::set_sheets(std::vector<SheetInput> sheets)
@@ -239,16 +259,7 @@ void StyleEngine::set_scroll_source(const ScrollSource *source)
     scroll_source_ = source;
     if (!source) { animator_.set_timeline_resolver(nullptr); return; }
     animator_.set_timeline_resolver([this](ElementHandle e, const Value &tl, const Value &rs, const Value &re, double &p) {
-        TimelineContext cx;
-        cx.dom = &dom_;
-        cx.source = scroll_source_;
-        cx.style = [this](ElementHandle x) -> const ComputedStyle * {
-            if (x == timeline_self_) return timeline_self_style_;
-            if (const ComputedStyle *st = style(x)) return st;
-            auto it = previous_.find(x);
-            return it == previous_.end() ? nullptr : it->second.get();
-        };
-        return timeline_progress(cx, e, tl, rs, re, p);
+        return timeline_progress(timeline_context(), e, tl, rs, re, p);
     });
 }
 
@@ -285,9 +296,9 @@ void StyleEngine::update(ElementHandle root)
     std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> before;
     before.reserve(styles_.size());
     for (const auto &[el, es] : styles_) before.emplace(el, es.style);
-    /* named timelines may be declared later in the tree (timeline-scope): until restyled, those elements
+    /* named timelines and triggers may be declared later in the tree (timeline-scope, trigger-scope): until restyled, those elements
        answer with their previous style */
-    if (scroll_source_) previous_ = before;
+    if (scroll_source_ || animator_.has_keyframes()) previous_ = before;
     animator_.begin_update(std::move(before));
     styles_.clear();
     inline_.clear();

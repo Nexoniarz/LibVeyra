@@ -61,6 +61,10 @@ public:
     using TimelineFn = std::function<bool(ElementHandle, const Value &timeline, const Value &range_start,
                                           const Value &range_end, double &progress)>;
     void set_timeline_resolver(TimelineFn fn) { timeline_ = std::move(fn); }
+    /* animation-trigger: is the trigger `name` that e sees active (given its state last seen)? False when no
+       such trigger is in scope (timeline.h, trigger_active) */
+    using TriggerFn = std::function<bool(ElementHandle, const std::string &name, bool was_active, bool &active)>;
+    void set_trigger_resolver(TriggerFn fn) { trigger_ = std::move(fn); }
     /* animations or transitions are running (or were) on e */
     bool has_state(ElementHandle e) const { return state_.count(e) != 0; }
 
@@ -72,7 +76,15 @@ private:
         bool has_easing = false;
     };
     struct KeyframeSet { std::vector<Frame> frames; };
-    struct AnimState { std::string name; double start = 0; double paused_at = -1; };
+    struct AnimState {
+        std::string name;
+        double start = 0;
+        double paused_at = -1;
+        /* an animation with an animation-trigger runs on its own clock, which the trigger's actions drive:
+           idle (no effect) until the first one; cur is its time (delay included) as of `since` */
+        bool trig_active = false, idle = true, playing = false, once = false;
+        double cur = 0, since = 0, rate = 1;
+    };
     struct Transition {
         Value from, to;
         double start = 0, duration = 0, delay = 0;
@@ -89,6 +101,7 @@ private:
 
     void collect(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules);
     TimelineFn timeline_;
+    TriggerFn trigger_;
 
     std::unordered_map<std::string, KeyframeSet> sets_;
     std::unordered_map<ElementHandle, ElementState> state_;

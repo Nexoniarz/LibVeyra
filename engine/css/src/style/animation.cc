@@ -438,7 +438,8 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                     &iters = base.get(P::AnimationIterationCount), &dir = base.get(P::AnimationDirection),
                     &fill = base.get(P::AnimationFillMode), &play = base.get(P::AnimationPlayState),
                     &tf = base.get(P::AnimationTimingFunction), &timelines = base.get(P::AnimationTimeline),
-                    &range_starts = base.get(P::AnimationRangeStart), &range_ends = base.get(P::AnimationRangeEnd);
+                    &range_starts = base.get(P::AnimationRangeStart), &range_ends = base.get(P::AnimationRangeEnd),
+                    &triggers = base.get(P::AnimationTrigger);
         size_t n = count_of(names);
         for (size_t i = 0; i < n; i++) {
             std::string name = ident_of(nth(names, i));
@@ -465,7 +466,53 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             /* a scroll-driven animation: its time is the timeline's progress, a timeline 100 units long
                into which the delay and the iterations scale (an auto duration fills it) */
             const Value &tlv = nth(timelines, i);
-            bool scrolled = scroll_driven(tlv);
+            const Value &trig = nth(triggers, i);
+            bool triggered = trig.kind == ValueKind::List && trig.items.size() >= 2 && trig.items[0].kind == ValueKind::CustomIdent;
+            bool scrolled = !triggered && scroll_driven(tlv);
+            if (triggered) {
+                /* animation-trigger: the trigger's enter action when it activates, its exit action when it
+                   deactivates; they play, pause, reset... the animation's own clock */
+                AnimState &ns = next.back();
+                double total = std::max(0.0, dl) + (count > 0 ? d * count : 0);
+                auto current = [&] {
+                    double c = ns.playing ? ns.cur + (now_ - ns.since) * ns.rate : ns.cur;
+                    return std::clamp(c, 0.0, total);
+                };
+                auto start = [&](double c) { ns.idle = false; ns.cur = c; ns.since = now_; ns.playing = true; };
+                auto act = [&](ValueId a) {
+                    double c = ns.idle ? 0 : current();
+                    switch (a) {
+                    case ValueId::PlayOnce:
+                        if (ns.once) break;
+                        ns.once = true;
+                        [[fallthrough]];
+                    case ValueId::Play:
+                        /* a finished animation starts over */
+                        if (ns.rate > 0 && c >= total) c = 0;
+                        else if (ns.rate < 0 && c <= 0 && std::isfinite(total)) c = total;
+                        start(c);
+                        break;
+                    case ValueId::PlayForwards: ns.rate = 1; start(c); break;
+                    case ValueId::PlayBackwards: ns.rate = -1; start(c); break;
+                    case ValueId::Replay: ns.rate = 1; start(0); break;
+                    case ValueId::Pause: if (!ns.idle) { ns.cur = c; ns.playing = false; } break;
+                    case ValueId::Reset: ns.idle = false; ns.cur = 0; ns.playing = false; break;
+                    default: break;
+                    }
+                };
+                bool on = false;
+                if (!trigger_ || !trigger_(e, trig.items[0].text, ns.trig_active, on)) on = false;
+                if (on != ns.trig_active) {
+                    ns.trig_active = on;
+                    const Value *action = on ? &trig.items[1] : trig.items.size() > 2 ? &trig.items[2] : nullptr;
+                    if (action && action->kind == ValueKind::Keyword) act(action->id);
+                }
+                if (ns.idle) continue;
+                double c = current();
+                if (ns.playing && ((ns.rate > 0 && c >= total) || (ns.rate < 0 && c <= 0))) { ns.cur = c; ns.playing = false; }
+                else if (ns.playing) active_next_ = true;
+                t = c - dl;
+            }
             if (scrolled) {
                 double tp;
                 if (!timeline_ || !timeline_(e, tlv, nth(range_starts, i), nth(range_ends, i), tp)) continue;
@@ -493,7 +540,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             if (t < 0) {
                 if (!back) apply = false;
                 p = progress(0, 0);
-                if (!paused && !scrolled) active_next_ = true;
+                if (!paused && !scrolled && !triggered) active_next_ = true;
             } else if (t >= active || d <= 0) {
                 if (!fwd) apply = false;
                 double iter = count > 0 ? std::ceil(count) - 1 : 0, frac = std::fmod(count, 1.0);
@@ -502,7 +549,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             } else {
                 double iter = std::floor(t / d);
                 p = progress(iter, t / d - iter);
-                if (!paused && !scrolled) active_next_ = true;
+                if (!paused && !scrolled && !triggered) active_next_ = true;
             }
             if (!apply) continue;
 

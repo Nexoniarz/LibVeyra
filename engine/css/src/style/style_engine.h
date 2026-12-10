@@ -78,6 +78,7 @@ public:
 
 private:
     void rebuild();
+    TimelineContext timeline_context() const; /* for timelines and triggers, over the styles so far */
     /* recent siblings' cascades and styles: an element with the same cascade under the same parent takes
        the same computed style (style sharing) */
     struct ShareSlot {

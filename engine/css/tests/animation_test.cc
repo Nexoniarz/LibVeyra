@@ -341,6 +341,57 @@ int main()
         /* the declaring element comes later in the tree: its previous style answers */
         near("timeline-scope: all, a later sibling's timeline", a.num("y", PropertyId::Width), 150);
     }
+    {   /* animation-trigger: a view() trigger on #v (contain: scroll 500..600; cover: 400..700) drives the animations */
+        const char *css = "@keyframes grow { from { width: 100px } to { width: 200px } }"
+                          "#s { overflow: auto } #v { timeline-trigger: --t view() contain, --w view() contain / cover }"
+                          "#body { trigger-scope: --t, --w }"
+                          ".a { animation: grow 1s linear both }"
+                          "#f { animation-trigger: --t play-forwards play-backwards }"
+                          "#p { animation-trigger: --t play pause }"
+                          "#o { animation-trigger: --t play-once }"
+                          "#r { animation-trigger: --t replay reset }"
+                          "#w { animation-trigger: --w play pause }"
+                          "#n { animation-trigger: --nope play }";
+        Anim a("<body id=body><div id=s><div id=v></div></div>"
+               "<div class=a id=f></div><div class=a id=p></div><div class=a id=o></div><div class=a id=r></div>"
+               "<div class=a id=w></div><div class=a id=n></div></body>", css);
+        FakeScroll src;
+        src.s = a.by_id(a.root, "s");
+        a.styles.set_scroll_source(&src);
+        auto idle = [&](const char *id) { return a.val(id, PropertyId::Width).kind == ValueKind::Keyword; };
+        src.y = 0;
+        a.at(0);
+        if (!idle("f") || !idle("p")) { fail++; std::printf("FAIL trigger: idle (no effect, even with fill) until it activates\n"); }
+        src.y = 550;
+        a.at(1000); /* activates: every enter action runs at t=1000 */
+        a.at(1400);
+        near("trigger: play-forwards", a.num("f", PropertyId::Width), 140);
+        near("trigger: play", a.num("p", PropertyId::Width), 140);
+        near("trigger: replay", a.num("r", PropertyId::Width), 140);
+        if (!a.styles.animating()) { fail++; std::printf("FAIL trigger: a playing animation needs frames\n"); }
+        src.y = 450; /* out of contain, still within cover */
+        a.at(1500);
+        a.at(1700);
+        near("trigger: exit play-backwards", a.num("f", PropertyId::Width), 130);
+        near("trigger: exit pause holds", a.num("p", PropertyId::Width), 150);
+        near("trigger: exit reset", a.num("r", PropertyId::Width), 100);
+        near("trigger: the active range keeps it active", a.num("w", PropertyId::Width), 170);
+        near("trigger: play-once keeps playing", a.num("o", PropertyId::Width), 170);
+        src.y = 300; /* out of cover too */
+        a.at(1800);
+        a.at(1900);
+        near("trigger: leaving the active range runs the exit action", a.num("w", PropertyId::Width), 180);
+        a.at(3000);
+        near("trigger: play-backwards ends at the start", a.num("f", PropertyId::Width), 100);
+        near("trigger: play-once finishes", a.num("o", PropertyId::Width), 200);
+        src.y = 550;
+        a.at(3000);
+        a.at(3200);
+        near("trigger: play-once does not play again", a.num("o", PropertyId::Width), 200);
+        near("trigger: play resumes from where it paused", a.num("p", PropertyId::Width), 170);
+        near("trigger: replay starts over", a.num("r", PropertyId::Width), 120);
+        if (!idle("n")) { fail++; std::printf("FAIL trigger: an unknown trigger never plays\n"); }
+    }
     {   /* registered custom properties transition and animate as their type */
         const char *css = "@property --w { syntax: '<length>'; inherits: true; initial-value: 0px }"
                           "@property --c { syntax: '<color>'; inherits: false; initial-value: black }"

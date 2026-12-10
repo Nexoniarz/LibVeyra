@@ -48,6 +48,13 @@ struct TimelineContext {
 bool timeline_progress(const TimelineContext &cx, ElementHandle e, const Value &timeline, const Value &range_start,
                        const Value &range_end, double &progress);
 
+/* animation-trigger: is the timeline trigger `name` that e sees active? It is declared (timeline-trigger-name)
+   on e or an ancestor, or on the one descendant of an ancestor whose trigger-scope names it. It activates
+   when its source timeline's progress enters the activation range and stays active until it leaves the
+   active range (auto: the activation range). `was_active` is the state last seen. An auto source (the
+   document timeline) is always active, none never. False when no trigger of that name is in scope. */
+bool trigger_active(const TimelineContext &cx, ElementHandle e, const std::string &name, bool was_active, bool &active);
+
 /* is the timeline scroll-driven (not auto, the document's time)? */
 bool scroll_driven(const Value &timeline);
 
