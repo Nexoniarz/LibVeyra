@@ -1953,7 +1953,6 @@ Maybe list_style_type(Stream &s)
         int n = 0;
         for (;;) {
             if (consume_string(in)) { n++; continue; }
-            Context cc;
             if (consume_url(in)) { n++; continue; }
             break;
         }

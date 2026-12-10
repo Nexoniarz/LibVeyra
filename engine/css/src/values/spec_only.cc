@@ -775,7 +775,6 @@ bool trigger_range_pair(PropertyId id, Stream &s, const Context &ctx, std::vecto
 bool timeline_trigger(PropertyId id, Stream &s, const Context &ctx, std::vector<Longhand> &out)
 {
     std::vector<Value> lists[6];
-    LocalContext local;
     do {
         Maybe name = consume_ident_of(s, V::None);
         if (!name) name = consume_dashed_ident(s);

@@ -78,7 +78,7 @@ the C route.
 ## Build and test
 
 ```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release        # add -DVEYRA_SANITIZE=ON for ASan + UBSan
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release        # -DVEYRA_SANITIZE=ON: ASan + UBSan; -DVEYRA_WERROR=ON: warnings fail
 cmake --build build -j
 ctest --test-dir build                                # 18 test programs
 build/engine_bench                                    # style, layout and paint timings
@@ -96,7 +96,7 @@ cmake --build build -j
 cmake --install build --prefix /usr/local
 ```
 
-This installs `libveyra_css` (a shared build is versioned: `libveyra_css.so.0` -> `.so.26.12.02`, so hosts get
+This installs `libveyra_css` (a shared build is versioned: `libveyra_css.so.0` -> `.so.26.12.02.01`, so hosts get
 compatible updates by reinstalling the library; the `.0` is the ABI number, which changes only when the
 interface breaks), the headers under `include/veyra/include` (`veyra/veyra_c.h` for C, `veyra/veyra.h` for
 C++), `libveyra.pc` and a CMake package:

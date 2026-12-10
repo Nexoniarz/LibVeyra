@@ -38,7 +38,7 @@ void extent(const LayoutBox &b, double &right, double &bottom)
 
 } // namespace
 
-LayoutScrollSource::LayoutScrollSource(const LayoutBox &root, double vw, double vh) : vw_(vw), vh_(vh)
+LayoutScrollSource::LayoutScrollSource(const LayoutBox &root, double vw, double vh)
 {
     index(root);
     const LayoutBox *r = &root;

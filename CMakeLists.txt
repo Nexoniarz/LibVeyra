@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 # Versions are YY.MM.VV[.HH]: year, month, the release in that month, and an optional hotfix / patch, each two
 # digits (26.12.01, 26.12.01.02). The shared library's ABI number is separate: bump VEYRA_ABI when the C API or
 # the exported C++ classes change incompatibly, so hosts keep working across dated releases.
-project(LibVeyra VERSION 26.12.02 LANGUAGES C CXX)
+project(LibVeyra VERSION 26.12.02.01 LANGUAGES C CXX)
 set(VEYRA_ABI 0)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -14,10 +14,23 @@ if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
 
+# warnings are errors only when asked (LibVeyra's own CI does): a newer compiler's new warning must not break
+# someone else's build
+option(VEYRA_WERROR "treat compiler warnings as errors" OFF)
 if(MSVC)
   set(VEYRA_WARNINGS /W3 /permissive- /Zc:__cplusplus)
+  if(VEYRA_WERROR)
+    list(APPEND VEYRA_WARNINGS /WX)
+  endif()
 else()
-  set(VEYRA_WARNINGS -Wall -Wextra -Werror)
+  set(VEYRA_WARNINGS -Wall -Wextra)
+  if(VEYRA_WERROR)
+    list(APPEND VEYRA_WARNINGS -Werror)
+  endif()
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    # GCC 15 reports libstdc++'s own sized delete in inlined containers (a false positive)
+    list(APPEND VEYRA_WARNINGS -Wno-free-nonheap-object)
+  endif()
 endif()
 option(VEYRA_SANITIZE "build everything with ASan and UBSan" OFF)
 # a static library by default; -DBUILD_SHARED_LIBS=ON builds libveyra_css.so (versioned, so hosts pick up updates)
@@ -89,6 +102,9 @@ target_include_directories(veyra_css PUBLIC
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/veyra/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/veyra/src>)
 target_compile_options(veyra_css PRIVATE ${VEYRA_WARNINGS})
+if(MSVC)
+  target_compile_definitions(veyra_css PRIVATE _USE_MATH_DEFINES)   # M_PI
+endif()
 target_compile_features(veyra_css PUBLIC cxx_std_20)
 find_package(Threads REQUIRED)
 target_link_libraries(veyra_css PUBLIC Threads::Threads)
@@ -154,6 +170,6 @@ add_executable(c_api_test engine/css/tests/c_api_test.c)
 target_link_libraries(c_api_test veyra_css)
 set_target_properties(c_api_test PROPERTIES LINKER_LANGUAGE CXX C_STANDARD 99)
 if(NOT MSVC)
-  target_compile_options(c_api_test PRIVATE -Wall -Wextra -Werror -pedantic)
+  target_compile_options(c_api_test PRIVATE -Wall -Wextra -pedantic $<$<BOOL:${VEYRA_WERROR}>:-Werror>)
 endif()
 add_test(NAME c_api_test COMMAND c_api_test)
