@@ -307,6 +307,33 @@ int main()
         a.at(0);
         if (a.val("v", PropertyId::Width).kind != ValueKind::Keyword) { fail++; std::printf("FAIL view(): before the range, no fill\n"); }
     }
+    {   /* registered custom properties transition and animate as their type */
+        const char *css = "@property --w { syntax: '<length>'; inherits: true; initial-value: 0px }"
+                          "@property --c { syntax: '<color>'; inherits: false; initial-value: black }"
+                          "@property --n { syntax: '<integer>'; inherits: false; initial-value: 0 }"
+                          "@property --u { syntax: '*'; inherits: false }"
+                          "@keyframes k { from { --n: 0 } to { --n: 10 } }"
+                          "#a { --w: 100px; width: var(--w); transition: --w 1s linear }"
+                          "#a.big { --w: 200px }"
+                          "#b { --c: rgb(0, 0, 0); color: var(--c); transition: all 1s linear }"
+                          "#b.red { --c: rgb(200, 0, 0) }"
+                          "#i { animation: k 1s linear; z-index: var(--n) }"
+                          "#k { width: var(--w) }";
+        Anim a("<body><div id=a><div id=k></div></div><div id=b></div><div id=i></div></body>", css);
+        a.at(0);
+        near("custom transition: start", a.num("a", PropertyId::Width), 100);
+        a.by_id(a.root, "a")->attrs["class"] = "big";
+        a.by_id(a.root, "b")->attrs["class"] = "red";
+        a.at(0);
+        a.at(440);
+        near("custom <integer> keyframes round", a.num("i", PropertyId::ZIndex), 4);
+        a.at(500);
+        near("custom <length> transition: halfway", a.num("a", PropertyId::Width), 150);
+        near("custom transition: inherited by a child", a.num("k", PropertyId::Width), 150);
+        near("custom <color> transition: halfway", a.red("b"), 100, 1);
+        a.at(1000);
+        near("custom transition: done", a.num("a", PropertyId::Width), 200);
+    }
     std::printf("animation: %d failed\n", fail);
     return fail ? 1 : 0;
 }

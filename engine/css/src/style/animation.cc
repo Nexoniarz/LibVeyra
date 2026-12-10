@@ -3,6 +3,9 @@
 #include "timeline.h"
 
 #include "../paint/color.h"
+#include "../parser/tokenizer.h"
+#include "../values/consume.h"
+#include "../values/longhands.h"
 
 #include <algorithm>
 #include <cmath>
@@ -204,11 +207,39 @@ void Animator::end_update(bool partial)
     active_ = partial ? (active_ || active_next_) : active_next_;
 }
 
+namespace {
+
+/* a registered custom property's computed text as a typed value, for its syntax's one type (the
+   interpolable ones); false otherwise */
+bool custom_typed(std::string_view type, const std::string &text, Value &out)
+{
+    Tokenizer tz(text);
+    auto toks = tz.all();
+    Stream s(toks.data(), toks.size());
+    s.consume_ws();
+    Context ctx;
+    Maybe v;
+    if (type == "length") v = consume_length(s, ctx, ValueRange::All);
+    else if (type == "length-percentage") v = consume_length_or_percent(s, ctx, ValueRange::All);
+    else if (type == "percentage") v = consume_percent(s, ctx, ValueRange::All);
+    else if (type == "number" || type == "integer") v = consume_number(s, ctx, ValueRange::All);
+    else if (type == "angle") v = consume_angle(s, ctx);
+    else if (type == "color") { LocalContext local; v = parse_longhand(P::Color, s, ctx, local); }
+    else return false;
+    s.consume_ws();
+    if (!v || !s.at_end()) return false;
+    out = std::move(*v);
+    return true;
+}
+
+} // namespace
+
 const std::vector<Longhand> &Animator::overrides(ElementHandle e, const ComputedStyle &base,
                                                  const std::shared_ptr<const ComputedStyle> &parent,
                                                  const ComputeContext &context, const WritingContext &writing)
 {
     out_.clear();
+    custom_out_.clear();
     const Value &names = base.get(P::AnimationName);
     const Value &durs = base.get(P::TransitionDuration), &tdelays = base.get(P::TransitionDelay);
     bool want_anim = false;
@@ -222,6 +253,14 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
         want_trans = seconds(nth(durs, i)) > 0 || seconds(nth(tdelays, i)) > 0;
     auto prev_it = previous_.find(e);
     auto st_it = state_.find(e);
+    auto set_custom = [&](const std::string &name, std::string_view type, const Value &v) {
+        Value shown = v;
+        if (type == "integer" && shown.kind == ValueKind::Numeric) shown.number = std::round(shown.number);
+        std::string text = serialize(shown);
+        for (auto &c : custom_out_)
+            if (c.first == name) { c.second = std::move(text); return; }
+        custom_out_.emplace_back(name, std::move(text));
+    };
     if (!want_anim && !want_trans && st_it == state_.end())
         return out_;
     if (!want_anim && !want_trans) {
@@ -328,6 +367,70 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
         }
     }
 
+    /* ---- transitions of registered custom properties ---- */
+    if (context.registry && (want_trans || !st.custom_transitions.empty())) {
+        const Value &props = base.get(P::TransitionProperty), &timing = base.get(P::TransitionTimingFunction);
+        const auto &now_c = base.custom();
+        auto covers_custom = [&](const std::string &name, size_t &index) {
+            bool found = false;
+            for (size_t i = 0; i < count_of(props); i++) {
+                std::string n = ident_of(nth(props, i));
+                if (n == "all" || n == name) { index = i; found = true; }
+            }
+            return found;
+        };
+        if (prev_it != previous_.end() && want_trans) {
+            const auto &old_c = prev_it->second->custom();
+            for (const auto &[name, reg] : *context.registry) {
+                std::string_view type = syntax_single_type(reg.syntax);
+                size_t idx = 0;
+                if (!covers_custom(name, idx)) continue;
+                auto nit = now_c.find(name), oit = old_c.find(name);
+                if (nit == now_c.end() || oit == old_c.end()) continue;
+                double dur = seconds(nth(durs, idx)) * 1000, delay = seconds(nth(tdelays, idx)) * 1000;
+                if (dur <= 0 && delay <= 0) continue;
+                Value nv, ov;
+                if (!custom_typed(type, nit->second, nv)) continue;
+                auto run = st.custom_transitions.find(name);
+                if (run != st.custom_transitions.end()) {
+                    if (run->second.to == nv) continue;
+                } else if (nit->second == oit->second) {
+                    continue;
+                }
+                Value from;
+                if (run != st.custom_transitions.end()) from = run->second.shown;
+                else if (!custom_typed(type, oit->second, from)) continue;
+                if (from == nv) { st.custom_transitions.erase(name); continue; }
+                Value probe;
+                if (!interpolate(from, nv, 0.5, cur, probe)) continue;
+                Transition tr;
+                tr.from = from; tr.to = nv; tr.shown = from;
+                tr.start = now_; tr.duration = dur; tr.delay = delay;
+                tr.easing = nth(timing, idx);
+                st.custom_transitions[name] = std::move(tr);
+            }
+        }
+        for (auto it = st.custom_transitions.begin(); it != st.custom_transitions.end();) {
+            Transition &tr = it->second;
+            auto reg = context.registry->find(it->first);
+            auto nit = now_c.find(it->first);
+            Value nv;
+            std::string_view type = reg == context.registry->end() ? std::string_view() : syntax_single_type(reg->second.syntax);
+            if (nit == now_c.end() || !custom_typed(type, nit->second, nv) || !(nv == tr.to)) { it = st.custom_transitions.erase(it); continue; }
+            double t = now_ - tr.start - tr.delay;
+            if (t >= tr.duration) { it = st.custom_transitions.erase(it); continue; }
+            active_next_ = true;
+            Value v = tr.from;
+            if (t >= 0) {
+                double p = tr.duration > 0 ? ease(tr.easing, t / tr.duration) : 1;
+                if (!interpolate(tr.from, tr.to, p, cur, v)) v = tr.to;
+            }
+            tr.shown = v;
+            set_custom(it->first, type, v);
+            ++it;
+        }
+    }
+
     /* ---- animations ---- */
     std::vector<AnimState> next;
     if (want_anim) {
@@ -406,6 +509,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             /* the tracks: property -> (offset, computed value, easing) */
             struct Key { double offset; Value value; const Value *easing; };
             std::map<PropertyId, std::vector<Key>> tracks;
+            std::map<std::string, std::vector<Key>> custom_tracks; /* registered custom properties, typed */
             const Value &anim_ease = nth(tf, i);
             for (const Frame &f : ks->second.frames) {
                 CascadedStyle fc;
@@ -414,10 +518,38 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                     if (l.value.kind == ValueKind::Unparsed || l.value.kind == ValueKind::Pending) continue;
                     fc.items.emplace_back(logical_to_physical(l.id, writing), &l.value);
                 }
-                if (fc.items.empty()) continue;
+                if (context.registry)
+                    for (const CustomDecl &cd : f.block->custom_normal)
+                        if (context.registry->count(cd.name)) fc.custom[cd.name] = cd.text;
+                if (fc.items.empty() && fc.custom.empty()) continue;
                 std::shared_ptr<ComputedStyle> fs = compute_style(fc, parent, context, writing);
                 for (const auto &it : fc.items)
                     tracks[it.first].push_back({ f.offset, fs->get(it.first), f.has_easing ? &f.easing : &anim_ease });
+                for (const auto &[name, text] : fc.custom) {
+                    (void)text;
+                    auto cv = fs->custom().find(name);
+                    Value v;
+                    if (cv != fs->custom().end() &&
+                        custom_typed(syntax_single_type(context.registry->at(name).syntax), cv->second, v))
+                        custom_tracks[name].push_back({ f.offset, std::move(v), f.has_easing ? &f.easing : &anim_ease });
+                }
+            }
+            for (auto &[name, keys] : custom_tracks) {
+                std::string_view type = syntax_single_type(context.registry->at(name).syntax);
+                auto bc = base.custom().find(name);
+                Value bv;
+                bool has_base = bc != base.custom().end() && custom_typed(type, bc->second, bv);
+                if (keys.front().offset > 0) { if (!has_base) continue; keys.insert(keys.begin(), Key { 0, bv, &anim_ease }); }
+                if (keys.back().offset < 1) { if (!has_base) continue; keys.push_back({ 1, bv, &anim_ease }); }
+                size_t k = 0;
+                while (k + 2 < keys.size() && p >= keys[k + 1].offset) k++;
+                const Key &a = keys[k], &b = keys[k + 1];
+                double span = b.offset - a.offset;
+                double local = std::min(1.0, std::max(0.0, span > 0 ? (p - a.offset) / span : 1));
+                double eased = ease(*a.easing, local);
+                Value v;
+                if (!interpolate(a.value, b.value, eased, cur, v)) v = eased < 0.5 ? a.value : b.value;
+                set_custom(name, type, v);
             }
             for (auto &[id, keys] : tracks) {
                 if (keys.front().offset > 0) keys.insert(keys.begin(), Key { 0, base.get(id), &anim_ease });
@@ -436,7 +568,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
         }
     }
     st.animations = std::move(next);
-    if (st.animations.empty() && st.transitions.empty()) state_.erase(e);
+    if (st.animations.empty() && st.transitions.empty() && st.custom_transitions.empty()) state_.erase(e);
     return out_;
 }
 

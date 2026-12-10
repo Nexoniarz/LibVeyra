@@ -193,10 +193,11 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
         {
             timeline_self_ = e;
         timeline_self_style_ = self.get();
-        const std::vector<Longhand> &ov = animator_.overrides(e, *self, parent, config_.compute, wc);
+        const std::vector<Longhand> &ov = animator_.overrides(e, *self, parent, cx, wc);
         timeline_self_ = nullptr;
-            overridden = !ov.empty();
-            if (!ov.empty()) {
+            const auto &cov = animator_.custom_overrides();
+            overridden = !ov.empty() || !cov.empty();
+            if (overridden) {
                 for (const Longhand &l : ov) {
                     PropertyId id = logical_to_physical(l.id, wc);
                     bool found = false;
@@ -204,6 +205,7 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
                         if (it.first == id) { it.second = &l.value; found = true; break; }
                     if (!found) c.items.emplace_back(id, &l.value);
                 }
+                for (const auto &[name, text] : cov) c.custom[name] = text; /* registered custom properties */
                 self = compute_style(c, parent, cx, wc);
             }
         }

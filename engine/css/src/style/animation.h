@@ -55,6 +55,9 @@ public:
     bool has_keyframes() const { return !sets_.empty(); }
     /* scroll-driven animations: the progress (0..1 over the attachment range) of an animation on an
        element with a timeline and range, false when the timeline is inactive (timeline.h) */
+    /* registered custom properties (@property) that animations and transitions set on the element
+       from the last overrides() call: name -> computed value text */
+    const std::vector<std::pair<std::string, std::string>> &custom_overrides() const { return custom_out_; }
     using TimelineFn = std::function<bool(ElementHandle, const Value &timeline, const Value &range_start,
                                           const Value &range_end, double &progress)>;
     void set_timeline_resolver(TimelineFn fn) { timeline_ = std::move(fn); }
@@ -80,6 +83,7 @@ private:
     struct ElementState {
         std::vector<AnimState> animations;
         std::map<PropertyId, Transition> transitions;
+        std::map<std::string, Transition> custom_transitions; /* registered custom properties */
         uint64_t epoch = 0;
     };
 
@@ -90,6 +94,7 @@ private:
     std::unordered_map<ElementHandle, ElementState> state_;
     std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous_;
     std::vector<Longhand> out_;
+    std::vector<std::pair<std::string, std::string>> custom_out_;
     double now_ = 0;
     uint64_t epoch_ = 0;
     bool active_ = false, active_next_ = false;
