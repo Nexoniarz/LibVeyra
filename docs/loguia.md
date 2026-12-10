@@ -29,6 +29,9 @@ Loguia is C and ships as one generated header; LibVeyra is C++20. They meet at `
 What stays on Loguia's side: text shaping and font loading (behind `measure_text`), rasterizing the display
 list, input and the window; or, if it keeps its own layout, turning computed values into its `lg_style`
 fields. What it gives up: `style/css.c`'s own parser and cascade (everything `css_api.h`
-promises is `lg__css_apply` / `lg__css_enter`, which become a restyle plus reads as above). Link
-`libveyra_css.a` with the C++ runtime; Loguia's single header can stay single by putting the adapter behind
-a `LOGUIA_VEYRA` switch.
+promises is `lg__css_apply` / `lg__css_enter`, which become a restyle plus reads as above). Link the
+installed library: `find_package(LibVeyra)` and `veyra::css`, or `pkg-config libveyra` (a shared build,
+`-DBUILD_SHARED_LIBS=ON`, lets Loguia pick up engine updates by reinstalling `libveyra_css.so.0`; a static one
+needs the C++ runtime, which `pkg-config --static` and the CMake target add). Loguia stays C99 and includes
+only `<veyra/veyra_c.h>`; its single header can stay single by putting the adapter behind a `LOGUIA_VEYRA`
+switch.

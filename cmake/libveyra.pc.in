@@ -1,0 +1,10 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+libdir=@VEYRA_PC_LIBDIR@
+includedir=@VEYRA_PC_INCLUDEDIR@
+
+Name: LibVeyra
+Description: A CSS engine: styles, layout and display lists, with a C API (veyra/veyra_c.h)
+Version: @PROJECT_VERSION@
+Cflags: -I${includedir}/veyra/include -I${includedir}/veyra/src
+Libs: -L${libdir} -lveyra_css
+Libs.private: -lstdc++ -lm -pthread
