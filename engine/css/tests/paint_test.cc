@@ -89,6 +89,32 @@ int main()
         std::string p = ops(paint(f));
         if (p.find("ff0000") > p.find("0000ff")) { fail++; std::printf("FAIL flat order: %s\n", p.c_str()); }
     }
+    {   /* preserve-3d: intersecting planes are split; the second plane paints in two pieces around the first */
+        Doc d(B0 "<div style=\"transform-style:preserve-3d;position:relative;height:10px\">"
+                 "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#0000ff;transform:rotateY(45deg)\"></div>"
+                 "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#ff0000;transform:rotateY(-45deg)\"></div>"
+                 "</div></body>", 800, kCss);
+        std::string o = ops(paint(d));
+        is("intersecting planes", o, "X( P( F:ff0000 C) X) X( F:0000ff X) X( P( F:ff0000 C) X)");
+        auto tilted_behind = [&](const char *z) {
+            return std::string(B0 "<div style=\"transform-style:preserve-3d;position:relative;height:10px\">"
+                                  "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#0000ff;transform:translateZ(") + z +
+                   ")\"></div><div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#ff0000;transform:rotateY(-45deg)\"></div>"
+                   "</div></body>";
+        };
+        Doc f(tilted_behind("2px"), 800, kCss);
+        is("a flat plane through a tilted one", ops(paint(f)), "X( P( F:ff0000 C) X) X( F:0000ff X) X( P( F:ff0000 C) X)");
+        {   /* rotateY(-45deg) about x = 5 puts the plane at z = 2 where |x - 5| sin 45deg = 2: a cut at x = 5 +- 2.83 */
+            double cut = -1;
+            for (const PaintItem &i : paint(f).items)
+                if (i.kind == PaintItem::Kind::PushShapeClip && i.shape)
+                    for (auto [x, y] : i.shape->points)
+                        if (x > 0.01 && x < 9.99) cut = x;
+            near("the split line", std::fabs(cut - 5), 2 * std::sqrt(2.0), 0.01);
+        }
+        Doc g(tilted_behind("5px"), 800, kCss);
+        is("planes that do not meet are not split", ops(paint(g)), "X( F:ff0000 X) X( F:0000ff X)");
+    }
     {   /* mask-composite: one marker per layer, bottom first, with its operator and mode */
         Doc d(B0 "<div style=\"width:10px;height:10px;mask-image:linear-gradient(red,blue),linear-gradient(blue,red);"
                  "mask-composite:subtract,add;mask-mode:luminance,alpha\"></div></body>", 800, kCss);

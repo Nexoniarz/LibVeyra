@@ -51,7 +51,7 @@ Not yet:
 - Grid: baseline alignment does not grow the rows.
 - `shape-outside: <image>` (only shapes and boxes).
 - Multi-column: spanners nested below the container's children.
-- `preserve-3d`: intersecting planes are not split, and depth is sorted per level, not across nested 3D contexts.
+- `preserve-3d`: planes are ordered per level, not across nested 3D contexts, and with an orthographic viewer (a parent's `perspective` does not move the eye for the ordering).
 
 ## Feature notes
 
@@ -112,8 +112,9 @@ CSS painting order: `FillRect` (with corner radii), `Border` (per side width, st
 spaces are converted. Stacking order follows z-index, positioned boxes and opacity contexts.
 `build_display_list(root, sizer)` takes an optional callback that returns a background image's natural size, which `auto`, `cover` and `contain` need. Transforms, filters, blends and clip-paths are bracketed pairs: `PushTransform`/`PopTransform`
 (a 4x4 column-major matrix in the coordinates of the items already drawn, origin applied; boxes with
-`perspective` push the perspective matrix around their children; there is no preserve-3d depth
-sorting), `PushFilter`/`PopFilter` (blur, brightness, contrast, grayscale, hue-rotate, invert,
+`perspective` push the perspective matrix around their children; the children of a `preserve-3d`
+context paint back to front in a BSP tree of their planes, a plane crossing another split into pieces,
+each painted inside its own `PushShapeClip` polygon after its `PushTransform`), `PushFilter`/`PopFilter` (blur, brightness, contrast, grayscale, hue-rotate, invert,
 opacity, saturate, sepia, drop-shadow, url), `BackdropFilter` (applied to what is behind the box),
 `PushBlend`/`PopBlend` (`mix-blend-mode`), `PushShapeClip`/`PopClip` (`clip-path`: inset, circle,
 ellipse, polygon; `path()` and `url()` are not clipped). `transform_matrix()` and
