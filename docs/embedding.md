@@ -38,12 +38,22 @@ layout. `currentcolor` stays a keyword in border and text-decoration colors: res
 
 ## What is in, and what is not
 
-In (details in the sections below): the whole style pipeline (cascade with layers, nesting, `@media`, `@supports`,
-`@container`, custom properties, computed values), layout (block with margin collapsing, inline, floats, flex, grid,
-tables incl. fixed layout, `<col>` and collapsed borders, multi-column, positioned and sticky boxes, replaced elements,
-lists with markers and counters, generated content), painting into a display list (backgrounds, gradients, borders,
-border-image, radii, shadows, text and decorations, clips, opacity, transforms, filters, blend modes, masks,
-clip-path, outlines), animations and transitions, `@font-face` / `@import` hand-off, a C API, incremental restyle.
+In (details in the sections below):
+
+- **Style:** the whole pipeline: cascade with origins, layers, `@scope` and nesting; `@media`, `@supports` and
+  `@container`; custom and registered properties; `@function`; computed values; incremental restyle.
+- **Text:** full Unicode bidi (UAX #9) and line breaking (UAX #14), dictionary word breaking for Thai, Lao,
+  Khmer and Myanmar, hyphenation, justification, `text-overflow`, `line-clamp`, and the four vertical and
+  sideways writing modes with orthogonal flows.
+- **Layout:** block with margin collapsing, floats with shapes, inline formatting, flex, grid with subgrid
+  and lanes, tables (automatic and fixed layout, `<col>`, collapsed borders), multi-column with spanners at
+  any depth, positioned and sticky boxes, replaced elements with `object-fit`, lists, markers and counters,
+  generated content, and paged media with `@page` and margin boxes.
+- **Painting:** a display list with backgrounds, gradients, borders, `border-image`, radii, shadows, text and
+  decorations, inline box fragments, clips, opacity, transforms and `preserve-3d`, filters, blend modes, masks,
+  `clip-path` and outlines.
+- **Motion:** animations, transitions, scroll-driven animations and triggers, and their events.
+- **Hosting:** `@font-face` / `@import` hand-off, and a C API covering styles, layout and the display list.
 
 No open items. The feature notes below give each area's details, including where it approximates the specification (for example UAX #50 vertical orientation, or cut blocks around nested column spanners).
 
