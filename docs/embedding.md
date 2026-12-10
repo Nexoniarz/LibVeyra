@@ -51,7 +51,7 @@ Not yet:
 - Grid: masonry; baseline alignment does not grow the rows.
 - Floats: `shape-outside`.
 - Multi-column: spanners nested below the container's children; `widows`/`orphans`. Page media (`@page`).
-- `preserve-3d` depth sorting; `mask-composite`; scroll/view timelines.
+- `preserve-3d`: intersecting planes are not split, and depth is sorted per level, not across nested 3D contexts; scroll/view timelines.
 - `@function`; transitions and animations of registered custom properties.
 - About 110 of 637 properties have no value grammar yet (mostly SVG presentation properties, `text-emphasis`,
   `view-timeline`/`scroll-timeline`, corner shapes, rule-* gap decorations); declarations of them are dropped.
@@ -135,8 +135,10 @@ before the importing sheet. `face_covers(face, code_point)` tests `unicode-range
 
 - `mask` / `mask-image` / `-webkit-mask*`: the display list brackets the element with `PushMask`, the mask layers
   (`Image`/`Gradient` items, like backgrounds), `MaskContent`, the content, `PopMask`. The host draws the layers
-  into an alpha buffer (`PushMask.blend` holds the first layer's `mask-mode`) and multiplies the content by it.
-  `mask-composite` and per-layer modes are not applied; `mask-clip` is `border-box` only.
+  into an alpha buffer and multiplies the content by it. Each layer starts with a `MaskLayer` item, bottom layer
+  first: `text` is its `mask-mode` and `blend` its `mask-composite` operator (`add`, `subtract`, `intersect`,
+  `exclude`) with the layers below; a host that ignores them draws the layers over each other (`add`).
+  `PushMask.blend` still holds the first layer's mode. `mask-clip` is `border-box` only.
 - `border-image`: a `BorderImage` item replaces the `Border` one. `border_image` holds slice (fraction of the image
   or image px), edge widths (negative: use the slice size), outset and repeat for the host's nine-piece draw.
 - `position: sticky`: `apply_sticky(root, scrollport)` shifts sticky boxes for a scroll position (viewport scroller

@@ -48,6 +48,7 @@ std::string ops(const DisplayList &dl)
         case PaintItem::Kind::PopBlend: o += "b)"; break;
         case PaintItem::Kind::PushShapeClip: o += "P("; break;
         case PaintItem::Kind::PushMask: o += "m("; break;
+        case PaintItem::Kind::MaskLayer: o += "ml:" + i.blend; break;
         case PaintItem::Kind::MaskContent: o += "m|"; break;
         case PaintItem::Kind::PopMask: o += "m)"; break;
         case PaintItem::Kind::PushOpacity: o += "O("; break;
@@ -78,6 +79,24 @@ DisplayList paint(Doc &d) { return build_display_list(*d.box); }
 
 int main()
 {
+    {   /* preserve-3d: siblings paint back to front by depth; flat contexts keep document order */
+        const char *kids = "<div style=\"width:10px;height:10px;background:#ff0000;transform:translateZ(10px)\"></div>"
+                           "<div style=\"width:10px;height:10px;background:#0000ff;transform:translateZ(-10px)\"></div></div></body>";
+        Doc d(std::string(B0 "<div style=\"transform-style:preserve-3d\">") + kids, 800, kCss);
+        std::string o = ops(paint(d));
+        if (o.find("0000ff") > o.find("ff0000")) { fail++; std::printf("FAIL preserve-3d order: %s\n", o.c_str()); }
+        Doc f(std::string(B0 "<div>") + kids, 800, kCss);
+        std::string p = ops(paint(f));
+        if (p.find("ff0000") > p.find("0000ff")) { fail++; std::printf("FAIL flat order: %s\n", p.c_str()); }
+    }
+    {   /* mask-composite: one marker per layer, bottom first, with its operator and mode */
+        Doc d(B0 "<div style=\"width:10px;height:10px;mask-image:linear-gradient(red,blue),linear-gradient(blue,red);"
+                 "mask-composite:subtract,add;mask-mode:luminance,alpha\"></div></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        is("mask layers", ops(dl), "m( ml:add G ml:subtract G m| m)");
+        for (const PaintItem &i : dl.items)
+            if (i.kind == PaintItem::Kind::MaskLayer && i.blend == "subtract" && i.text != "luminance") { fail++; std::printf("FAIL mask-mode per layer\n"); }
+    }
     {   /* table row groups paint their background under the rows and cells */
         Doc d(B0 "<table style=\"border-spacing:0\"><tbody style=\"background:#00ff00\"><tr><td style=\"padding:0;background:#0000ff\">x</td></tr>"
                  "<tr><td style=\"padding:0\">y</td></tr></tbody></table></body>", 800, kCss);
@@ -224,7 +243,7 @@ int main()
         Doc d("<body style=\"margin:0\"><div id=a style=\"width:100px;height:50px;background:#f00;mask:linear-gradient(black, transparent) luminance\"></div></body>");
         DisplayList dl = paint(d);
         std::string o = ops(dl);
-        is("mask structure", o, "F:ffffff m( G m| F:ff0000 m)");
+        is("mask structure", o, "F:ffffff m( ml:add G m| F:ff0000 m)");
         bool mode_ok = false;
         for (const PaintItem &i : dl.items) if (i.kind == PaintItem::Kind::PushMask && i.blend == "luminance") mode_ok = true;
         if (!mode_ok) { fail++; std::printf("FAIL mask mode\n"); }

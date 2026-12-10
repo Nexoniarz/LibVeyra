@@ -78,8 +78,11 @@ struct PaintItem {
         PopBlend,
         PushShapeClip,   /* clip-path as `shape` (absolute coordinates): until PopClip */
         PushMask,        /* mask-image: the items up to MaskContent draw the mask (rect, radii: its box; `blend` is the first
-                            layer's mask-mode: alpha, luminance or match-source); the items up to PopMask are masked by it.
-                            mask-composite and per-layer modes are not applied: the layers are drawn over each other. */
+                            layer's mask-mode: alpha, luminance or match-source); the items up to PopMask are masked by it. */
+        MaskLayer,       /* between PushMask and MaskContent: starts one mask layer, bottom layer first. `text` is its
+                            mask-mode (alpha, luminance, match-source), `blend` its mask-composite operator with the
+                            layers below it (add, subtract, intersect, exclude; the bottom layer's is ignored). A host
+                            draws each layer into its own coverage, converts it by the mode, and composites it. */
         MaskContent,
         PopMask,
         PushOpacity,     /* opacity: until PopOpacity */

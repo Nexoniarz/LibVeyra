@@ -2,8 +2,9 @@
  * `rotate`, `scale`, `transform-origin`, and the perspective a parent gives its children.
  *
  * The matrix is 4x4, column-major (m[column * 4 + row]), as CSS writes matrix3d(). The reference
- * box is the border box (transform-box: border-box); preserve-3d is not modelled (every context
- * flattens, so depth sorting between siblings does not happen). */
+ * box is the border box (transform-box: border-box). transform-style: preserve-3d makes a stacking
+ * context whose children paint back to front by the depth of their transformed centres; planes
+ * that intersect are not split. */
 #pragma once
 
 #include "../layout/layout.h"

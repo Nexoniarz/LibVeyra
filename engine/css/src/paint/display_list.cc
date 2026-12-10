@@ -90,6 +90,7 @@ bool forms_context(const ComputedStyle &s, long &z)
     const Value &bm = s.get(P::MixBlendMode);
     if (bm.kind == ValueKind::Keyword && bm.id != V::Normal) return true;
     if (is_kw(s.get(P::Isolation), V::Isolate)) return true;
+    if (is_kw(s.get(P::TransformStyle), V::Preserve3d)) return true; /* a 3D rendering context */
     const Value &cp = s.get(P::ClipPath);
     if (!(cp.kind == ValueKind::Keyword && (cp.id == V::None || cp.id == V::Invalid))) return true;
     const Value &bf = s.get(P::BackdropFilter);
@@ -345,6 +346,18 @@ struct Painter {
             bool is_url = iv.kind == ValueKind::Url;
             bool is_grad = iv.kind == ValueKind::Gradient;
             if (!is_url && !is_grad) continue;
+            if (mask) {
+                PaintItem ml;
+                ml.kind = Kind::MaskLayer;
+                auto comps = layer_list(s.get(P::MaskComposite)), modes = layer_list(s.get(P::MaskMode));
+                const Value &cv = cyc(comps, n), &mv = cyc(modes, n);
+                ml.blend = cv.kind == ValueKind::Keyword ? std::string(value_name(cv.id)) : "add";
+                ml.text = mv.kind == ValueKind::Keyword ? std::string(value_name(mv.id)) : "match-source";
+                ml.rect = b.border;
+                ml.style = &s;
+                ml.node = b.node;
+                push(std::move(ml));
+            }
             /* boxes: positioning area from origin, painting area from clip */
             auto box_for = [&](V kw, CornerRadii &rad) {
                 Rect r = b.border;
@@ -778,6 +791,21 @@ struct Painter {
         std::vector<Layered> layers;
         collect(b, layers);
         std::stable_sort(layers.begin(), layers.end(), [](const Layered &x, const Layered &y) { return x.z < y.z; });
+        /* transform-style: preserve-3d: children of the 3D context paint back to front by the depth of their
+           transformed centres (among equal z-index; intersecting planes are not split) */
+        if (b.style && !b.anonymous && is_kw(b.style->get(P::TransformStyle), V::Preserve3d)) {
+            auto depth = [](const LayoutBox &c) {
+                Matrix m;
+                if (!c.style || c.anonymous || !transform_matrix(*c.style, c.border, m)) return 0.0;
+                double x = c.border.x + c.border.w / 2, y = c.border.y + c.border.h / 2;
+                double z = m.m[2] * x + m.m[6] * y + m.m[14], w = m.m[3] * x + m.m[7] * y + m.m[15];
+                return w > 1e-9 ? z / w : z;
+            };
+            std::stable_sort(layers.begin(), layers.end(), [&](const Layered &x, const Layered &y) {
+                if (x.z != y.z) return x.z < y.z;
+                return depth(*x.box) < depth(*y.box);
+            });
+        }
         std::vector<PaintItem> inner;
         for (const Layered &l : layers)
             if (l.z < 0) context(*l.box, inner, false);
