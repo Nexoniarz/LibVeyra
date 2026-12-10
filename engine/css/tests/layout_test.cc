@@ -23,6 +23,11 @@ void near(const char *what, double got, double want)
     if (std::fabs(got - want) > 0.01) { fail++; std::printf("FAIL %s: got %.3f want %.3f\n", what, got, want); }
 }
 
+void check(const char *what, bool ok)
+{
+    if (!ok) { fail++; std::printf("FAIL %s\n", what); }
+}
+
 #define BODY0 "<body style=\"margin:0\">"
 
 } // namespace
@@ -1163,6 +1168,50 @@ int main()
         near("row lanes: align-self in the lane", b.get("c")->border.y, 20);
         near("row lanes: column-gap between items", b.get("c")->border.x, 13);
         near("row lanes: height", b.get("g")->border.h, 70);
+    }
+    {   /* block-level ::before / ::after, and inline ones next to block children */
+        Doc d(BODY0 "<div id=d>text</div><div id=c><div style=\"float:left;width:10px;height:50px\"></div></div>"
+                    "<div id=e><p id=ep style=\"margin:0\">x</p></div><div id=f>y</div><span id=g style=\"display:inline-block\">ab</span></body>", 800,
+              "#d::before { content: 'AB'; display: block; height: 30px; padding: 5px } #d::after { content: ''; display: block; height: 7px }"
+              "#c::after { content: ''; display: block; clear: both }"
+              "#e::before { content: 'hi' } #e::after { content: 'yo'; color: red }"
+              "#f::before { content: counter(x) ' ' ; display: block } #f { counter-reset: x 3 }"
+              "#g::before { content: 'WWWWWWWWWW'; display: block }");
+        LayoutBox *db = d.get("d");
+        if (!db || db->children.size() != 3) { fail++; std::printf("FAIL block ::before: %zu children\n", db ? db->children.size() : 0); }
+        else {
+            near("block ::before height", db->children[0]->border.h, 40);
+            if (db->children[0]->lines.empty() || db->children[0]->lines[0].runs.empty() || db->children[0]->lines[0].runs[0].text != "AB") { fail++; std::printf("FAIL block ::before text\n"); }
+            near("text below the ::before box", db->children[1]->border.y, db->border.y + 40);
+            near("block ::after below the text", db->children[2]->border.y, db->border.y + 40 + 19.2);
+            near("box height with both", db->border.h, 40 + 19.2 + 7);
+            if (db->children[0]->node) { fail++; std::printf("FAIL pseudo box has the element's node\n"); }
+        }
+        near("clearfix ::after contains the float", d.get("c")->border.h, 50);
+        near("inline ::before before a block child", d.get("ep")->border.y, d.get("e")->border.y + 19.2);
+        near("inline ::after after a block child", d.get("e")->border.h, 3 * 19.2);
+        LayoutBox *fb = d.get("f");
+        if (fb && !fb->children.empty() && !fb->children[0]->lines.empty() && !fb->children[0]->lines[0].runs.empty())
+            check("counter in a block ::before", fb->children[0]->lines[0].runs[0].text.rfind("3", 0) == 0);
+        else { fail++; std::printf("FAIL counter in a block ::before: no text\n"); }
+        near("shrink-to-fit counts a block ::before", d.get("g")->border.w, 80);
+    }
+    {   /* ::marker: content (strings, counter(list-item) with start / reversed / value, none) and its own style */
+        Doc d(BODY0 "<ul><li id=a>x</li></ul><ol start=3><li id=b>y</li><li id=c>z</li></ol><ol reversed=reversed><li id=r1>p</li><li id=r2>q</li></ol>"
+                    "<ul class=n><li id=n>w</li></ul><ul class=i><li id=i>v</li></ul></body>", 800,
+              "ul li::marker { content: '> '; color: rgb(200, 0, 0) } ol li::marker { content: '(' counter(list-item) ') ' }"
+              "ul.n li::marker { content: none } ul.i { list-style-position: inside } ul.i li::marker { content: '* ' }");
+        auto mk = [&](const char *id) { LayoutBox *b = d.get(id); return b ? b->marker.text : std::string("<no box>"); };
+        check("::marker string", mk("a") == "> ");
+        check("::marker style", d.get("a")->marker.style && serialize(d.get("a")->marker.style->get(PropertyId::Color)) == "rgb(200, 0, 0)");
+        check("::marker counter(list-item) with start", mk("b") == "(3) ");
+        check("::marker next item", mk("c") == "(4) ");
+        check("::marker reversed list", mk("r1") == "(2) " && mk("r2") == "(1) ");
+        check("::marker content: none", !d.get("n")->has_marker);
+        LayoutBox *ib = d.get("i");
+        check("inside ::marker content", ib && !ib->lines.empty() && !ib->lines[0].runs.empty() && ib->lines[0].runs[0].text.rfind("* ", 0) == 0);
+        Doc e(BODY0 "<ul><li id=a>x</li></ul><ol type=a><li id=b>y</li></ol></body>");
+        check("no ::marker rule: list-style-type", e.get("a")->marker.text.find("\xE2\x80\xA2") != std::string::npos);
     }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,

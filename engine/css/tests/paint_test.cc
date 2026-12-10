@@ -115,6 +115,10 @@ int main()
         Doc g(tilted_behind("5px"), 800, kCss);
         is("planes that do not meet are not split", ops(paint(g)), "X( F:ff0000 X) X( F:0000ff X)");
     }
+    {   /* a block-level ::before paints its own background and border */
+        Doc d(B0 "<div id=d>t</div></body>", 800, "#d::before { content: 'x'; display: block; background: #00ff00; border: 1px solid }");
+        is("block pseudo paints", ops(paint(d)), "F:ffffff F:00ff00 B T:x T:t");
+    }
     {   /* mask-composite: one marker per layer, bottom first, with its operator and mode */
         Doc d(B0 "<div style=\"width:10px;height:10px;mask-image:linear-gradient(red,blue),linear-gradient(blue,red);"
                  "mask-composite:subtract,add;mask-mode:luminance,alpha\"></div></body>", 800, kCss);

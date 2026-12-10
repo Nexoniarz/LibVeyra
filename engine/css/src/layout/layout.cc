@@ -600,6 +600,7 @@ struct Layouter {
 
     bool has_block_child(ElementHandle el)
     {
+        if (block_pseudo(el, StyledPseudo::Before) || block_pseudo(el, StyledPseudo::After)) return true;
         bool found = false;
         each_node(el, [&](ElementHandle n) {
             if (found || host.is_text(n)) return;
@@ -818,8 +819,15 @@ struct Layouter {
         const ElementStyle *es = styles.get(el);
         auto pseudo = [&](StyledPseudo w) {
             const ComputedStyle *ps = es ? es->pseudo_style(w) : nullptr;
-            if (ps && uses_counters(ps->get(P::Content))) counter_text[pseudo_key(el, w)] = eval_content(el, ps->get(P::Content));
+            if (!ps || !uses_counters(ps->get(P::Content))) return;
+            /* a ::marker's list-item counter is the item's number (start, reversed and value applied) */
+            CounterEntry *li = w == StyledPseudo::Marker ? find_counter("list-item") : nullptr;
+            long saved = li ? li->value : 0;
+            if (li) li->value = list_ordinal(el);
+            counter_text[pseudo_key(el, w)] = eval_content(el, ps->get(P::Content));
+            if (li) li->value = saved;
         };
+        if (is_kw(cs->get(P::Display), V::ListItem)) pseudo(StyledPseudo::Marker);
         size_t mark = counter_stack.size();
         pseudo(StyledPseudo::Before);
         for (ElementHandle ch = host.first_child(el); ch; ch = host.next_sibling(ch)) counter_walk(ch);
@@ -835,24 +843,86 @@ struct Layouter {
         counter_stack.clear();
     }
 
-    void generated(Collect &c, ElementHandle owner, StyledPseudo which)
+    /* the style of a ::before / ::after that generates a box (display not none, content a list), else null */
+    const ComputedStyle *pseudo_of(ElementHandle owner, StyledPseudo which) const
     {
         const ElementStyle *es = styles.get(owner);
         const ComputedStyle *ps = es ? es->pseudo_style(which) : nullptr;
-        if (!ps) return;
+        if (!ps) return nullptr;
         const Value &d = ps->get(P::Display);
-        if (d.kind == ValueKind::Keyword && d.id == V::None) return;
-        const Value &cv = ps->get(P::Content);
-        if (cv.kind != ValueKind::List) return;
-        std::string text;
-        if (uses_counters(cv)) {
-            ensure_counters();
-            auto it = counter_text.find(pseudo_key(owner, which));
-            if (it != counter_text.end()) text = it->second;
-        } else {
-            text = eval_content(owner, cv);
+        if (d.kind == ValueKind::Keyword && d.id == V::None) return nullptr;
+        if (ps->get(P::Content).kind != ValueKind::List) return nullptr;
+        return ps;
+    }
+    /* a block-level one: laid out as its own block box among the owner's block children */
+    const ComputedStyle *block_pseudo(ElementHandle owner, StyledPseudo which) const
+    {
+        const ComputedStyle *ps = pseudo_of(owner, which);
+        return ps && display_of(*ps) == Disp::Block && !out_of_flow(*ps) && !float_side(*ps) ? ps : nullptr;
+    }
+    std::string pseudo_text(ElementHandle owner, StyledPseudo which, const ComputedStyle &ps)
+    {
+        const Value &cv = ps.get(P::Content);
+        if (!uses_counters(cv)) return eval_content(owner, cv);
+        ensure_counters();
+        auto it = counter_text.find(pseudo_key(owner, which));
+        return it != counter_text.end() ? it->second : std::string();
+    }
+
+    /* a list item's marker: ::marker's content when it has one (none: no marker), else list-style-type for
+       the item's number; `style` is what it is drawn in (::marker's style, else the item's) */
+    std::string marker_for(ElementHandle el, const ComputedStyle &s, const ComputedStyle *&style)
+    {
+        const ElementStyle *es = styles.get(el);
+        const ComputedStyle *ms = es ? es->pseudo_style(StyledPseudo::Marker) : nullptr;
+        style = ms ? ms : &s;
+        if (ms) {
+            const Value &cv = ms->get(P::Content);
+            if (is_kw(cv, V::None)) return {};
+            if (cv.kind == ValueKind::List) {
+                if (!uses_counters(cv)) return eval_content(el, cv);
+                ensure_counters();
+                auto it = counter_text.find(pseudo_key(el, StyledPseudo::Marker));
+                return it != counter_text.end() ? it->second : std::string();
+            }
         }
+        return marker_text(style->get(P::ListStyleType), list_ordinal(el));
+    }
+
+    /* inline-level generated content, as text in the owner's inline content */
+    void generated(Collect &c, ElementHandle owner, StyledPseudo which)
+    {
+        const ComputedStyle *ps = pseudo_of(owner, which);
+        if (!ps || display_of(*ps) == Disp::Block) return;
+        std::string text = pseudo_text(owner, which, *ps);
         if (!text.empty()) add_text(c, text, *ps, owner);
+    }
+
+    /* a block-level ::before / ::after: a block box holding its text */
+    const std::string *pseudo_fill = nullptr; /* the text of the generated box block() is laying out */
+    void pseudo_block(LayoutBox &parent, ElementHandle owner, StyledPseudo which, const ComputedStyle &ps, double cx, double cw,
+                      double cbh, Flow &flow)
+    {
+        std::string text = pseudo_text(owner, which, ps);
+        auto child = std::make_unique<LayoutBox>();
+        pseudo_fill = &text;
+        block(*child, owner, ps, cw, cbh, cx, flow, establishes_bfc(ps), false, false);
+        pseudo_fill = nullptr;
+        child->node = nullptr; /* it is no element's own box */
+        parent.children.push_back(std::move(child));
+    }
+    /* min- and max-content width of a block-level one (its margin box) */
+    std::pair<double, double> pseudo_intrinsic(ElementHandle owner, StyledPseudo which, const ComputedStyle &ps)
+    {
+        Collect c;
+        c.intrinsic = true;
+        std::string text = pseudo_text(owner, which, ps);
+        if (!text.empty()) add_text(c, text, ps, owner);
+        auto r = inline_intrinsic(c.items);
+        double extra = 0, v = 0;
+        for (P side : { P::MarginLeft, P::MarginRight, P::PaddingLeft, P::PaddingRight, P::BorderLeftWidth, P::BorderRightWidth })
+            if (eval_math(ps.get(side), 0, v) && !std::isnan(v)) extra += v;
+        return { r.min + extra, r.max + extra };
     }
 
     void collect_node(Collect &c, ElementHandle n, ElementHandle parent, const ComputedStyle &parent_style)
@@ -1062,6 +1132,15 @@ struct Layouter {
             };
             /* floats sit beside what follows them until cleared: their widths add up */
             double fl_left = 0, fl_right = 0;
+            auto pseudo_part = [&](StyledPseudo which) {
+                const ComputedStyle *ps = pseudo_of(el, which);
+                if (!ps) return;
+                if (display_of(*ps) != Disp::Block) { generated(run, el, which); return; }
+                flush();
+                auto [mn, mx] = pseudo_intrinsic(el, which, *ps);
+                r.min = std::max(r.min, mn); r.max = std::max(r.max, mx);
+            };
+            pseudo_part(StyledPseudo::Before);
             each_node(el, [&](ElementHandle n) {
                 const ComputedStyle *cs = host.is_text(n) ? nullptr : style_of(n);
                 if (cs && display_of(*cs) != Disp::None && !out_of_flow(*cs) && float_side(*cs)) {
@@ -1083,12 +1162,15 @@ struct Layouter {
                     collect_node(run, n, el, st);
                 }
             });
+            pseudo_part(StyledPseudo::After);
             flush();
             return r;
         }
         Collect c;
         c.intrinsic = true;
+        generated(c, el, StyledPseudo::Before);
         each_node(el, [&](ElementHandle n) { collect_node(c, n, el, st); });
+        generated(c, el, StyledPseudo::After);
         return inline_intrinsic(c.items);
     }
 
@@ -1640,8 +1722,10 @@ struct Layouter {
         double child_cbh = std::isnan(explicit_h) ? kNaN : explicit_h;
         bool had_content = false;
         b.replaced = repl;
+        static const std::vector<ElementHandle> kNoNodes;
         if (el && !repl) {
             if (anonymous && nodes) had_content = inline_content(b, el, s, content_x, content_w, flow, nodes);
+            else if (pseudo_fill) had_content = inline_content(b, el, s, content_x, content_w, flow, &kNoNodes);
             else if (is_multicol(s) && !is_table_box(s)) had_content = multicol_children(b, el, s, content_x, content_w, child_cbh, flow, explicit_h);
             else if (is_table_box(s)) had_content = table_children(b, el, s, content_x, content_w, flow);
             else if (is_grid(s)) had_content = grid_children(b, el, s, content_x, content_w, child_cbh, flow);
@@ -1652,20 +1736,21 @@ struct Layouter {
         (void)had_content;
 
         if (!anonymous) pop_deco();
-        if (!anonymous && el && is_kw(s.get(P::Display), V::ListItem) && !is_kw(s.get(P::ListStylePosition), V::Inside)) {
-            std::string txt = marker_text(s.get(P::ListStyleType), list_ordinal(el));
+        if (!anonymous && el && !in_pseudo_box && is_kw(s.get(P::Display), V::ListItem) && !is_kw(s.get(P::ListStylePosition), V::Inside)) {
+            const ComputedStyle *mst = &s;
+            std::string txt = marker_for(el, s, mst);
             double base;
             const ComputedStyle *fs = nullptr;
             ElementHandle fnode = nullptr;
             if (!txt.empty() && first_baseline(b, base, fs, fnode)) {
                 b.has_marker = true;
                 b.marker.text = txt;
-                b.marker.style = &s;
+                b.marker.style = mst;
                 b.marker.node = el;
-                b.marker.width = host.measure_text(txt, s);
+                b.marker.width = host.measure_text(txt, *mst);
                 b.marker.x = content_x - b.marker.width;
                 b.marker.baseline = base;
-                FontMetrics fm = metrics(s);
+                FontMetrics fm = metrics(*mst);
                 b.marker.ascent = fm.ascent; b.marker.descent = fm.descent;
             }
         }
@@ -2094,12 +2179,22 @@ struct Layouter {
     }
 
     /* block-level children, with anonymous boxes around the inline runs between them */
+    /* generated content an anonymous run of inline content starts or ends with: the owner's inline ::before /
+       ::after when it also has block children */
+    ElementHandle run_before = nullptr, run_after = nullptr;
+    bool in_pseudo_box = false;
+
     bool block_children(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cx, double cw, double cbh, Flow &flow)
     {
         std::vector<ElementHandle> run;
         bool any = false;
+        const std::vector<ElementHandle> *subset = block_subset;
+        /* ::before and ::after (not for a column set's slice of the children) */
+        const ComputedStyle *pb = subset ? nullptr : pseudo_of(el, StyledPseudo::Before);
+        const ComputedStyle *pa = subset ? nullptr : pseudo_of(el, StyledPseudo::After);
+        bool before_inline = pb && display_of(*pb) != Disp::Block, after_inline = false;
         auto flush = [&] {
-            bool visible = false;
+            bool visible = before_inline || after_inline;
             for (ElementHandle n : run) {
                 if (!host.is_text(n)) { visible = true; break; }
                 for (char c : host.text(n))
@@ -2115,6 +2210,9 @@ struct Layouter {
                 anon->border.x = cx;
                 anon->border.w = cw;
                 flow.pending.push_back(anon.get());
+                if (before_inline) run_before = el;
+                if (after_inline) run_after = el;
+                before_inline = after_inline = false;
                 inline_content(*anon, el, s, cx, cw, flow, &run);
                 double top = anon->border.y;
                 (void)top;
@@ -2124,8 +2222,15 @@ struct Layouter {
             }
             run.clear();
         };
-        const std::vector<ElementHandle> *subset = block_subset;
         block_subset = nullptr; /* for this box only, not its children */
+        auto pseudo_box = [&](StyledPseudo which, const ComputedStyle &ps) {
+            bool saved = in_pseudo_box;
+            in_pseudo_box = true;
+            pseudo_block(b, el, which, ps, cx, cw, cbh, flow);
+            in_pseudo_box = saved;
+            any = true;
+        };
+        if (pb && !before_inline) pseudo_box(StyledPseudo::Before, *pb);
         auto visit = [&](auto &&f) {
             if (subset) for (ElementHandle n : *subset) f(n);
             else each_node(el, f);
@@ -2149,7 +2254,9 @@ struct Layouter {
                 run.push_back(n);
             }
         });
+        if (pa && display_of(*pa) != Disp::Block) after_inline = true;
         flush();
+        if (pa && display_of(*pa) == Disp::Block) pseudo_box(StyledPseudo::After, *pa);
         return any;
     }
 
@@ -3958,11 +4065,22 @@ struct Layouter {
         Collect c;
         c.atom_avail = cw;
         static_x = cx; static_y = flow.cursor + flow.acc.value();
-        if (nodes) for (ElementHandle n : *nodes) collect_node(c, n, el, s);
-        else {
+        /* taken before collecting: atoms laid out while collecting must not see them */
+        const std::string *fill = pseudo_fill;
+        ElementHandle before = run_before, after = run_after;
+        pseudo_fill = nullptr;
+        run_before = run_after = nullptr;
+        if (fill) {
+            if (!fill->empty()) add_text(c, *fill, s, el);
+        } else if (nodes) {
+            if (before) generated(c, before, StyledPseudo::Before);
+            for (ElementHandle n : *nodes) collect_node(c, n, el, s);
+            if (after) generated(c, after, StyledPseudo::After);
+        } else {
             if (el && !b.anonymous && is_kw(s.get(P::Display), V::ListItem) && is_kw(s.get(P::ListStylePosition), V::Inside)) {
-                std::string mt = marker_text(s.get(P::ListStyleType), list_ordinal(el));
-                if (!mt.empty()) add_text(c, mt, s, el);
+                const ComputedStyle *mst = &s;
+                std::string mt = marker_for(el, s, mst);
+                if (!mt.empty()) add_text(c, mt, *mst, el);
             }
             generated(c, el, StyledPseudo::Before);
             each_node(el, [&](ElementHandle n) { collect_node(c, n, el, s); });
