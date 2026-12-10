@@ -4309,13 +4309,27 @@ struct Layouter {
         double strut_below = sm.descent + (sl - (sm.ascent + sm.descent)) / 2;
         bool rtl = is_kw(s.get(P::Direction), V::Rtl);
         const Value &ta = s.get(P::TextAlign);
-        double align = 0; /* 0 start/left, 1 center, 2 end/right */
-        if (ta.kind == ValueKind::Keyword) {
-            if (ta.id == V::Center) align = 1;
-            else if (ta.id == V::Right) align = 2;
-            else if (ta.id == V::End) align = rtl ? 0 : 2;
-            else if (ta.id == V::Start) align = rtl ? 2 : 0;
+        /* 0 start/left, 1 center, 2 end/right, 3 justify (spread over the spaces) */
+        auto align_of_kw = [&](V id, double dflt) -> double {
+            switch (id) {
+            case V::Center: return 1;
+            case V::Right: return 2;
+            case V::Left: return 0;
+            case V::End: return rtl ? 0 : 2;
+            case V::Start: return rtl ? 2 : 0;
+            case V::Justify: return 3;
+            default: return dflt;
+            }
+        };
+        double align = ta.kind == ValueKind::Keyword ? align_of_kw(ta.id, 0) : 0;
+        /* the last line, and a line before a forced break: text-align-last (auto: like text-align, but start for justify) */
+        double align_last = align == 3 ? 0 : align;
+        {
+            const Value &tl = s.get(P::TextAlignLast);
+            if (tl.kind == ValueKind::Keyword && tl.id != V::Auto) align_last = align_of_kw(tl.id, align_last);
         }
+        if (is_kw(s.get(P::TextJustify), V::None)) { if (align == 3) align = 0; if (align_last == 3) align_last = 0; }
+        bool soft_break = false; /* the line being finished ends where it wrapped */
         double indent = 0;
         eval_math(s.get(P::TextIndent), cw, indent);
 
@@ -4378,9 +4392,34 @@ struct Layouter {
             reorder_bidi(line, rtl);
             flow.resolve();
             double used = x;
-            double off = align == 1 ? (lw - used) / 2 : align == 2 ? lw - used : 0;
-            if (off < 0 || (align != 0 && used > lw)) off = 0;
-            if (rtl && align == 0) off = 0;
+            double a = soft_break ? align : align_last;
+            soft_break = false;
+            bool justified = false;
+            if (a == 3) {
+                /* justify: the free space goes to the spaces between words */
+                size_t gaps = 0;
+                bool seen = false;
+                for (const Placed &p : line) {
+                    if (p.item.kind == Item::Space && seen) gaps++;
+                    if (p.item.kind == Item::Word || p.item.kind == Item::Atom) seen = true;
+                }
+                double free = lw - used;
+                if (gaps > 0 && free > 0) {
+                    double extra = free / double(gaps), shift = 0;
+                    seen = false;
+                    for (Placed &p : line) {
+                        p.x += shift;
+                        if (p.item.kind == Item::Space && seen) { p.item.width += extra; shift += extra; }
+                        if (p.item.kind == Item::Word || p.item.kind == Item::Atom) seen = true;
+                    }
+                    used = lw;
+                    justified = true;
+                }
+                a = 0;
+            }
+            double off = a == 1 ? (lw - used) / 2 : a == 2 ? lw - used : 0;
+            if (off < 0 || (a != 0 && used > lw)) off = 0;
+            if (rtl && a == 0) off = 0;
             LineBox lb;
             lb.rect = { cx + lx, flow.cursor, lw, above + below };
             lb.baseline = flow.cursor + above;
@@ -4452,6 +4491,7 @@ struct Layouter {
             for (Placed &p : line) {
                 const Item &i = p.item;
                 double px_ = cx + lx + off + p.x;
+                if (justified && i.kind == Item::Space) { cur = nullptr; continue; } /* each word placed on its own */
                 if (i.kind == Item::Word || i.kind == Item::Space) {
                     bool odd = i.level % 2 == 1;
                     if (!cur || odd || cur->rtl || cur->style != i.style || cur->node != i.node || cur->deco != i.deco || cur->deco_style != i.deco_style ||
@@ -4547,6 +4587,7 @@ struct Layouter {
                             h.text += "-";
                             h.width = host.measure_text(h.text, *h.style);
                         }
+                        soft_break = true;
                         finish(false);
                         x = line_start;
                         for (Placed &p : carry) { p.x = x; x += p.item.width; line.push_back(p); }
@@ -4568,6 +4609,7 @@ struct Layouter {
                     if (fit == 0) {
                         if (!line.empty() && line_has_content) { /* nothing fits here: start a fresh line first */
                             while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
+                            soft_break = true;
                             finish(false);
                             x = line_start;
                             continue;
@@ -4584,6 +4626,7 @@ struct Layouter {
                     line.push_back({ head, x });
                     x += head.width;
                     line_has_content = true;
+                    soft_break = true;
                     finish(false);
                     x = line_start;
                 }

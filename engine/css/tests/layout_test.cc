@@ -1255,6 +1255,20 @@ int main()
             check("its text inside", !y->lines[0].atoms[0]->lines.empty() && y->lines[0].atoms[0]->lines[0].runs[0].text == "abc");
         } else { fail++; std::printf("FAIL inline-block pseudo (shrink): no atom\n"); }
     }
+    {   /* text-align: justify spreads the free space over the gaps; the last line follows text-align-last */
+        Doc d(BODY0 "<p id=a style=\"margin:0;width:100px;text-align:justify\">aa bb cc dd ee ff</p>"
+                    "<p id=b style=\"margin:0;width:100px;text-align:justify;text-align-last:center\">aa bb cc dd ee ff</p>"
+                    "<p id=c style=\"margin:0;width:100px;text-align:justify\">aa bb<br>cc dd ee ff gg</p></body>");
+        LayoutBox *a = d.get("a"), *b = d.get("b"), *c = d.get("c");
+        if (a->lines.size() != 2 || a->lines[0].runs.size() != 4) { fail++; std::printf("FAIL justify: %zu lines\n", a->lines.size()); }
+        else {
+            near("justify: second word", a->lines[0].runs[1].x, 28);
+            near("justify: last word ends at the edge", a->lines[0].runs[3].x + a->lines[0].runs[3].width, 100);
+            near("justify: last line starts at the start", a->lines[1].runs[0].x, 0);
+        }
+        if (b->lines.size() == 2) near("text-align-last: center", b->lines[1].runs[0].x, 30);
+        if (c->lines.size() >= 2) near("a line before a forced break is not justified", c->lines[0].runs[0].x + c->lines[0].runs[0].width, 40);
+    }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,
               "@function --double(--x <length>) returns <length> { result: calc(var(--x) * 2); }"
