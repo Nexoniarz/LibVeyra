@@ -13,6 +13,7 @@
 #include "../cascade/cascade.h"
 #include "../compute/computed.h"
 #include "../media/media_query.h"
+#include "../selectors/bloom.h"
 
 #include <array>
 #include <memory>
@@ -24,10 +25,23 @@ namespace veyra::css {
 enum class StyledPseudo : uint8_t { Before, After, Marker, FirstLine, FirstLetter, Placeholder, Selection, Backdrop, Count };
 PseudoElement pseudo_element_of(StyledPseudo p);
 
+class StyleEngine;
+
 struct ElementStyle {
     std::shared_ptr<const ComputedStyle> style;
-    std::array<std::shared_ptr<const ComputedStyle>, size_t(StyledPseudo::Count)> pseudo;
-    const ComputedStyle *pseudo_style(StyledPseudo p) const { return pseudo[size_t(p)].get(); }
+    /* a pseudo-element's style where a rule matched it, else null. ::before, ::after and ::marker (which
+       layout reads) are computed with the element; the others on the first pseudo_style() call. Read them
+       through pseudo_style(). */
+    const ComputedStyle *pseudo_style(StyledPseudo p) const;
+    mutable std::array<std::shared_ptr<const ComputedStyle>, size_t(StyledPseudo::Count)> pseudo;
+
+private:
+    friend class StyleEngine;
+    const StyleEngine *engine = nullptr;
+    ElementHandle element = nullptr;
+    mutable uint8_t lazy = 0;          /* pseudos (bit per StyledPseudo) not resolved yet */
+    double cq_w = -1, cq_h = -1;       /* the container sizes it was styled with */
+    bool vertical = false, rl = false, rtl = false; /* its writing context */
 };
 
 struct StyleConfig {
@@ -75,6 +89,8 @@ public:
     void update_subtree(ElementHandle e);
 
     const ElementStyle *get(ElementHandle e) const;
+    /* a lazily resolved pseudo-element style (ElementStyle::pseudo_style) */
+    std::shared_ptr<const ComputedStyle> compute_pseudo(const ElementStyle &es, StyledPseudo p) const;
     const ComputedStyle *style(ElementHandle e) const;
     const RuleSet &rules() const { return rules_; }
     size_t styled_count() const { return styles_.size(); }
@@ -111,7 +127,9 @@ private:
     const ScrollSource *scroll_source_ = nullptr;
     ElementHandle timeline_self_ = nullptr;           /* the element being styled, and its style before */
     const ComputedStyle *timeline_self_style_ = nullptr; /* animations, for its own named timelines */
-    std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous_; /* during update(), with a scroll source */
+    AncestorFilter filter_; /* the ancestors of the element being styled */
+    SiblingIndexCache sibling_index_; /* :nth-child positions, for one update */
+    void seed_filter(ElementHandle e);
     FunctionRegistry functions_;
 
 public:

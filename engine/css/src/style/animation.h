@@ -57,6 +57,12 @@ public:
     void end_update(bool partial = false); /* partial: only a subtree was restyled, keep the rest's state */
     /* has `e` a before-change style this update? None, or display:none, means it is just appearing */
     bool appearing(ElementHandle e) const;
+    /* e's style before the update in progress, if it had one */
+    const ComputedStyle *previous_style(ElementHandle e) const
+    {
+        auto it = previous_.find(e);
+        return it == previous_.end() ? nullptr : it->second.get();
+    }
     /* @starting-style: the style a just-appearing element transitions from */
     void set_starting(ElementHandle e, std::shared_ptr<const ComputedStyle> style) { previous_[e] = std::move(style); }
 

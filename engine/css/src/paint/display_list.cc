@@ -298,6 +298,7 @@ Rgba style_color(const ComputedStyle &style, PropertyId property)
 {
     Rgba current { 0, 0, 0, 255 };
     to_rgba(style.get(P::Color), current, current);
+    if (property == P::Color) return current;
     Rgba out = current;
     if (to_rgba(style.get(property), current, out))
         return out;
@@ -310,7 +311,9 @@ struct Painter {
     DisplayList &out;
     const ImageSizer *sizer = nullptr;
 
-    void push(PaintItem it) { out.items.push_back(std::move(it)); }
+    /* every item is pushed once, as its last use: take it (PaintItem is large) */
+    void push(PaintItem &it) { out.items.push_back(std::move(it)); }
+    void push(PaintItem &&it) { out.items.push_back(std::move(it)); }
 
 
     static std::vector<const Value *> layer_list(const Value &v)
@@ -968,6 +971,18 @@ struct Painter {
 DisplayList build_display_list(const LayoutBox &root, const ImageSizer &sizer)
 {
     DisplayList list;
+    /* items are large: room for about two per box and per text run, so the list rarely grows */
+    size_t estimate = 0;
+    std::vector<const LayoutBox *> stack { &root };
+    while (!stack.empty()) {
+        const LayoutBox *b = stack.back();
+        stack.pop_back();
+        estimate += 2;
+        for (const LineBox &l : b->lines) estimate += l.runs.size() + 1;
+        for (const auto &c : b->children) stack.push_back(c.get());
+        for (const auto &a : b->atoms) stack.push_back(a.get());
+    }
+    list.items.reserve(estimate);
     Painter p { list, &sizer };
     std::vector<PaintItem> unused;
     p.context(root, unused, true);

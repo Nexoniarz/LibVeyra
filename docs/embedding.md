@@ -124,8 +124,13 @@ ellipse, polygon; `path()` and `url()` are not clipped). `transform_matrix()` an
 
 Styles share values with their parent and with a global initial-value table, so an element
 that declares little costs little. The rule set is indexed by id, class and tag of each rule's
-rightmost compound. Pseudo-element rules are indexed apart, so an element's own cascade never sees them. The next speedups are an
-ancestor bloom filter for descendant selectors and sharing styles between matching siblings.
+rightmost compound. Pseudo-element rules are indexed apart, so an element's own cascade never sees them. Siblings with the
+same cascade share one computed style. An ancestor Bloom filter (tags, ids and classes of the ancestors,
+kept during the top-down walk) skips rules whose descendant / child compounds cannot match before the
+matcher runs, and `:nth-child()` positions are cached for the pass. `::before`, `::after` and `::marker` are
+computed with their element; the other pseudo-elements (`::selection`, `::placeholder`, `::first-line`...)
+only when `pseudo_style()` asks for them. The display list reserves its items up front and moves them in.
+`build/engine_bench [sections] [runs] [rules]` times a style pass, layout and painting.
 
 ## Animations and transitions
 

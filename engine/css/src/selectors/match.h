@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <string_view>
+#include <unordered_map>
 
 namespace veyra::css {
 
@@ -70,10 +71,24 @@ public:
     virtual bool is_rtl(ElementHandle) const { return false; } /* :dir(rtl) */
 };
 
+class AncestorFilter;
+
+/* element -> its position among its siblings (1-based), from the start and from the end: what :nth-child()
+   and :nth-last-child() without `of S` count. A caller styling many elements keeps one so each index is
+   found once (from its neighbour's) instead of by walking the siblings for every rule. */
+struct SiblingIndexCache {
+    std::unordered_map<ElementHandle, int> from_start, from_end;
+    void clear() { from_start.clear(); from_end.clear(); }
+};
+
 struct MatchContext {
     const MatchDom &dom;
     ElementHandle scope = nullptr; /* what :scope and a top-level & match; null: the root element */
     bool quirks = false;           /* tag names compare case-insensitively even outside HTML */
+    /* the element's ancestors' tags, ids and classes (bloom.h), when the caller keeps them: rules whose
+       ancestor compounds want something absent are skipped before matching */
+    const AncestorFilter *filter = nullptr;
+    SiblingIndexCache *sibling_index = nullptr;
 };
 
 /* Does the element match the selector, as the subject of `pseudo` (None: the element itself)?

@@ -1,5 +1,6 @@
 /* See cascade.h */
 #include "cascade.h"
+#include "../selectors/bloom.h"
 
 #include <algorithm>
 
@@ -125,8 +126,15 @@ void cascade(const RuleSet &rules, ElementHandle element, const MatchContext &co
     /* a rule with several selectors can be a candidate through more than one: the one that
        matches with the highest specificity counts, and each entry is its own selector, so a
        rule is applied once per matching selector; the strongest wins on key anyway */
+    const AncestorFilter *filter = context.quirks ? nullptr : context.filter;
     for (const RuleEntry *e : cand) {
         if (e->starting && !starting) continue; /* @starting-style: only for the starting style */
+        if (filter && e->ancestor_hashes[0]) {
+            bool may = true;
+            for (uint32_t h : e->ancestor_hashes)
+                if (h && !filter->may_contain(h)) { may = false; break; }
+            if (!may) continue; /* no ancestor has what the selector needs */
+        }
         if (e->chain && !(rules.container_check && rules.container_check(*e->chain, element, pseudo != PseudoElement::None)))
             continue;
         if (!e->scope) {
@@ -136,7 +144,7 @@ void cascade(const RuleSet &rules, ElementHandle element, const MatchContext &co
         roots.clear();
         scope_roots(*e->scope, element, context, roots);
         for (const auto &[root, hops] : roots) { /* nearest root first */
-            MatchContext at { context.dom, root, context.quirks };
+            MatchContext at { context.dom, root, context.quirks, context.filter, context.sibling_index };
             if (matches(*e->selector, element, at, pseudo)) {
                 hit.push_back({ e, static_cast<uint16_t>(0xFFFF - std::min(hops, 0xFFFE)) });
                 break;

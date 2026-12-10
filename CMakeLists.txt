@@ -72,7 +72,7 @@ foreach(t keywords_gen_test properties_gen_test tokenizer_test parser_test value
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
-foreach(b keywords_bench tokenizer_bench)
+foreach(b keywords_bench tokenizer_bench engine_bench)
   add_executable(${b} engine/css/bench/${b}.cc)
   target_link_libraries(${b} veyra_css)
 endforeach()
