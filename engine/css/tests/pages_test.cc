@@ -239,6 +239,28 @@ int main()
         Paged c(doc(""), "@page { size: 100px 200px; margin: 0 }");
         check("an inline-block that fits stays whole", c.out.pages.size() == 1);
     }
+    {   /* position: fixed repeats on every page; page counters from the page context */
+        Paged p("<body style=\"margin:0\"><div id=hd style=\"position:fixed;top:0;left:0;height:10px;width:50px\"></div>" +
+                    std::string("<div style=\"height:150px\"></div><div style=\"height:150px\"></div><div style=\"height:150px\"></div></body>"),
+                "@page { size: 300px 200px; margin: 20px; @bottom-center { content: counter(page) '/' counter(pages) } }"
+                "@page :first { counter-reset: page 10 }");
+        check("fixed: three pages", p.out.pages.size() == 3);
+        int seen = 0;
+        double ys[3] = { -1, -1, -1 };
+        for (auto &c : p.out.root->children) {
+            if (!c->style || !c->node) continue;
+            auto it = Dom::n(c->node)->attrs.find("id");
+            if (it != Dom::n(c->node)->attrs.end() && it->second == "hd" && seen < 3) ys[seen++] = c->border.y;
+        }
+        check("fixed: one box per page", seen == 3);
+        if (seen == 3) {
+            near("fixed: page 1", ys[0], 20);
+            near("fixed: page 2", ys[1], 200 + 20);
+            near("fixed: page 3", ys[2], 400 + 20);
+        }
+        check("counter-reset: page in @page :first", p.margin_text(0, MarginBox::BottomCenter) == "10/3");
+        check("the page counter steps from there", p.margin_text(2, MarginBox::BottomCenter) == "12/3");
+    }
     {   /* break-inside: avoid moves a whole box */
         Paged p("<body style=\"margin:0\"><div style=\"height:150px\"></div><div id=k style=\"break-inside:avoid\">"
                 "<div style=\"height:40px\"></div><div id=k2 style=\"height:40px\"></div></div></body>",

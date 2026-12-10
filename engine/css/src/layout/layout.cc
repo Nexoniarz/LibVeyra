@@ -4485,6 +4485,30 @@ std::unique_ptr<LayoutBox> layout_document(const LayoutHost &host, const StyleEn
 
 namespace {
 
+/* a deep copy of a laid-out box tree (its inline-blocks and floats remapped to the copies) */
+std::unique_ptr<LayoutBox> clone_box(const LayoutBox &b)
+{
+    auto c = std::make_unique<LayoutBox>();
+    c->node = b.node; c->style = b.style; c->anonymous = b.anonymous; c->inline_block = b.inline_block;
+    c->has_marker = b.has_marker; c->marker = b.marker; c->sticky = b.sticky; c->column_rules = b.column_rules;
+    c->replaced = b.replaced; c->border = b.border; c->margin = b.margin; c->border_width = b.border_width;
+    c->padding = b.padding;
+    for (int i = 0; i < 4; i++) { c->border_src_side[i] = b.border_src_side[i]; c->border_src[i] = b.border_src[i]; }
+    std::unordered_map<const LayoutBox *, LayoutBox *> map;
+    for (const auto &a : b.atoms) {
+        auto ca = clone_box(*a);
+        map[a.get()] = ca.get();
+        c->atoms.push_back(std::move(ca));
+    }
+    for (const auto &ch : b.children) c->children.push_back(clone_box(*ch));
+    auto remap = [&](LayoutBox *x) { auto it = map.find(x); return it == map.end() ? x : it->second; };
+    c->lines = b.lines;
+    for (LineBox &l : c->lines)
+        for (LayoutBox *&a : l.atoms) a = remap(a);
+    for (LayoutBox *f : b.floats) c->floats.push_back(remap(f));
+    return c;
+}
+
 /* a margin box's content as text: strings, counter(page), counter(pages) (other counters read 0) */
 std::string margin_text(Layouter &L, const ComputedStyle &s, int page, int pages)
 {
@@ -4599,7 +4623,7 @@ void build_page_box(Layouter &L, Page &page, const PageContext &pc, int pages)
         MarginContent &m = content[i];
         m.kind = MarginBox(i);
         m.style = s;
-        m.text = margin_text(L, *s, page.number, pages);
+        m.text = margin_text(L, *s, int(page.counter), pages);
         m.pad = { edge_px(*s, P::PaddingTop), edge_px(*s, P::PaddingRight), edge_px(*s, P::PaddingBottom), edge_px(*s, P::PaddingLeft) };
         auto bw = [&](P style, P width) {
             const Value &st = s->get(style);
@@ -4693,6 +4717,7 @@ PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, Elem
     PageContext first = context(first_name, 0, false);
     std::unique_ptr<LayoutBox> box;
     std::vector<Layouter::ColUnit> units;
+    std::vector<LayoutBox *> fixed; /* position: fixed boxes, laid out against the first page's area */
     auto run = [&](double cw, double ch) {
         Layouter L(host, styles, cw, ch);
         L.doc_root = root;
@@ -4705,7 +4730,10 @@ PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, Elem
         L.abs_stack.pop_back();
         Rect initial { 0, 0, cw, ch };
         L.flush_abs(*box, icb, initial);
+        size_t fixed_from = box->children.size();
         L.flush_abs(*box, L.fixed_list, initial);
+        fixed.clear();
+        for (size_t k = fixed_from; k < box->children.size(); k++) fixed.push_back(box->children[k].get());
         units.clear();
         L.paging = true;
         L.split_lines_taller_than = ch;
@@ -4809,14 +4837,26 @@ PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, Elem
             m.last = pi;
         }
     }
+    auto is_fixed_box = [&](const LayoutBox *b) { return std::find(fixed.begin(), fixed.end(), b) != fixed.end(); };
     for (Layouter::ColUnit &u : units) {
-        if (!u.attached || content_pages.empty()) continue;
+        if (!u.attached || content_pages.empty() || is_fixed_box(u.box)) continue;
         size_t pi = content_pages.front();
         for (size_t c : content_pages)
             if (plans[c].start <= u.top + 1e-9) pi = c;
         double dx = out.pages[pi].area.x, dy = out.pages[pi].area.y - plans[pi].start;
         Layouter::move_unit(u, dx, dy);
         whole[u.box] = { SIZE_MAX, 0, 0, 0 }; /* moved, but no part of the flow */
+    }
+    /* position: fixed repeats on every page, against each page's area */
+    for (LayoutBox *f : fixed) {
+        whole[f] = { SIZE_MAX, 0, 0, 0 };
+        for (size_t i = 1; i < out.pages.size(); i++) {
+            auto copy = clone_box(*f);
+            translate(*copy, out.pages[i].area.x, out.pages[i].area.y);
+            whole[copy.get()] = { SIZE_MAX, 0, 0, 0 };
+            box->children.push_back(std::move(copy));
+        }
+        if (!out.pages.empty()) translate(*f, out.pages[0].area.x, out.pages[0].area.y);
     }
     /* containers follow their first fragment, and a box that runs onto later pages ends at its first page's area */
     std::function<Moved(LayoutBox &)> fit = [&](LayoutBox &b) -> Moved {
@@ -4840,6 +4880,23 @@ PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, Elem
     };
     fit(*box);
 
+    /* counter(page): one more each page, unless the page context resets, increments or sets `page` */
+    long page_counter = 0;
+    for (size_t i = 0; i < plans.size(); i++) {
+        const ComputedStyle &ps = *plans[i].pc.style;
+        bool given = false, stepped = false;
+        Layouter::each_counter_op(ps.get(P::CounterReset), [&](const std::string &n, bool, long v) {
+            if (n == "page") { page_counter = v; given = true; }
+        }, 0);
+        Layouter::each_counter_op(ps.get(P::CounterIncrement), [&](const std::string &n, bool, long v) {
+            if (n == "page" && !given) { page_counter += v; stepped = true; }
+        }, 1);
+        if (!given && !stepped) page_counter++;
+        Layouter::each_counter_op(ps.get(P::CounterSet), [&](const std::string &n, bool, long v) {
+            if (n == "page") page_counter = v;
+        }, 0);
+        out.pages[i].counter = page_counter;
+    }
     Layouter text(host, styles, options.width, options.height);
     text.doc_root = root;
     for (size_t i = 0; i < plans.size(); i++)

@@ -164,7 +164,8 @@ struct PageOptions {
 };
 
 struct Page {
-    int number = 1;                    /* 1-based; counter(page) */
+    int number = 1;                    /* 1-based position */
+    long counter = 1;                  /* counter(page): the number, unless the page context resets or steps `page` */
     std::string name;                  /* the used page name ("" for none) */
     bool first = false, left = false;  /* :first, :left (else :right) */
     bool blank = false;                /* inserted by a forced left/right break: no content (:blank) */
@@ -188,9 +189,10 @@ struct PagedLayout {
    moves each fragment into its page's area. A change of the `page` property forces a break; a forced left,
    right, recto or verso break inserts a blank page when needed. Each page's context comes from the @page rules
    (StyleEngine::sheets()), with its size, margins and margin boxes (counter(page), counter(pages)).
-   Boxes split across pages keep their first page's part, clipped to that page's area. Not yet: content
-   relaid at another width when a named page has a different area width, `position: fixed` repeated on every
-   page. Paint: the display lists of each page's box, then the root's. */
+   Boxes split across pages keep their first page's part, clipped to that page's area. position: fixed boxes
+   repeat on every page (copies placed against each page's area, appended to the root's children). Not yet:
+   content relaid at another width when a named page has a different area width. Paint: the display lists of
+   each page's box, then the root's. */
 PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, ElementHandle root, const PageOptions &options = {});
 
 } // namespace veyra::css
