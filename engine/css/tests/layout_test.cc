@@ -1114,6 +1114,16 @@ int main()
         near("polygon: lower line closer", v->lines[3].rect.x, 100 - 57.6);
         near("no shape: the margin box", text_box("w")->lines[0].rect.x, 100);
     }
+    {   /* style sharing between siblings never mixes up styles */
+        Doc d(BODY0 "<ul><li id=a>a</li><li id=b style=\"width:10px\">b</li><li id=c>c</li><li id=e class=k>e</li><li id=f>f</li></ul>"
+                    "<table style=\"border-collapse:collapse\"><tr><td id=t1 style=\"border:2px solid\">1</td><td id=t2>2</td></tr></table></body>",
+              800, "li{height:5px} .k{height:9px}");
+        if (d.get("a")->style != d.get("c")->style || d.get("a")->style != d.get("f")->style) { fail++; std::printf("FAIL sharing: identical siblings not shared\n"); }
+        if (d.get("a")->style == d.get("b")->style) { fail++; std::printf("FAIL sharing: inline style shared\n"); }
+        near("sharing: own class", d.get("e")->border.h, 9);
+        near("sharing: inline style", d.get("b")->border.w, 10);
+        if (d.get("t1")->style == d.get("t2")->style) { fail++; std::printf("FAIL sharing: table cells shared\n"); }
+    }
     std::printf("layout: %d failed\n", fail);
     return fail ? 1 : 0;
 }

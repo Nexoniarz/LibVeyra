@@ -99,7 +99,55 @@ void StyleEngine::rebuild()
     dirty_ = false;
 }
 
-void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedStyle> &parent)
+namespace {
+
+/* a style a sibling can take as it is: nothing in it depends on the element (animations, transitions,
+   and table cells, whose collapsed borders layout keys by style) */
+bool shareable(const ComputedStyle &s)
+{
+    const Value &names = s.get(PropertyId::AnimationName);
+    bool anim = !(names.is(ValueId::None) || (names.kind == ValueKind::CommaList && names.items.size() == 1 && names.items[0].is(ValueId::None)));
+    if (anim) return false;
+    const Value &dur = s.get(PropertyId::TransitionDuration), &delay = s.get(PropertyId::TransitionDelay);
+    auto zero = [](const Value &v) {
+        if (v.kind == ValueKind::Numeric) return v.number == 0;
+        if (v.kind == ValueKind::CommaList) {
+            for (const Value &i : v.items)
+                if (!(i.kind == ValueKind::Numeric && i.number == 0)) return false;
+            return true;
+        }
+        return false;
+    };
+    if (!zero(dur) || !zero(delay)) return false;
+    if (s.get(PropertyId::Display).is(ValueId::TableCell)) return false;
+    return true;
+}
+
+bool same_cascade(const CascadedStyle &a, const CascadedStyle &b)
+{
+    return a.items == b.items && a.custom == b.custom;
+}
+
+} // namespace
+
+const StyleEngine::ShareSlot::Entry *StyleEngine::ShareSlot::find(const CascadedStyle &c) const
+{
+    for (const Entry &e : entries)
+        if (same_cascade(e.cascaded, c)) return &e;
+    return nullptr;
+}
+
+void StyleEngine::ShareSlot::add(const CascadedStyle &c, const std::shared_ptr<const ComputedStyle> &style)
+{
+    if (entries.size() < kSize) {
+        entries.push_back({ c, style });
+        return;
+    }
+    entries[next] = { c, style };
+    next = (next + 1) % kSize;
+}
+
+void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedStyle> &parent, ShareSlot *sibling)
 {
     MatchContext mc { dom_ };
     const DeclBlock *inline_block = nullptr;
@@ -123,26 +171,38 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
     cx.container_w = cq_w_; cx.container_h = cq_h_;
     cx.saw_container_units = &uses_cq_;
     if (!registry_.empty() && registry_matters(registry_)) cx.registry = &registry_;
-    std::shared_ptr<const ComputedStyle> self = compute_style(c, parent, cx, wc);
-    /* @starting-style: an element appearing now transitions from its starting style */
-    if (rules_.has_starting_rules() && animator_.appearing(e) && self->get(PropertyId::Display).id != ValueId::None) {
-        CascadedStyle sc;
-        cascade(rules_, e, mc, sc, PseudoElement::None, inline_block, wc, true);
-        animator_.set_starting(e, compute_style(sc, parent, cx, wc));
-    }
-    {
-        const std::vector<Longhand> &ov = animator_.overrides(e, *self, parent, config_.compute, wc);
-        if (!ov.empty()) {
-            for (const Longhand &l : ov) {
-                PropertyId id = logical_to_physical(l.id, wc);
-                bool found = false;
-                for (auto &it : c.items)
-                    if (it.first == id) { it.second = &l.value; found = true; break; }
-                if (!found) c.items.emplace_back(id, &l.value);
+    const ShareSlot::Entry *hit = sibling && !inline_block && !sibling->entries.empty() ? sibling->find(c) : nullptr;
+    bool share = hit && !animator_.has_state(e);
+    bool overridden = false;
+    std::shared_ptr<const ComputedStyle> self;
+    if (share) {
+        self = hit->style;
+        shared_count_++;
+    } else {
+        self = compute_style(c, parent, cx, wc);
+        /* @starting-style: an element appearing now transitions from its starting style */
+        if (rules_.has_starting_rules() && animator_.appearing(e) && self->get(PropertyId::Display).id != ValueId::None) {
+            CascadedStyle sc;
+            cascade(rules_, e, mc, sc, PseudoElement::None, inline_block, wc, true);
+            animator_.set_starting(e, compute_style(sc, parent, cx, wc));
+        }
+        {
+            const std::vector<Longhand> &ov = animator_.overrides(e, *self, parent, config_.compute, wc);
+            overridden = !ov.empty();
+            if (!ov.empty()) {
+                for (const Longhand &l : ov) {
+                    PropertyId id = logical_to_physical(l.id, wc);
+                    bool found = false;
+                    for (auto &it : c.items)
+                        if (it.first == id) { it.second = &l.value; found = true; break; }
+                    if (!found) c.items.emplace_back(id, &l.value);
+                }
+                self = compute_style(c, parent, cx, wc);
             }
-            self = compute_style(c, parent, cx, wc);
         }
     }
+    if (sibling && !share && !hit && !inline_block && !overridden && shareable(*self))
+        sibling->add(c, self);
     es.style = self;
     if (!root_)
         root_ = self;
@@ -159,8 +219,9 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
         if (!pc.items.empty() || !pc.custom.empty())
             es.pseudo[i] = compute_style(pc, self, cx, wc);
     }
+    ShareSlot kids;
     for (ElementHandle k = dom_.first_child(e); k; k = dom_.next_sibling(k))
-        element(k, self);
+        element(k, self, &kids);
     cq_w_ = saved_w; cq_h_ = saved_h;
 }
 
@@ -203,6 +264,7 @@ void StyleEngine::update(ElementHandle root)
     root_.reset();
     cq_w_ = cq_h_ = -1;
     uses_cq_ = false;
+    shared_count_ = 0;
     element(root, nullptr);
     animator_.end_update();
 }

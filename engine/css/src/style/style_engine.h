@@ -71,7 +71,27 @@ public:
 
 private:
     void rebuild();
-    void element(ElementHandle e, const std::shared_ptr<const ComputedStyle> &parent);
+    /* recent siblings' cascades and styles: an element with the same cascade under the same parent takes
+       the same computed style (style sharing) */
+    struct ShareSlot {
+        struct Entry {
+            CascadedStyle cascaded;
+            std::shared_ptr<const ComputedStyle> style;
+        };
+        static constexpr size_t kSize = 16;
+        std::vector<Entry> entries; /* up to kSize, replaced round-robin */
+        size_t next = 0;
+        const Entry *find(const CascadedStyle &c) const;
+        void add(const CascadedStyle &c, const std::shared_ptr<const ComputedStyle> &style);
+    };
+    void element(ElementHandle e, const std::shared_ptr<const ComputedStyle> &parent, ShareSlot *sibling = nullptr);
+    size_t shared_count_ = 0;
+
+public:
+    /* how many elements took a sibling's style in the last update (for tests and tuning) */
+    size_t shared_count() const { return shared_count_; }
+
+private:
     /* the size an element offers its descendants' container units, if it is a query container */
     void container_extent(ElementHandle e, const ComputedStyle &st, double &w, double &h) const;
     double cq_w_ = -1, cq_h_ = -1; /* for the element being styled */

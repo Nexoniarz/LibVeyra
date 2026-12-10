@@ -58,7 +58,8 @@ validity check (`check_declaration`), so invalid declarations are dropped the wa
 
 Release build, one core:
 
-- Full style pass: about 11 µs per element (20,500 elements, 800 rules).
+- Full style pass: about 8 µs per element (20,500 elements, 800 rules). Siblings whose cascades are identical
+  (same declarations, same parent) share one computed style; each parent remembers its last 16 distinct ones.
 - Layout of 2,000 paragraphs (14,000 lines) with a trivial text measurer: about 30 ms.
 - Subtree restyle (`restyle_subtree`) recomputes only the affected part.
 

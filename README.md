@@ -7,7 +7,7 @@ parser, no script and no renderer of its own: it is a library for browsers, tool
 CSS implementation without taking a whole web engine.
 
 - **C++20, standard library only.** No RTTI, no exceptions, no third-party runtime dependencies.
-- **Fast.** About 11 µs per element for a full style pass (20,500 elements, 800 rules) and about 30 ms to lay
+- **Fast.** About 8 µs per element for a full style pass (20,500 elements, 800 rules) and about 30 ms to lay
   out 14,000 lines of text, on one core.
 - **Embeddable.** A small C++ facade (`veyra::Engine`) and a plain C API (`veyra_c.h`).
 - **Tested.** 17 unit and integration test programs, an ASan/UBSan build option, and a runner for the CSS

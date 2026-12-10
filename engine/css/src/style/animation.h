@@ -52,6 +52,8 @@ public:
                                            const ComputeContext &context, const WritingContext &writing);
 
     bool has_keyframes() const { return !sets_.empty(); }
+    /* animations or transitions are running (or were) on e */
+    bool has_state(ElementHandle e) const { return state_.count(e) != 0; }
 
 private:
     struct Frame {

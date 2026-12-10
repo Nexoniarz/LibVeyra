@@ -55,8 +55,6 @@ Not yet:
 - `@function`; transitions and animations of registered custom properties.
 - A few properties have no value grammar yet: `timeline-trigger` and its longhands, `-webkit-border-image`,
   `-webkit-mask-box-image`, and the experimental `flex-line-count`; declarations of them are dropped.
-- Speed: about 11 µs per element for a full style pass on a 20,000-element test with 800 rules (Release);
-  layout of 14,000 lines takes about 30 ms. No style sharing between siblings yet.
 
 ## Feature notes
 

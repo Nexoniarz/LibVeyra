@@ -174,7 +174,8 @@ int main()
         auto t1 = std::chrono::steady_clock::now();
         double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
         size_t n = e2.styled_count();
-        std::printf("styled %zu elements with %zu rules in %.1f ms (%.2f us/element)\n", n, e2.rules().size(), ms, ms * 1000 / double(n));
+        std::printf("styled %zu elements with %zu rules in %.1f ms (%.2f us/element, %zu shared)\n", n, e2.rules().size(), ms,
+                    ms * 1000 / double(n), e2.shared_count());
         expect("big count", std::to_string(n), "20502");
     }
     std::printf("style engine: %d failed\n", fail);
