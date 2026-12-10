@@ -1288,6 +1288,16 @@ int main()
         near("tab-size: spaces", d.get("t")->lines[0].runs[0].width, 8 + 2 * 8 + 8);
         near("tab-size: a length", d.get("u")->lines[0].runs[0].width, 8 + 20 + 8);
     }
+    {   /* column-fill: balance (default) with a height balances; auto fills the first column first */
+        auto cols = [](const char *fill) {
+            return std::string(BODY0 "<div style=\"columns:2;column-gap:0;width:200px;height:200px;column-fill:") + fill +
+                   "\"><div style=\"height:30px\"></div><div style=\"height:30px\"></div><div id=c style=\"height:30px\"></div><div style=\"height:30px\"></div></div></body>";
+        };
+        Doc b(cols("balance"));
+        near("column-fill: balance with a height", b.get("c")->border.x, 100);
+        Doc a(cols("auto"));
+        near("column-fill: auto fills in order", a.get("c")->border.x, 0);
+    }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,
               "@function --double(--x <length>) returns <length> { result: calc(var(--x) * 2); }"

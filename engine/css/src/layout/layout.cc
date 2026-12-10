@@ -2337,10 +2337,13 @@ struct Layouter {
             return int(starts.size()) + 1;
         };
         double h;
-        if (!std::isnan(explicit_h)) {
+        /* column-fill: balance (the initial value) balances a box with a height too, within that height */
+        bool balance = !is_kw(s.get(P::ColumnFill), V::Auto);
+        if (!std::isnan(explicit_h) && (!balance || columns_for(explicit_h) > n)) {
             h = explicit_h;
         } else {
             double lo = tallest, hi = std::max(total, tallest);
+            if (!std::isnan(explicit_h)) { hi = std::min(hi, explicit_h); lo = std::min(lo, hi); }
             for (int i = 0; i < 40 && hi - lo > 0.01; i++) {
                 double mid = (lo + hi) / 2;
                 /* balancing: the shortest height that fits, and keeps orphans and widows if any height can */
