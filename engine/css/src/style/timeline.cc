@@ -208,12 +208,21 @@ bool timeline_progress(const TimelineContext &cx, ElementHandle e, const Value &
         TimelineBox b;
         if (!cx.source->box_in(r.subject, r.scroller, b)) return false;
         double pos = vert ? b.y : b.x, size = vert ? b.h : b.w;
+        /* an auto inset is the scroller's scroll-padding on that side (scroll-animations-1 4.2.2) */
+        const ComputedStyle *ss = cx.style(r.scroller);
+        auto side = [&](const Value &v, bool start) {
+            if (!is_kw(v, V::Auto)) return length_px(v, port);
+            if (!ss) return 0.0;
+            return length_px(ss->get(vert ? (start ? P::ScrollPaddingTop : P::ScrollPaddingBottom)
+                                          : (start ? P::ScrollPaddingLeft : P::ScrollPaddingRight)), port);
+        };
         double in_start = 0, in_end = 0;
         if (r.inset.kind == ValueKind::List && r.inset.items.size() == 2) {
-            in_start = length_px(r.inset.items[0], port);
-            in_end = length_px(r.inset.items[1], port);
+            in_start = side(r.inset.items[0], true);
+            in_end = side(r.inset.items[1], false);
         } else {
-            in_start = in_end = length_px(r.inset, port);
+            in_start = side(r.inset, true);
+            in_end = side(r.inset, false);
         }
         /* the subject's leading edge reaching the scrollport's end edge, ..., its trailing edge leaving
            the start edge */

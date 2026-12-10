@@ -307,6 +307,19 @@ int main()
         a.at(0);
         if (a.val("v", PropertyId::Width).kind != ValueKind::Keyword) { fail++; std::printf("FAIL view(): before the range, no fill\n"); }
     }
+    {   /* view-timeline-inset: auto takes the scroller's scroll-padding */
+        const char *css = "@keyframes grow { from { width: 100px } to { width: 200px } }"
+                          "#s { overflow: auto; scroll-padding: 50px 0 30px } #v { animation: grow linear; animation-timeline: --v; view-timeline: --v }"
+                          "#v { view-timeline-inset: auto }";
+        Anim a("<body><div id=s><div id=v></div></div></body>", css);
+        FakeScroll src;
+        src.s = a.by_id(a.root, "s");
+        a.styles.set_scroll_source(&src);
+        /* cover runs from 600 - 200 + 30 = 430 to 600 + 100 - 50 = 650 */
+        src.y = 540;
+        a.at(0);
+        near("view-timeline-inset: auto is scroll-padding", a.num("v", PropertyId::Width), 150);
+    }
     {   /* timeline-scope: an ancestor takes a descendant's named timeline to its whole subtree */
         const char *css = "@keyframes grow { from { width: 100px } to { width: 200px } }"
                           "#s { overflow: auto; scroll-timeline: --t } .x { animation: grow linear; animation-timeline: --t }"
