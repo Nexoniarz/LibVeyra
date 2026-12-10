@@ -439,6 +439,7 @@ struct Item {
     bool glue = false;         /* Word: no break opportunity before it (it continues the word before) */
     bool brk = false;          /* Word: may be broken anywhere when it alone is too wide (overflow-wrap) */
     bool hyphen = false;       /* Word: a soft hyphen follows it; a line that breaks there shows a hyphen */
+    bool paints = false;       /* Open: the inline box has a background, border, shadow or outline of its own */
     double shift = 0;          /* vertical-align: how far up the item's baseline sits from the line's */
     uint8_t deco = 0;
     const ComputedStyle *deco_style = nullptr;
@@ -1011,6 +1012,7 @@ struct Layouter {
         shift_stack.push_back((shift_stack.empty() ? 0.0 : shift_stack.back()) + (os ? own_shift(*ps, *os) : 0.0));
         o.shift = shift_stack.back();
         o.group = group_stack.empty() ? 0 : group_stack.back();
+        o.paints = visible_inline(*ps);
         c.items.push_back(o);
         add_text(c, text, *ps, owner);
         shift_stack.pop_back();
@@ -1082,6 +1084,7 @@ struct Layouter {
             else shift_stack.push_back((shift_stack.empty() ? 0.0 : shift_stack.back()) + own_shift(*cs, parent_style));
             o.shift = shift_stack.back();
             o.group = group_stack.empty() ? 0 : group_stack.back();
+            o.paints = visible_inline(*cs);
             c.items.push_back(o);
             generated(c, n, StyledPseudo::Before);
             for (ElementHandle k = host.first_node(n); k; k = host.next_node(k))
@@ -4328,7 +4331,16 @@ struct Layouter {
             };
             /* inline boxes: a fragment per box on this line, from its Open (or the line start) to its Close (or the
                line end); the border box sits around its font's ascent and descent at its baseline */
-            {
+            bool has_inline = false;
+            for (const Item &o : open_inlines) has_inline = has_inline || o.paints;
+            for (size_t k = 0; k < line.size() && !has_inline; k++) has_inline = line[k].item.kind == Item::Open && line[k].item.paints;
+            if (!has_inline) {
+                /* nothing to paint here: just keep track of which boxes stay open */
+                for (Placed &p : line) {
+                    if (p.item.kind == Item::Open) open_inlines.push_back(p.item);
+                    else if (p.item.kind == Item::Close && !open_inlines.empty()) open_inlines.pop_back();
+                }
+            } else {
                 auto fragment = [&](const Item &o, double x0, double x1, bool first, bool last) {
                     const ComputedStyle &st = *o.style;
                     FontMetrics m = metrics(st);
@@ -4341,36 +4353,39 @@ struct Layouter {
                     return f;
                 };
                 double line_x0 = cx + lx + off, line_x1 = cx + lx + off + used;
+                constexpr size_t kNone = SIZE_MAX; /* a box that paints nothing has no fragment */
                 std::vector<std::pair<Item, size_t>> stack; /* open boxes and their fragment's slot */
                 for (const Item &o : open_inlines) {
-                    stack.push_back({ o, lb.inlines.size() });
-                    lb.inlines.push_back(fragment(o, line_x0, line_x0, false, false));
+                    stack.push_back({ o, o.paints ? lb.inlines.size() : kNone });
+                    if (o.paints) lb.inlines.push_back(fragment(o, line_x0, line_x0, false, false));
                 }
                 for (Placed &p : line) {
                     const Item &i = p.item;
                     double px_ = cx + lx + off + p.x;
                     if (i.kind == Item::Open) {
-                        double ml = px(i.style->get(P::MarginLeft), 0);
-                        stack.push_back({ i, lb.inlines.size() });
-                        lb.inlines.push_back(fragment(i, px_ + ml, px_ + ml, true, false));
+                        stack.push_back({ i, i.paints ? lb.inlines.size() : kNone });
+                        if (i.paints) {
+                            double ml = px(i.style->get(P::MarginLeft), 0);
+                            lb.inlines.push_back(fragment(i, px_ + ml, px_ + ml, true, false));
+                        }
                     } else if (i.kind == Item::Close && !stack.empty()) {
-                        double mr = px(i.style->get(P::MarginRight), 0);
-                        InlineFragment &f = lb.inlines[stack.back().second];
-                        f.rect.w = std::max(0.0, px_ + i.width - mr - f.rect.x);
-                        f.last = true;
+                        if (stack.back().second != kNone) {
+                            double mr = px(i.style->get(P::MarginRight), 0);
+                            InlineFragment &f = lb.inlines[stack.back().second];
+                            f.rect.w = std::max(0.0, px_ + i.width - mr - f.rect.x);
+                            f.last = true;
+                        }
                         stack.pop_back();
                     }
                 }
                 open_inlines.clear();
                 for (auto &[o, slot] : stack) { /* continues on the next line */
-                    InlineFragment &f = lb.inlines[slot];
-                    f.rect.w = std::max(0.0, line_x1 - f.rect.x);
+                    if (slot != kNone) {
+                        InlineFragment &f = lb.inlines[slot];
+                        f.rect.w = std::max(0.0, line_x1 - f.rect.x);
+                    }
                     open_inlines.push_back(o);
                 }
-                /* boxes with nothing to show (no background, border or shadow) need no fragment */
-                lb.inlines.erase(std::remove_if(lb.inlines.begin(), lb.inlines.end(), [](const InlineFragment &f) {
-                    return !visible_inline(*f.style);
-                }), lb.inlines.end());
             }
             TextRun *cur = nullptr;
             for (Placed &p : line) {
