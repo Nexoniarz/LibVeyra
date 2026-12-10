@@ -93,6 +93,12 @@ static const Case kCases[] = {
     { "interest-delay", "1s normal", "[interest-delay-start=1s] [interest-delay-end=normal]" },
     { "scroll-timeline", "--a x, --b", "[scroll-timeline-name=--a, --b] [scroll-timeline-axis=x, block]" },
     { "scroll-timeline-axis", "inline, y", "[scroll-timeline-axis=inline, y]" },
+    { "-webkit-border-image", "url(a.png) 10 / 2px stretch", "[-webkit-border-image=url(\"a.png\") 10 fill / 2px stretch]" },
+    { "flex-line-count", "0", "INVALID" },
+    { "animation-timeline", "scroll(root x), view(inline 10px auto), --t", "[animation-timeline=scroll(root x), view(inline 10px auto), --t]" },
+    { "animation-timeline", "scroll(nearest block)", "[animation-timeline=scroll()]" },
+    { "timeline-trigger", "--t view() contain 10% / cover", "[timeline-trigger-name=--t] [timeline-trigger-source=view()] [timeline-trigger-activation-range-start=contain 10%] [timeline-trigger-activation-range-end=contain 100%] [timeline-trigger-active-range-start=cover] [timeline-trigger-active-range-end=cover 100%]" },
+    { "animation-trigger", "--a play pause, none", "[animation-trigger=--a play pause, none]" },
 };
 
 static std::string run(const char *prop, const char *value)

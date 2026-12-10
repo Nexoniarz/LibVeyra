@@ -4,7 +4,8 @@
 the web platform. Most of it needs a browser: JavaScript, a DOM, a renderer to compare reftest screenshots.
 LibVeyra is an engine without those, so it runs the part of WPT that is about **CSS syntax**: the pages under
 `css/*/parsing/` that call `test_valid_value`, `test_invalid_value`, `test_valid_selector` and
-`test_invalid_selector`, plus `css/selectors/`.
+`test_invalid_selector`, plus `css/selectors/` and the parsing pages of `scroll-animations/` (which sits
+outside `css/`).
 
 ```
 scripts/run_wpt.sh            # clones WPT sparsely (about 50 MB) on first use, extracts, builds, runs
@@ -31,11 +32,12 @@ WPT revision `e5b00f715626d61db54ff95327243ca1ab29502a` (2026-12-10):
 
 | | cases | agree |
 |---|---|---|
-| declaration validity (`css/*/parsing`) | 7,722 | 97.0% (7,488) |
+| declaration validity (`css/*/parsing`, `scroll-animations`) | 8,376 | 97.2% (8,142) |
 | selectors (`css/selectors`, `css/*/parsing`) | 445 | 83.6% (372) |
-| **all** | **8,167** | **96.2%** (7,860) |
+| **all** | **8,821** | **96.5%** (8,514) |
 
-Serialization of valid single-longhand values matches in 2,970 of 3,433 cases (87%). Spec directories at 100%: compositing, css-borders, css-cascade, css-color-hdr, css-contain, css-forced-color-adjust,
+Serialization of valid single-longhand values matches in 3,281 of 3,752 cases (87%). Spec directories at 100%:
+scroll-animations (timelines and triggers), compositing, css-borders, css-cascade, css-color-hdr, css-contain, css-forced-color-adjust,
 css-gaps, css-overscroll-behavior, css-paint-api, css-position, css-rhythm, css-scroll-anchoring, css-size-adjust,
 css-text-decor, css-will-change, css-writing-modes, cssom-view and filter-effects; the full table is the output of
 the script.

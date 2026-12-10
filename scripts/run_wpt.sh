@@ -11,8 +11,10 @@ dir=${1:-"$here/build/wpt"}
 [ $# -gt 0 ] && shift
 if [ ! -d "$dir/.git" ]; then
     git clone --depth 1 --filter=blob:none --sparse https://github.com/web-platform-tests/wpt.git "$dir"
-    git -C "$dir" sparse-checkout set --no-cone '/css/*/parsing/' '/css/selectors/' '/css/support/' '/resources/'
+    git -C "$dir" sparse-checkout set --no-cone '/css/*/parsing/' '/css/selectors/' '/css/support/' '/resources/' '/scroll-animations/'
 fi
+# checkouts made before scroll-animations was added
+git -C "$dir" sparse-checkout list | grep -q '^/scroll-animations/$' || git -C "$dir" sparse-checkout add '/scroll-animations/'
 echo "WPT revision: $(git -C "$dir" rev-parse HEAD)"
 cmake -S "$here" -B "$here/build" >/dev/null
 cmake --build "$here/build" --target wpt_parsing -j"$(nproc)" >/dev/null

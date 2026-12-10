@@ -23,7 +23,7 @@ can make it hot.
 | stage | directory | what it does |
 |---|---|---|
 | tokenizer, parser | `src/parser` | CSS Syntax Level 3 tokens and rules (style, `@media`, `@supports`, `@layer`, `@container`, `@keyframes`, `@font-face`, `@import`, nesting). Error recovery as the spec says. |
-| value grammars | `src/values` | One grammar per property (about 640 of the 649 known properties), shorthand expansion, math functions (`calc()`, `min()`, trigonometry...), colors (all CSS Color 4/5 spaces, `color-mix()`, relative colors), gradients, shapes. `parse_declaration` is the entry point. |
+| value grammars | `src/values` | One grammar per property (every known property but `page-orientation`, an `@page` descriptor), shorthand expansion, math functions (`calc()`, `min()`, trigonometry...), colors (all CSS Color 4/5 spaces, `color-mix()`, relative colors), gradients, shapes. `parse_declaration` is the entry point. |
 | properties, keywords | `src/properties`, `src/values/keywords.gen.*` | Generated from Blink's property list and the W3C data by `scripts/gen_*.py`. |
 | selectors | `src/selectors` | Selectors Level 4 parsing, specificity, serialization and right-to-left matching, including `:is/:where/:not/:has`, `:nth-*(of S)`, `&`, `::part()`, `::slotted()`, `:host()`. |
 | cascade | `src/cascade` | Origins, `!important`, `@layer`, nesting, custom properties with `var()` substitution, logical-to-physical mapping. The `RuleSet` indexes rules by id, class, tag and pseudo-element. |

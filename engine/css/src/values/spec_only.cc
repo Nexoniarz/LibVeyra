@@ -596,6 +596,270 @@ bool timeline_shorthand(PropertyId id, Stream &s, const Context &ctx, std::vecto
 
 } // namespace
 
+
+/* ---- ported from Blink (third_party/blink/renderer/core/css/properties/css_parsing_utils.cc,
+   longhands_custom.cc, shorthands_custom.cc; Copyright The Chromium Authors, BSD-style license):
+   timeline-trigger, flex-line-count, -webkit-border-image ---- */
+
+/* <single-animation-timeline>: auto | none | <dashed-ident> | scroll(<scroller>? <axis>?) | view(<axis>? <inset>?)
+   (ConsumeAnimationTimeline, ConsumeScrollFunction, ConsumeViewFunction); default arguments are dropped */
+Maybe single_timeline(Stream &s, const Context &ctx)
+{
+    if (Maybe k = consume_ident_of(s, V::None, V::Auto))
+        return k;
+    if (Maybe d = consume_dashed_ident(s))
+        return d;
+    V fn = s.peek_function();
+    if (fn != V::Scroll && fn != V::View)
+        return std::nullopt;
+    size_t at = s.save();
+    Stream in = s.block();
+    in.consume_ws();
+    Maybe first, second; /* scroll: scroller, axis; view: axis, inset */
+    while (!in.at_end()) {
+        if (fn == V::Scroll && !first && (first = consume_ident_of(in, V::Root, V::Nearest, V::Self))) { in.consume_ws(); continue; }
+        if (!(fn == V::Scroll ? second : first)) {
+            Maybe ax = consume_ident_of(in, V::Block, V::Inline, V::X, V::Y);
+            if (ax) { (fn == V::Scroll ? second : first) = ax; in.consume_ws(); continue; }
+        }
+        if (fn == V::View && !second) {
+            auto side = [&](Stream &t) -> Maybe {
+                if (Maybe k = consume_ident_of(t, V::Auto)) return k;
+                return consume_length_or_percent(t, ctx, ValueRange::All);
+            };
+            if (Maybe a = side(in)) {
+                in.consume_ws();
+                size_t b = in.save();
+                Maybe e = side(in);
+                if (!e) in.restore(b);
+                in.consume_ws();
+                second = e && serialize(*e) != serialize(*a) ? Value::list(ValueKind::List, { std::move(*a), std::move(*e) }) : std::move(*a);
+                continue;
+            }
+        }
+        s.restore(at);
+        return std::nullopt;
+    }
+    s.consume_ws();
+    Value f;
+    f.kind = ValueKind::Function;
+    f.id = fn;
+    if (fn == V::Scroll) {
+        if (first && !first->is(V::Nearest)) f.items.push_back(std::move(*first));
+        if (second && !second->is(V::Block)) f.items.push_back(std::move(*second));
+    } else {
+        if (first && !first->is(V::Block)) f.items.push_back(std::move(*first));
+        if (second && !second->is(V::Auto)) f.items.push_back(std::move(*second));
+    }
+    if (f.items.size() > 1) { /* space-separated arguments */
+        Value both = Value::list(ValueKind::List, std::move(f.items));
+        f.items.clear();
+        f.items.push_back(std::move(both));
+    }
+    return f;
+}
+
+/* [ none | <dashed-ident> ]# : scroll-timeline-name, view-timeline-name, timeline-trigger-name */
+Maybe timeline_names(Stream &s)
+{
+    return comma_separated(s, [](Stream &t) -> Maybe {
+        if (Maybe k = consume_ident_of(t, V::None)) return k;
+        return consume_dashed_ident(t);
+    });
+}
+
+/* none | all | <dashed-ident>#: timeline-scope, trigger-scope */
+Maybe scope_names(Stream &s)
+{
+    if (Maybe k = consume_ident_of(s, V::None, V::All))
+        return k;
+    return comma_separated(s, [](Stream &t) { return consume_dashed_ident(t); });
+}
+
+/* [ [ auto | <length-percentage> ]{1,2} ]# (ConsumeSingleTimelineInset); equal sides serialize once */
+Maybe timeline_insets(Stream &s, const Context &ctx)
+{
+    return comma_separated(s, [&](Stream &t) -> Maybe {
+        auto side = [&](Stream &u) -> Maybe {
+            if (Maybe k = consume_ident_of(u, V::Auto)) return k;
+            return consume_length_or_percent(u, ctx, ValueRange::All);
+        };
+        Maybe a = side(t);
+        if (!a) return std::nullopt;
+        t.consume_ws();
+        size_t at = t.save();
+        Maybe b = side(t);
+        if (!b) { t.restore(at); return a; }
+        if (serialize(*a) == serialize(*b)) return a;
+        return Value::list(ValueKind::List, { std::move(*a), std::move(*b) });
+    });
+}
+
+/* animation-trigger: [ none | <dashed-ident> <behavior> <behavior>? ]# (ConsumeSingleAnimationTriggerAttachment) */
+Maybe animation_triggers(Stream &s)
+{
+    return comma_separated(s, [](Stream &t) -> Maybe {
+        if (Maybe k = consume_ident_of(t, V::None)) return k;
+        Maybe name = consume_dashed_ident(t);
+        if (!name) return std::nullopt;
+        auto behavior = [](Stream &u) {
+            return consume_ident_of(u, V::Play, V::Pause, V::Reset, V::PlayOnce, V::PlayForwards, V::PlayBackwards, V::Replay, V::None);
+        };
+        t.consume_ws();
+        Maybe enter = behavior(t);
+        if (!enter) return std::nullopt;
+        t.consume_ws();
+        std::vector<Value> items{ std::move(*name), std::move(*enter) };
+        if (Maybe exit = behavior(t)) items.push_back(std::move(*exit));
+        return Value::list(ValueKind::List, std::move(items));
+    });
+}
+
+/* one <timeline-range-name>? <length-percentage>? offset (ConsumeAnimationRange), or auto when allowed */
+Maybe trigger_range(Stream &s, const Context &ctx, bool allow_auto)
+{
+    if (allow_auto)
+        if (Maybe k = consume_ident_of(s, V::Auto)) return k;
+    LocalContext local;
+    size_t at = s.save();
+    Maybe v = parse_longhand(P::AnimationRangeStart, s, ctx, local);
+    if (!v) s.restore(at);
+    return v;
+}
+
+/* the range end a lone named start implies: `contain 0%` ends at `contain 100%` (GetImpliedRangeEnd) */
+Value implied_range_end(const Value *start, V fallback)
+{
+    const Value *name = !start ? nullptr
+                        : start->kind == ValueKind::Keyword && start->id != V::Normal && start->id != V::Auto ? start
+                        : (start->kind == ValueKind::List && !start->items.empty() && start->items[0].kind == ValueKind::Keyword ? &start->items[0] : nullptr);
+    if (name)
+        return Value::list(ValueKind::List, { Value::keyword(name->id), Value::numeric(100, Unit::Percentage) });
+    return Value::keyword(fallback);
+}
+
+/* <'timeline-trigger-*-range-start'>: a comma-separated list of offsets */
+Maybe trigger_range_list(Stream &s, const Context &ctx, bool allow_auto)
+{
+    std::vector<Value> items;
+    do {
+        Maybe v = trigger_range(s, ctx, allow_auto);
+        if (!v) return std::nullopt;
+        items.push_back(std::move(*v));
+    } while (consume_comma(s));
+    return Value::list(ValueKind::CommaList, std::move(items));
+}
+
+/* timeline-trigger-activation-range, -active-range: [ <start> <end>? ]# (ParseAnimationRangeShorthand) */
+bool trigger_range_pair(PropertyId id, Stream &s, const Context &ctx, std::vector<Longhand> &out)
+{
+    bool active = id == P::TimelineTriggerActiveRange;
+    std::vector<Value> starts, ends;
+    do {
+        Maybe a = trigger_range(s, ctx, active);
+        if (!a) return false;
+        Maybe b = trigger_range(s, ctx, active);
+        if (!b) b = implied_range_end(&*a, active ? V::Auto : V::Normal);
+        starts.push_back(std::move(*a));
+        ends.push_back(std::move(*b));
+    } while (consume_comma(s));
+    if (!s.at_end()) return false;
+    add_longhand(out, active ? P::TimelineTriggerActiveRangeStart : P::TimelineTriggerActivationRangeStart, id,
+                 Value::list(ValueKind::CommaList, std::move(starts)));
+    add_longhand(out, active ? P::TimelineTriggerActiveRangeEnd : P::TimelineTriggerActivationRangeEnd, id,
+                 Value::list(ValueKind::CommaList, std::move(ends)));
+    return true;
+}
+
+/* timeline-trigger: [ <name> <source>? <activation-range>? [ / <active-range> ]? ]# (ConsumeTimelineTriggerShorthand) */
+bool timeline_trigger(PropertyId id, Stream &s, const Context &ctx, std::vector<Longhand> &out)
+{
+    std::vector<Value> lists[6];
+    LocalContext local;
+    do {
+        Maybe name = consume_ident_of(s, V::None);
+        if (!name) name = consume_dashed_ident(s);
+        Maybe source;
+        {
+            size_t at = s.save();
+            if (!s.at_end() && s.peek().type != TokenType::Comma)
+                source = single_timeline(s, ctx);
+            if (!source) s.restore(at);
+        }
+        Maybe a0 = trigger_range(s, ctx, false), a1 = a0 ? trigger_range(s, ctx, false) : Maybe();
+        Maybe e0, e1;
+        if (consume_slash(s)) {
+            e0 = trigger_range(s, ctx, true);
+            if (!e0) return false;
+            e1 = trigger_range(s, ctx, true);
+        }
+        if (!name && !source && !a0) return false;
+        lists[0].push_back(name ? std::move(*name) : Value::keyword(V::None));
+        lists[1].push_back(source ? std::move(*source) : Value::keyword(V::Auto));
+        lists[3].push_back(a1 ? std::move(*a1) : implied_range_end(a0 ? &*a0 : nullptr, V::Normal));
+        lists[2].push_back(a0 ? std::move(*a0) : Value::keyword(V::Normal));
+        lists[5].push_back(e1 ? std::move(*e1) : implied_range_end(e0 ? &*e0 : nullptr, V::Auto));
+        lists[4].push_back(e0 ? std::move(*e0) : Value::keyword(V::Auto));
+    } while (consume_comma(s));
+    if (!s.at_end()) return false;
+    static const PropertyId ids[6] = { P::TimelineTriggerName, P::TimelineTriggerSource, P::TimelineTriggerActivationRangeStart,
+                                       P::TimelineTriggerActivationRangeEnd, P::TimelineTriggerActiveRangeStart, P::TimelineTriggerActiveRangeEnd };
+    for (int i = 0; i < 6; i++) add_longhand(out, ids[i], id, Value::list(ValueKind::CommaList, std::move(lists[i])));
+    return true;
+}
+
+/* <source> || <slice> [ / <width>? [ / <outset> ]? ]? || <repeat>, each part only if given
+   (ConsumeBorderImageComponents) */
+bool border_image_parts(Stream &s, const Context &ctx, Maybe (&v)[5])
+{
+    LocalContext local;
+    while (!s.at_end()) {
+        size_t at = s.save();
+        if (!v[0] && (v[0] = parse_longhand(P::BorderImageSource, s, ctx, local))) continue;
+        s.restore(at);
+        if (!v[4] && (v[4] = parse_longhand(P::BorderImageRepeat, s, ctx, local))) continue;
+        s.restore(at);
+        if (!v[1] && (v[1] = parse_longhand(P::BorderImageSlice, s, ctx, local))) {
+            if (consume_slash(s)) {
+                v[2] = parse_longhand(P::BorderImageWidth, s, ctx, local);
+                if (consume_slash(s)) {
+                    if (!(v[3] = parse_longhand(P::BorderImageOutset, s, ctx, local))) return false;
+                } else if (!v[2]) {
+                    return false;
+                }
+            }
+            continue;
+        }
+        return false;
+    }
+    return v[0] || v[1] || v[4];
+}
+
+/* -webkit-border-image: the border-image grammar as one value, where a slice implies fill
+   (ConsumeWebkitBorderImage, DefaultFill::kFill) */
+Maybe webkit_border_image(Stream &s, const Context &ctx)
+{
+    Maybe v[5];
+    if (!border_image_parts(s, ctx, v)) return std::nullopt;
+    if (v[0] && !v[1] && !v[4] && v[0]->is(V::None)) return v[0];
+    std::vector<Value> items;
+    if (v[0]) items.push_back(*v[0]);
+    if (v[1] || v[2] || v[3]) {
+        Value slice = v[1] ? *v[1] : Value::numeric(100, Unit::Percentage);
+        bool fill = false;
+        if (slice.kind == ValueKind::List) for (const Value &i : slice.items) fill |= i.is(V::Fill);
+        if (!fill) slice = slice.kind == ValueKind::List ? slice : Value::list(ValueKind::List, { slice });
+        if (!fill) slice.items.push_back(Value::keyword(V::Fill));
+        std::vector<Value> sl{ std::move(slice) };
+        if (v[2] || v[3]) sl.push_back(v[2] ? *v[2] : Value::numeric(1, Unit::Number));
+        if (v[3]) sl.push_back(*v[3]);
+        items.push_back(sl.size() == 1 ? std::move(sl[0]) : Value::list(ValueKind::SlashList, std::move(sl)));
+    }
+    if (v[4]) items.push_back(*v[4]);
+    if (items.empty()) return std::nullopt;
+    return items.size() == 1 ? items[0] : Value::list(ValueKind::List, std::move(items));
+}
+
 Maybe spec_only_longhand(PropertyId id, Stream &s, const Context &ctx, bool &ported)
 {
     switch (id) {
@@ -622,6 +886,16 @@ Maybe spec_only_longhand(PropertyId id, Stream &s, const Context &ctx, bool &por
         if (Maybe k = consume_ident_of(s, V::Normal)) return k;
         return consume_time(s, ctx, ValueRange::NonNegative);
     case P::ReadingOrder: return consume_integer(s, ctx);
+    case P::FlexLineCount: return consume_integer(s, ctx, 1);
+    case P::ScrollTimelineName: case P::ViewTimelineName: case P::TimelineTriggerName: return timeline_names(s);
+    case P::TimelineScope: case P::TriggerScope: return scope_names(s);
+    case P::ViewTimelineInset: return timeline_insets(s, ctx);
+    case P::AnimationTrigger: return animation_triggers(s);
+    case P::AnimationTimeline: case P::TimelineTriggerSource:
+        return comma_separated(s, [&](Stream &t) { return single_timeline(t, ctx); });
+    case P::TimelineTriggerActivationRangeStart: case P::TimelineTriggerActivationRangeEnd: return trigger_range_list(s, ctx, false);
+    case P::TimelineTriggerActiveRangeStart: case P::TimelineTriggerActiveRangeEnd: return trigger_range_list(s, ctx, true);
+    case P::WebkitBorderImage: return webkit_border_image(s, ctx);
     case P::WebkitWritingMode: return consume_ident_of(s, V::HorizontalTb, V::VerticalRl, V::VerticalLr);
     case P::WebkitMaskBoxImageSlice: case P::WebkitMaskBoxImageOutset: {
         LocalContext local;
@@ -795,6 +1069,20 @@ bool spec_only_shorthand(PropertyId id, Stream &s, const Context &ctx, std::vect
         return true;
     }
     case P::ScrollTimeline: case P::ViewTimeline: return timeline_shorthand(id, s, ctx, out);
+    case P::TimelineTrigger: return timeline_trigger(id, s, ctx, out);
+    case P::TimelineTriggerActivationRange: case P::TimelineTriggerActiveRange: return trigger_range_pair(id, s, ctx, out);
+    case P::WebkitMaskBoxImage: {
+        /* the border-image grammar onto the -webkit-mask-box-image-* longhands */
+        Maybe v[5];
+        if (!border_image_parts(s, ctx, v)) return false;
+        static const PropertyId to[5] = { P::WebkitMaskBoxImageSource, P::WebkitMaskBoxImageSlice, P::WebkitMaskBoxImageWidth,
+                                          P::WebkitMaskBoxImageOutset, P::WebkitMaskBoxImageRepeat };
+        /* the unset parts take their initial values (the mask box image's: slice 0, width auto) */
+        Value def[5] = { Value::keyword(V::None), Value::numeric(0, Unit::Number), Value::keyword(V::Auto),
+                         Value::numeric(0, Unit::Number), Value::keyword(V::Stretch) };
+        for (int i = 0; i < 5; i++) add_longhand(out, to[i], id, v[i] ? std::move(*v[i]) : def[i]);
+        return true;
+    }
     case P::CornerShape: case P::CornerTopShape: case P::CornerRightShape: case P::CornerBottomShape: case P::CornerLeftShape:
     case P::CornerBlockStartShape: case P::CornerBlockEndShape: case P::CornerInlineStartShape: case P::CornerInlineEndShape:
         return corner_shapes(id, s, ctx, out);

@@ -53,8 +53,6 @@ Not yet:
 - Multi-column: spanners nested below the container's children; `widows`/`orphans` only count a paragraph's own lines (not lines of nested inline-blocks). Page media (`@page`).
 - `preserve-3d`: intersecting planes are not split, and depth is sorted per level, not across nested 3D contexts; scroll/view timelines.
 - Transitions and animations of registered custom properties; `@media`/`@supports` inside an `@function` body (their declarations are ignored).
-- A few properties have no value grammar yet: `timeline-trigger` and its longhands, `-webkit-border-image`,
-  `-webkit-mask-box-image`, and the experimental `flex-line-count`; declarations of them are dropped.
 
 ## Feature notes
 

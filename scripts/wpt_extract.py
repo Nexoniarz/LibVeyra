@@ -44,10 +44,14 @@ def main():
     root, out = sys.argv[1], sys.argv[2]
     skipped = total = 0
     with open(out, 'w') as f:
-        for d, _, files in os.walk(os.path.join(root, 'css')):
-            if '/parsing' not in d + '/' and not d.endswith('/css/selectors'): continue
+        walk = [w for top in ('css', 'scroll-animations') for w in os.walk(os.path.join(root, top))]
+        for d, _, files in walk:
+            # scroll-animations keeps some parsing pages beside other tests (css/animation-timeline-parsing.html)
+            loose = '/scroll-animations/' in d + '/'
+            if '/parsing' not in d + '/' and not d.endswith('/css/selectors') and not loose: continue
             for n in sorted(files):
                 if not n.endswith(('.html', '.htm')): continue
+                if loose and '/parsing' not in d + '/' and 'parsing' not in n: continue
                 p = os.path.join(d, n)
                 s = open(p, encoding='utf-8', errors='replace').read()
                 for m in CALL.finditer(s):
