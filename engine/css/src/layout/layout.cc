@@ -2199,6 +2199,8 @@ struct Layouter {
 
     /* children laid out by block_children: only these, when set (a multi-column segment) */
     const std::vector<ElementHandle> *block_subset = nullptr;
+    /* in a column set cut by nested spanners: which children of a cut block belong to it */
+    const std::unordered_map<ElementHandle, std::vector<ElementHandle>> *partial = nullptr;
 
     static bool is_spanner(const ComputedStyle &cs)
     {
@@ -2223,32 +2225,72 @@ struct Layouter {
         n = std::max(1, n);
         double colw = std::max(0.0, (cw - (n - 1) * gap) / n);
 
-        /* column-span: all splits the content into column sets with the spanners between them */
-        std::vector<ElementHandle> nodes;
-        bool spanners = false;
-        each_node(el, [&](ElementHandle k) {
-            nodes.push_back(k);
-            if (!host.is_text(k)) if (const ComputedStyle *ks = style_of(k); ks && is_spanner(*ks)) spanners = true;
-        });
-        if (!spanners || !has_block_child(el)) return column_set(b, el, s, cx, cw, flow, explicit_h, n, colw, gap, nullptr);
+        /* column-span: all splits the content into column sets with the spanners between them. A spanner may sit
+           deeper, in blocks that do not start a formatting context of their own: those blocks are cut, each piece
+           holding the children on its side of the spanner (their borders and padding repeat on each piece). */
+        struct Segment {
+            ElementHandle spanner = nullptr;
+            std::vector<ElementHandle> top;
+            std::unordered_map<ElementHandle, std::vector<ElementHandle>> part;
+        };
+        std::function<bool(ElementHandle)> holds_spanner = [&](ElementHandle k) {
+            if (host.is_text(k)) return false;
+            const ComputedStyle *ks = style_of(k);
+            if (!ks || display_of(*ks) != Disp::Block || out_of_flow(*ks) || float_side(*ks) || establishes_bfc(*ks)) return false;
+            bool found = false;
+            each_node(k, [&](ElementHandle c) {
+                if (found || host.is_text(c)) return;
+                const ComputedStyle *cs = style_of(c);
+                if (cs && (is_spanner(*cs) || holds_spanner(c))) found = true;
+            });
+            return found;
+        };
+        std::vector<Segment> segs(1);
+        std::vector<ElementHandle> path; /* the cut blocks around the current position */
+        auto place = [&](ElementHandle node) {
+            Segment &sg = segs.back();
+            for (size_t d = 0; d <= path.size(); d++) {
+                std::vector<ElementHandle> &list = d == 0 ? sg.top : sg.part[path[d - 1]];
+                ElementHandle item = d < path.size() ? path[d] : node;
+                if (d == path.size() || list.empty() || list.back() != item) list.push_back(item);
+            }
+        };
+        std::function<void(ElementHandle)> walk = [&](ElementHandle parent) {
+            each_node(parent, [&](ElementHandle k) {
+                const ComputedStyle *ks = host.is_text(k) ? nullptr : style_of(k);
+                if (ks && is_spanner(*ks)) {
+                    Segment sp;
+                    sp.spanner = k;
+                    segs.push_back(std::move(sp));
+                    segs.emplace_back();
+                    return;
+                }
+                if (ks && holds_spanner(k)) {
+                    path.push_back(k);
+                    walk(k);
+                    path.pop_back();
+                    return;
+                }
+                place(k);
+            });
+        };
+        walk(el);
+        if (segs.size() == 1) return column_set(b, el, s, cx, cw, flow, explicit_h, n, colw, gap, nullptr);
 
         bool had = false;
-        std::vector<ElementHandle> run;
-        auto flush = [&] {
-            if (run.empty()) return;
-            had = column_set(b, el, s, cx, cw, flow, kNaN, n, colw, gap, &run) || had;
-            run.clear();
-        };
-        for (ElementHandle k : nodes) {
-            const ComputedStyle *ks = host.is_text(k) ? nullptr : style_of(k);
-            if (!ks || !is_spanner(*ks)) { run.push_back(k); continue; }
-            flush();
-            auto child = std::make_unique<LayoutBox>();
-            block(*child, k, *ks, cw, kNaN, cx, flow, true, false, false);
-            b.children.push_back(std::move(child));
-            had = true;
+        for (Segment &sg : segs) {
+            if (sg.spanner) {
+                auto child = std::make_unique<LayoutBox>();
+                block(*child, sg.spanner, *style_of(sg.spanner), cw, kNaN, cx, flow, true, false, false);
+                b.children.push_back(std::move(child));
+                had = true;
+                continue;
+            }
+            if (sg.top.empty()) continue;
+            partial = &sg.part;
+            had = column_set(b, el, s, cx, cw, flow, kNaN, n, colw, gap, &sg.top) || had;
+            partial = nullptr;
         }
-        flush();
         flow.resolve();
         return had;
     }
@@ -2374,6 +2416,8 @@ struct Layouter {
         std::vector<ElementHandle> run;
         bool any = false;
         const std::vector<ElementHandle> *subset = block_subset;
+        if (!subset && partial)
+            if (auto it = partial->find(el); it != partial->end()) subset = &it->second;
         /* ::before and ::after (not for a column set's slice of the children) */
         const ComputedStyle *pb = subset ? nullptr : pseudo_of(el, StyledPseudo::Before);
         const ComputedStyle *pa = subset ? nullptr : pseudo_of(el, StyledPseudo::After);

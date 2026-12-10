@@ -1376,6 +1376,20 @@ int main()
         LayoutBox *h = d.get("h");
         check("a line breaks after a hyphen", h->lines.size() == 2 && line_text(h->lines[0]) == "foo-" && line_text(h->lines[1]) == "bar");
     }
+    {   /* a spanner nested in a section of the multi-column box: the section is cut around it */
+        Doc d(BODY0 "<div style=\"columns:2;column-gap:0;width:200px\"><section>"
+                    "<div id=p1 style=\"height:40px\"></div><div id=p2 style=\"height:40px\"></div>"
+                    "<h2 id=h style=\"column-span:all;height:20px;margin:0\"></h2>"
+                    "<div id=p3 style=\"height:40px\"></div></section></div></body>");
+        near("nested spanner: before it, balanced columns", d.get("p2")->border.x, 100);
+        near("nested spanner: across all columns", d.get("h")->border.w, 200);
+        near("nested spanner: below the first set", d.get("h")->border.y, 40);
+        near("nested spanner: content after it", d.get("p3")->border.y, 60);
+        near("nested spanner: after it, at the start", d.get("p3")->border.x, 0);
+        Doc e(BODY0 "<div style=\"columns:2;column-gap:0;width:200px\"><section style=\"overflow:hidden\">"
+                    "<div style=\"height:40px\"></div><h2 id=h style=\"column-span:all;height:20px;margin:0\"></h2></section></div></body>");
+        near("a spanner inside its own formatting context does not span", e.get("h")->border.w, 100);
+    }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,
               "@function --double(--x <length>) returns <length> { result: calc(var(--x) * 2); }"
