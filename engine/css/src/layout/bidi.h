@@ -1,7 +1,8 @@
-/* Unicode bidirectional ordering (UAX #9), the parts a line of CSS text needs: character
-   classes, implicit level resolution (rules W1-W7, N1-N2, I1-I2) and visual reordering (L2).
-   Explicit embeddings and isolates are not resolved by the algorithm here: layout maps
-   unicode-bidi and direction onto the base level and per-item overrides instead. */
+/* Unicode bidirectional ordering (UAX #9): character classes, explicit levels (X1-X10: embeddings,
+   overrides and isolates, with isolating run sequences), implicit resolution (W1-W7, N1-N2, I1-I2) and
+   visual reordering (L2). Layout maps unicode-bidi on inline boxes onto the matching explicit classes
+   (isolate -> LRI/RLI ... PDI, embed -> LRE/RLE ... PDF, bidi-override -> LRO/RLO ... PDF,
+   plaintext -> FSI ... PDI). Not done: bracket pairs (N0). */
 #pragma once
 
 #include <cstdint>
@@ -9,12 +10,12 @@
 
 namespace veyra::css {
 
-enum class BidiClass : uint8_t { L, R, AL, EN, AN, ES, ET, CS, WS, ON, NSM, B };
+enum class BidiClass : uint8_t { L, R, AL, EN, AN, ES, ET, CS, WS, ON, NSM, B, BN, LRE, RLE, LRO, RLO, PDF, LRI, RLI, FSI, PDI };
 
 BidiClass bidi_class(uint32_t cp);
 
 /* Resolves embedding levels for one paragraph (or line) of classes at the given base level (0 ltr, 1 rtl).
-   `force` >= 0 overrides every level (unicode-bidi: bidi-override). */
+   Explicit formatting classes (and BN) get the level of the character before them. */
 std::vector<uint8_t> bidi_levels(const std::vector<BidiClass> &classes, uint8_t base);
 
 /* L2: the visual order of items given their levels: result[i] is the logical index shown i-th from the left. */

@@ -4230,55 +4230,98 @@ struct Layouter {
     struct Placed { Item item; double x; };
 
     /* UAX #9 on one line: resolve each item's level and put the items in visual order (L2) */
-    void reorder_bidi(std::vector<Placed> &line, bool para_rtl)
+    /* unicode-bidi of an inline box as the explicit bidi classes its start and end stand for */
+    static void bidi_controls(const ComputedStyle &st, bool open, std::vector<BidiClass> &out)
+    {
+        const Value &ub = st.get(P::UnicodeBidi);
+        if (ub.kind != ValueKind::Keyword) return;
+        bool rtl = is_kw(st.get(P::Direction), V::Rtl);
+        switch (ub.id) {
+        case V::Isolate: out.push_back(open ? (rtl ? BidiClass::RLI : BidiClass::LRI) : BidiClass::PDI); break;
+        case V::Embed: out.push_back(open ? (rtl ? BidiClass::RLE : BidiClass::LRE) : BidiClass::PDF); break;
+        case V::BidiOverride: out.push_back(open ? (rtl ? BidiClass::RLO : BidiClass::LRO) : BidiClass::PDF); break;
+        case V::IsolateOverride:
+            if (open) { out.push_back(rtl ? BidiClass::RLI : BidiClass::LRI); out.push_back(rtl ? BidiClass::RLO : BidiClass::LRO); }
+            else { out.push_back(BidiClass::PDF); out.push_back(BidiClass::PDI); }
+            break;
+        case V::Plaintext: out.push_back(open ? BidiClass::FSI : BidiClass::PDI); break;
+        default: break;
+        }
+    }
+
+    /* `carried`: inline boxes open since an earlier line (their start's controls lead this line) */
+    void reorder_bidi(std::vector<Placed> &line, bool para_rtl, const std::vector<Item> &carried)
     {
         bool any = para_rtl;
+        for (const Item &o : carried) if (o.style && !is_kw(o.style->get(P::UnicodeBidi), V::Normal)) any = true;
         for (const Placed &p : line) {
+            if (p.item.kind == Item::Open && p.item.style && !is_kw(p.item.style->get(P::UnicodeBidi), V::Normal)) any = true;
             if (p.item.kind != Item::Word) continue;
             std::vector<std::pair<size_t, uint32_t>> cps;
             code_points(p.item.text, cps);
-            for (auto &c : cps) if (bidi_is_rtl_char(c.second)) { any = true; break; }
+            for (auto &c : cps) if (bidi_is_rtl_char(c.second) || (c.second >= 0x202A && c.second <= 0x202E) || (c.second >= 0x2066 && c.second <= 0x2069)) { any = true; break; }
             if (any) break;
         }
-        for (const Placed &p : line)
-            if (p.item.style && is_kw(p.item.style->get(P::UnicodeBidi), V::BidiOverride)) any = true;
         if (!any || line.empty()) return;
         std::vector<BidiClass> classes;
         std::vector<size_t> first(line.size()), count(line.size());
+        std::vector<std::vector<std::pair<size_t, uint32_t>>> word_cps(line.size());
         bool plaintext = false;
         BidiClass seen = BidiClass::ON;
+        for (const Item &o : carried) if (o.style) bidi_controls(*o.style, true, classes);
         for (size_t k = 0; k < line.size(); k++) {
             const Item &it = line[k].item;
             first[k] = classes.size();
             if (it.kind == Item::Word) {
-                std::vector<std::pair<size_t, uint32_t>> cps;
-                code_points(it.text, cps);
-                bool over = it.style && (is_kw(it.style->get(P::UnicodeBidi), V::BidiOverride) || is_kw(it.style->get(P::UnicodeBidi), V::IsolateOverride));
-                bool orl = it.style && is_kw(it.style->get(P::Direction), V::Rtl);
-                for (auto &c : cps) {
-                    BidiClass bc = over ? (orl ? BidiClass::R : BidiClass::L) : bidi_class(c.second);
+                code_points(it.text, word_cps[k]);
+                for (auto &c : word_cps[k]) {
+                    BidiClass bc = bidi_class(c.second);
                     if (seen == BidiClass::ON && (bc == BidiClass::L || bc == BidiClass::R || bc == BidiClass::AL)) seen = bc;
                     classes.push_back(bc);
                 }
                 if (it.style && is_kw(it.style->get(P::UnicodeBidi), V::Plaintext)) plaintext = true;
             } else if (it.kind == Item::Space) classes.push_back(BidiClass::WS);
-            else classes.push_back(BidiClass::ON);
+            else if ((it.kind == Item::Open || it.kind == Item::Close) && it.style) {
+                bidi_controls(*it.style, it.kind == Item::Open, classes);
+                if (classes.size() == first[k]) classes.push_back(BidiClass::BN);
+            } else classes.push_back(BidiClass::ON);
             count[k] = classes.size() - first[k];
         }
         uint8_t base = para_rtl ? 1 : 0;
         if (plaintext && seen != BidiClass::ON) base = seen == BidiClass::L ? 0 : 1;
         std::vector<uint8_t> lv = bidi_levels(classes, base);
-        std::vector<uint8_t> item_level(line.size(), base);
+        /* a word whose characters resolve to different levels splits there (an isolate or a direction change
+           inside a word) */
+        std::vector<Placed> split;
+        std::vector<uint8_t> item_level;
+        split.reserve(line.size());
         for (size_t k = 0; k < line.size(); k++) {
-            if (count[k] == 0) continue;
-            size_t pick = first[k];
-            for (size_t j = first[k]; j < first[k] + count[k]; j++) {
-                BidiClass c = classes[j];
-                if (c == BidiClass::L || c == BidiClass::R || c == BidiClass::AL || c == BidiClass::EN || c == BidiClass::AN) { pick = j; break; }
+            Placed &p = line[k];
+            if (count[k] == 0) { split.push_back(p); item_level.push_back(base); continue; }
+            if (p.item.kind != Item::Word) {
+                split.push_back(p);
+                item_level.push_back(lv[first[k]]);
+                split.back().item.level = item_level.back();
+                continue;
             }
-            item_level[k] = lv[pick];
-            line[k].item.level = lv[pick];
+            const auto &cps = word_cps[k];
+            size_t piece = 0;
+            for (size_t j = 1; j <= cps.size(); j++) {
+                if (j < cps.size() && lv[first[k] + j] == lv[first[k] + piece]) continue;
+                size_t b0 = cps[piece].first, b1 = j < cps.size() ? cps[j].first : p.item.text.size();
+                Placed q = p;
+                if (piece != 0 || j != cps.size()) {
+                    q.item.text = p.item.text.substr(b0, b1 - b0);
+                    q.item.width = host.measure_text(q.item.text, *p.item.style);
+                    if (piece) q.item.glue = true;
+                }
+                q.item.level = lv[first[k] + piece];
+                split.push_back(std::move(q));
+                item_level.push_back(lv[first[k] + piece]);
+                piece = j;
+            }
         }
+        line = std::move(split);
         std::vector<size_t> order = bidi_visual_order(item_level);
         std::vector<Placed> out;
         out.reserve(line.size());
@@ -4409,7 +4452,7 @@ struct Layouter {
                     double need = ge[k].a + ge[k].b;
                     if (need > above + below) { if (pass == 1) below = need - above; else above = need - below; }
                 }
-            reorder_bidi(line, rtl);
+            reorder_bidi(line, rtl, open_inlines);
             flow.resolve();
             double used = x;
             double a = soft_break ? align : align_last;

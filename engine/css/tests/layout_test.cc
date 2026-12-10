@@ -1,9 +1,11 @@
 /* Block and inline layout, on small documents written as HTML. The font is fake: every
    character is half the font size wide, so 16px text is 8px per character and a normal
    line is 19.2px tall (ascent 0.9em + descent 0.3em). */
+#include "../src/layout/bidi.h"
 #include "../src/layout/scroll_source.h"
 #include "test_support.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1297,6 +1299,33 @@ int main()
         near("column-fill: balance with a height", b.get("c")->border.x, 100);
         Doc a(cols("auto"));
         near("column-fill: auto fills in order", a.get("c")->border.x, 0);
+    }
+    {   /* bidi: explicit embeddings, overrides and isolates (UAX #9 X1-X10) */
+        using B = BidiClass;
+        auto lv = [](std::vector<B> c, uint8_t base) { std::string s; for (uint8_t l : bidi_levels(c, base)) s += char('0' + l); return s; };
+        check("isolate: inner text one level up", lv({ B::L, B::RLI, B::L, B::PDI, B::L }, 0) == "00200");
+        check("embedding", lv({ B::L, B::RLE, B::L, B::PDF }, 0) == "0022");
+        check("override", lv({ B::RLO, B::L, B::L, B::PDF }, 0) == "0111");
+        check("first-strong isolate", lv({ B::FSI, B::R, B::PDI }, 0) == "010");
+        check("an isolate does not affect neutrals outside it", lv({ B::R, B::WS, B::LRI, B::L, B::PDI, B::WS, B::R }, 1) == "1112111");
+        auto visual = [](const LineBox &l) {
+            std::vector<const TextRun *> r;
+            for (const TextRun &t : l.runs) r.push_back(&t);
+            std::sort(r.begin(), r.end(), [](const TextRun *a, const TextRun *b) { return a->x < b->x; });
+            std::string s;
+            for (const TextRun *t : r) { std::string x = t->text; while (!x.empty() && x.back() == ' ') x.pop_back(); while (!x.empty() && x.front() == ' ') x.erase(0, 1); if (!x.empty()) s += x + "|"; }
+            return s;
+        };
+        Doc d(BODY0 "<p id=a style=\"margin:0\">abc\xD7\x90\xD7\x91</p>"
+                    "<p id=b style=\"margin:0\">abc <span style=\"unicode-bidi:isolate;direction:rtl\">\xD7\x90 \xD7\x91</span> jkl</p>"
+                    "<p id=e style=\"margin:0\">abc <span style=\"unicode-bidi:isolate;direction:rtl\">def ghi</span> jkl</p>"
+                    "<p id=c style=\"margin:0\"><span style=\"unicode-bidi:bidi-override;direction:rtl\">abc</span></p></body>");
+        LayoutBox *a = d.get("a");
+        check("a word with a direction change splits", a->lines[0].runs.size() == 2 && a->lines[0].runs[1].rtl && a->lines[0].runs[1].text == "\xD7\x90\xD7\x91");
+        check("an rtl isolate reverses its words", visual(d.get("b")->lines[0]) == "abc|\xD7\x91|\xD7\x90|jkl|");
+        check("ltr words in an rtl isolate keep their order", visual(d.get("e")->lines[0]) == "abc|def ghi|jkl|");
+        LayoutBox *c = d.get("c");
+        check("bidi-override: right to left", !c->lines.empty() && !c->lines[0].runs.empty() && c->lines[0].runs[0].rtl);
     }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,
