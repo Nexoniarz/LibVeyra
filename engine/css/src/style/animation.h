@@ -20,6 +20,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace veyra::css {
@@ -50,7 +51,7 @@ public:
     void set_time(double ms) { now_ = ms; }
     double time() const { return now_; }
     /* true if something is still running: restyle again at the next frame */
-    bool animating() const { return active_; }
+    bool animating() const { return !running_.empty(); }
 
     /* before a full update: remember the last styles so transitions have a "before" */
     void begin_update(std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous);
@@ -88,7 +89,7 @@ public:
     /* the events since the last call, in the order they happened; clears them */
     std::vector<AnimationEvent> take_events() { return std::move(events_); }
     /* drops e's animations and transitions (the element is gone) */
-    void forget(ElementHandle e) { state_.erase(e); previous_.erase(e); }
+    void forget(ElementHandle e) { state_.erase(e); previous_.erase(e); running_.erase(e); }
     /* animations or transitions are running (or were) on e */
     bool has_state(ElementHandle e) const { return state_.count(e) != 0; }
 
@@ -145,6 +146,7 @@ private:
     double now_ = 0;
     uint64_t epoch_ = 0;
     bool active_ = false, active_next_ = false;
+    std::unordered_set<ElementHandle> running_; /* elements whose animations or transitions still move */
 };
 
 } // namespace veyra::css

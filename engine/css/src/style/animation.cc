@@ -266,11 +266,11 @@ void Animator::end_update(bool partial)
 {
     if (!partial)
         for (auto it = state_.begin(); it != state_.end();) {
-            if (it->second.epoch != epoch_) { cancel_all(it->first, it->second); it = state_.erase(it); } /* gone or display: none */
+            if (it->second.epoch != epoch_) { cancel_all(it->first, it->second); running_.erase(it->first); it = state_.erase(it); } /* gone or display: none */
             else ++it;
         }
     previous_.clear();
-    active_ = partial ? (active_ || active_next_) : active_next_;
+    (void)partial; /* animating() asks running_, kept per element */
 }
 
 namespace {
@@ -306,6 +306,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
 {
     out_.clear();
     custom_out_.clear();
+    running_.erase(e); /* set again below if something still moves */
     const Value &names = base.get(P::AnimationName);
     const Value &durs = base.get(P::TransitionDuration), &tdelays = base.get(P::TransitionDelay);
     bool want_anim = false;
@@ -433,7 +434,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 it = st.transitions.erase(it);
                 continue;
             }
-            active_next_ = true;
+            running_.insert(e);
             if (tr.discrete) {
                 /* display and content-visibility keep the visible value for the whole transition
                    (css-transitions-2 / css-display-4); anything else flips halfway */
@@ -525,7 +526,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 it = st.custom_transitions.erase(it);
                 continue;
             }
-            active_next_ = true;
+            running_.insert(e);
             Value v = tr.from;
             if (t >= 0) {
                 double p = tr.duration > 0 ? ease(tr.easing, t / tr.duration) : 1;
@@ -617,7 +618,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 if (ns.idle) continue;
                 double c = current();
                 if (ns.playing && ((ns.rate > 0 && c >= total) || (ns.rate < 0 && c <= 0))) { ns.cur = c; ns.playing = false; }
-                else if (ns.playing) active_next_ = true;
+                else if (ns.playing) running_.insert(e);
                 t = c - dl;
             }
             if (scrolled) {
@@ -647,7 +648,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             if (t < 0) {
                 if (!back) apply = false;
                 p = progress(0, 0);
-                if (!paused && !scrolled && !triggered) active_next_ = true;
+                if (!paused && !scrolled && !triggered) running_.insert(e);
             } else if (t >= active || d <= 0) {
                 if (!fwd) apply = false;
                 double iter = count > 0 ? std::ceil(count) - 1 : 0, frac = std::fmod(count, 1.0);
@@ -656,7 +657,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             } else {
                 double iter = std::floor(t / d);
                 p = progress(iter, t / d - iter);
-                if (!paused && !scrolled && !triggered) active_next_ = true;
+                if (!paused && !scrolled && !triggered) running_.insert(e);
             }
             {   /* events: the phase and iteration against what was last seen */
                 AnimState &ev = next.back();
