@@ -16,6 +16,7 @@
 #include "../selectors/bloom.h"
 
 #include <array>
+#include <bitset>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -34,6 +35,8 @@ struct ElementStyle {
        through pseudo_style(). */
     const ComputedStyle *pseudo_style(StyledPseudo p) const;
     mutable std::array<std::shared_ptr<const ComputedStyle>, size_t(StyledPseudo::Count)> pseudo;
+    /* which properties a declaration (or an animation or transition) gave the element itself */
+    std::bitset<kPropertyCount> declared;
 
 private:
     friend class StyleEngine;
@@ -85,10 +88,17 @@ public:
     /* restyles only e and what is under it, against its parent's current style. For a change that
        reaches no further than the subtree: e's own classes, attributes or states, or its descendants'.
        A change that selectors can see in siblings (+, ~, :nth-child, :has) needs the parent restyled
-       instead. Falls back to update(e) when e has no styled parent. */
+       instead. e may be new (not styled yet) as long as its parent is. Falls back to update(e) when e
+       has no styled parent. */
     void update_subtree(ElementHandle e);
 
     const ElementStyle *get(ElementHandle e) const;
+    /* was the property declared for e, or (for an inherited property) for the ancestor it inherits it from?
+       False when it holds its initial value or the user-agent sheet's. */
+    bool declared(ElementHandle e, PropertyId id) const;
+    /* drops what the engine keeps for an element that is gone (its styles, transitions, animations); call it
+       before the handle may be reused */
+    void forget(ElementHandle e);
     /* a lazily resolved pseudo-element style (ElementStyle::pseudo_style) */
     std::shared_ptr<const ComputedStyle> compute_pseudo(const ElementStyle &es, StyledPseudo p) const;
     const ComputedStyle *style(ElementHandle e) const;

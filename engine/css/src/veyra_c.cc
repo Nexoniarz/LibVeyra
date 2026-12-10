@@ -194,6 +194,13 @@ int veyra_add_stylesheet(veyra_engine *v, const char *css, size_t len)
 void veyra_clear_stylesheets(veyra_engine *v) { if (v) v->engine.clear_stylesheets(); }
 void veyra_set_viewport(veyra_engine *v, double w, double h) { if (v) v->engine.set_viewport(w, h); }
 void veyra_set_dark_mode(veyra_engine *v, int dark) { if (v) v->engine.set_dark_mode(dark != 0); }
+void veyra_set_reduced_motion(veyra_engine *v, int reduced) { if (v) v->engine.set_reduced_motion(reduced != 0); }
+void veyra_set_user_agent_sheet(veyra_engine *v, int on) { if (v) v->engine.set_user_agent_sheet(on != 0); }
+void veyra_forget(veyra_engine *v, const void *el) { if (v && el) v->engine.forget(el); }
+int veyra_is_declared(const veyra_engine *v, const void *el, const char *property)
+{
+    return v && el && property && v->engine.declared(el, property);
+}
 void veyra_restyle(veyra_engine *v, const void *root) { if (v && root) v->engine.restyle(root); }
 void veyra_restyle_subtree(veyra_engine *v, const void *el) { if (v && el) v->engine.restyle_subtree(el); }
 void veyra_set_time(veyra_engine *v, double ms) { if (v) v->engine.set_time(ms); }

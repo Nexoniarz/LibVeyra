@@ -236,6 +236,10 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
     }
     if (sibling && !share && !hit && !inline_block && !overridden && shareable(*self))
         sibling->add(c, self);
+    es.declared.reset();
+    for (size_t k = 0; k < c.items.size(); k++) /* the user-agent sheet's values count as initial ones */
+        if (size_t(c.items[k].first) < kPropertyCount && !(k < c.origins.size() && c.origins[k] == CascadeOrigin::UserAgent))
+            es.declared.set(size_t(c.items[k].first));
     es.style = self;
     if (!root_)
         root_ = self;
@@ -337,7 +341,7 @@ void StyleEngine::update_subtree(ElementHandle e)
 {
     ElementHandle parent = dom_.parent(e);
     const ElementStyle *ps = parent ? get(parent) : nullptr;
-    if (!ps || !ps->style || !get(e)) {
+    if (!ps || !ps->style) {
         update(e);
         return;
     }
@@ -403,6 +407,25 @@ std::shared_ptr<const ComputedStyle> StyleEngine::compute_pseudo(const ElementSt
     if (!registry_.empty() && registry_matters(registry_)) cx.registry = &registry_;
     if (!functions_.empty()) cx.functions = &functions_;
     return compute_style(pc, es.style, cx, wc);
+}
+
+bool StyleEngine::declared(ElementHandle e, PropertyId id) const
+{
+    bool inherits = property_inherited(id);
+    for (ElementHandle x = e; x; x = dom_.parent(x)) {
+        const ElementStyle *es = get(x);
+        if (!es) return false;
+        if (es->declared.test(size_t(id))) return true;
+        if (!inherits) return false;
+    }
+    return false;
+}
+
+void StyleEngine::forget(ElementHandle e)
+{
+    styles_.erase(e);
+    inline_.erase(e);
+    animator_.forget(e);
 }
 
 const ElementStyle *StyleEngine::get(ElementHandle e) const

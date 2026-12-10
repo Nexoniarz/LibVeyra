@@ -63,6 +63,24 @@ void Engine::set_viewport(double width, double height)
     engine_->set_config(config_);
 }
 
+void Engine::set_reduced_motion(bool reduced)
+{
+    config_.media.reduced_motion = reduced;
+    engine_->set_config(config_);
+}
+
+void Engine::set_user_agent_sheet(bool on)
+{
+    config_.use_ua_sheet = on;
+    engine_->set_config(config_);
+}
+
+bool Engine::declared(ElementHandle element, std::string_view property) const
+{
+    css::PropertyId id = css::property_by_name(property);
+    return id != css::PropertyId::Invalid && engine_->declared(element, id);
+}
+
 void Engine::set_dark_mode(bool dark)
 {
     config_.media.dark = dark;

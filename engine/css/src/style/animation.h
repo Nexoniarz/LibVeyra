@@ -87,6 +87,8 @@ public:
     void set_trigger_resolver(TriggerFn fn) { trigger_ = std::move(fn); }
     /* the events since the last call, in the order they happened; clears them */
     std::vector<AnimationEvent> take_events() { return std::move(events_); }
+    /* drops e's animations and transitions (the element is gone) */
+    void forget(ElementHandle e) { state_.erase(e); previous_.erase(e); }
     /* animations or transitions are running (or were) on e */
     bool has_state(ElementHandle e) const { return state_.count(e) != 0; }
 
