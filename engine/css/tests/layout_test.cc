@@ -1233,6 +1233,28 @@ int main()
                                                               line_text(k->lines.back()) == "\xE8\xAA\x9E\xE3\x80\x82");
         check("word-break: keep-all", l->lines.size() == 1);
     }
+    {   /* grid: baseline-aligned items in a row make it tall enough to hold them */
+        Doc d(BODY0 "<div id=g style=\"display:grid;grid-template-columns:100px 100px;align-items:baseline\">"
+                    "<div id=a style=\"padding-top:30px\">a</div><div id=b style=\"padding-bottom:40px\">b</div></div></body>");
+        near("grid baseline row grows", d.get("g")->border.h, 44.4 + 44.8);
+        near("grid baseline: shifted item", d.get("b")->border.y, 30);
+    }
+    {   /* inline-block ::before: an atom on the line, sized by its width or its text */
+        Doc d(BODY0 "<div id=x>cd</div><div id=y>ef</div></body>", 800,
+              "#x::before { content: 'ab'; display: inline-block; width: 40px; height: 20px }"
+              "#y::before { content: 'abc'; display: inline-block; padding: 0 5px }");
+        LayoutBox *x = d.get("x"), *y = d.get("y");
+        check("inline-block pseudo: an atom", !x->lines.empty() && x->lines[0].atoms.size() == 1);
+        if (!x->lines.empty() && x->lines[0].atoms.size() == 1) {
+            near("inline-block pseudo width", x->lines[0].atoms[0]->border.w, 40);
+            near("inline-block pseudo height", x->lines[0].atoms[0]->border.h, 20);
+            near("text after it", x->lines[0].runs.back().x, 40);
+        }
+        if (!y->lines.empty() && y->lines[0].atoms.size() == 1) {
+            near("inline-block pseudo shrinks to its text", y->lines[0].atoms[0]->border.w, 34);
+            check("its text inside", !y->lines[0].atoms[0]->lines.empty() && y->lines[0].atoms[0]->lines[0].runs[0].text == "abc");
+        } else { fail++; std::printf("FAIL inline-block pseudo (shrink): no atom\n"); }
+    }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,
               "@function --double(--x <length>) returns <length> { result: calc(var(--x) * 2); }"

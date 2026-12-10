@@ -16,7 +16,7 @@
  * inline/block size).
  * Also: soft hyphens (hyphens: manual / auto break at U+00AD and show a hyphen; no dictionary), breaks
  * between CJK characters with basic kinsoku (word-break: keep-all keeps them together).
- * Not yet: flex baseline alignment, dictionary hyphenation,
+ * Not yet: dictionary hyphenation,
  * orthogonal (horizontal inside vertical) flows, explicit embeddings/isolates inside one word. */
 #pragma once
 

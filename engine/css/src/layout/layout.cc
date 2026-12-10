@@ -955,6 +955,35 @@ struct Layouter {
         const ComputedStyle *ps = pseudo_of(owner, which);
         if (!ps || display_of(*ps) == Disp::Block) return;
         std::string text = pseudo_text(owner, which, *ps);
+        if (display_of(*ps) == Disp::InlineBlock) { /* inline-block (inline-flex...): an atom of its own */
+            const ComputedStyle *os = styles.style(owner);
+            Item a;
+            a.kind = Item::Atom; a.style = ps; a.node = owner;
+            a.group = group_stack.empty() ? 0 : group_stack.back();
+            a.shift = (shift_stack.empty() ? 0.0 : shift_stack.back()) + (os ? own_shift(*ps, *os, true) : 0.0);
+            if (c.intrinsic) {
+                auto [mn, mx] = pseudo_intrinsic(owner, which, *ps);
+                a.width = mx; a.min_w = mn;
+            } else {
+                auto box = std::make_unique<LayoutBox>();
+                std::vector<Deco> saved;
+                saved.swap(deco_stack);
+                bool was = in_pseudo_box;
+                in_pseudo_box = true;
+                pseudo_fill = &text;
+                layout_atom(*box, owner, *ps, c.atom_avail);
+                pseudo_fill = nullptr;
+                in_pseudo_box = was;
+                deco_stack.swap(saved);
+                box->node = nullptr;
+                a.width = box->margin_box().w;
+                a.box = box.get();
+                atom_store.push_back(std::move(box));
+            }
+            c.items.push_back(std::move(a));
+            c.last_space = false;
+            return;
+        }
         if (!text.empty()) add_text(c, text, *ps, owner);
     }
 
@@ -974,15 +1003,11 @@ struct Layouter {
     /* min- and max-content width of a block-level one (its margin box) */
     std::pair<double, double> pseudo_intrinsic(ElementHandle owner, StyledPseudo which, const ComputedStyle &ps)
     {
-        Collect c;
-        c.intrinsic = true;
         std::string text = pseudo_text(owner, which, ps);
-        if (!text.empty()) add_text(c, text, ps, owner);
-        auto r = inline_intrinsic(c.items);
-        double extra = 0, v = 0;
-        for (P side : { P::MarginLeft, P::MarginRight, P::PaddingLeft, P::PaddingRight, P::BorderLeftWidth, P::BorderRightWidth })
-            if (eval_math(ps.get(side), 0, v) && !std::isnan(v)) extra += v;
-        return { r.min + extra, r.max + extra };
+        pseudo_fill = &text;
+        auto r = outer_intrinsic(owner, ps); /* its width, or its text's, plus margins, borders and padding */
+        pseudo_fill = nullptr;
+        return { r.min, r.max };
     }
 
     void collect_node(Collect &c, ElementHandle n, ElementHandle parent, const ComputedStyle &parent_style)
@@ -1145,6 +1170,12 @@ struct Layouter {
     /* content-box min/max width of an element's contents */
     Intr intrinsic(ElementHandle el, const ComputedStyle &st)
     {
+        if (pseudo_fill) { /* a generated box: just its text */
+            Collect c;
+            c.intrinsic = true;
+            if (!pseudo_fill->empty()) add_text(c, *pseudo_fill, st, el);
+            return inline_intrinsic(c.items);
+        }
         Intr r;
         if (is_replaced(el)) {
             LayoutBox tmp;
@@ -1685,7 +1716,7 @@ struct Layouter {
                bool bfc, bool shrink_to_fit, bool anonymous, const Force *force = nullptr,
                const std::vector<ElementHandle> *nodes = nullptr)
     {
-        if (!anonymous && el && vertical_mode(s) && !is_replaced(el)) {
+        if (!anonymous && el && !pseudo_fill && vertical_mode(s) && !is_replaced(el)) {
             vertical_block(b, el, s, cbw, cbh, x, flow, shrink_to_fit, force);
             return;
         }
@@ -3582,12 +3613,34 @@ struct Layouter {
             return true;
         }
 
-        /* rows: measure the items at their column widths */
-        for (GItem &it : g.items) {
+        /* rows: measure the items at their column widths; items baseline-aligned in a row need room above
+           and below the row's shared baseline (css-align-3 9.3) */
+        std::map<int, std::pair<double, double>> base_extent; /* row -> largest ascent, descent */
+        std::vector<std::pair<double, double>> item_base(g.items.size(), { -1, 0 });
+        for (size_t k = 0; k < g.items.size(); k++) {
+            GItem &it = g.items[k];
             layout_item(it, span_size(g.ax[1], it.start[1], it.span[1]), 0, false, false);
             Rect mb = it.box->margin_box();
             it.minc[0] = it.maxc[0] = mb.h;
+            const Value &as = it.st->get(P::AlignSelf);
+            bool vm = is_kw(it.st->get(P::MarginTop), V::Auto) || is_kw(it.st->get(P::MarginBottom), V::Auto);
+            if (it.span[0] != 1 || vm || vertical_mode(*it.st) ||
+                !is_baseline_value(as.kind == ValueKind::Keyword && as.id == V::Auto ? s.get(P::AlignItems) : as))
+                continue;
+            double base;
+            const ComputedStyle *bst;
+            ElementHandle bn;
+            double above = first_baseline(*it.box, base, bst, bn) ? base - mb.y : it.box->border.bottom() - mb.y;
+            item_base[k] = { above, mb.h - above };
+            auto &e = base_extent[it.start[0]];
+            e.first = std::max(e.first, above);
+            e.second = std::max(e.second, mb.h - above);
         }
+        for (size_t k = 0; k < g.items.size(); k++)
+            if (item_base[k].first >= 0) {
+                auto &e = base_extent[g.items[k].start[0]];
+                g.items[k].minc[0] = g.items[k].maxc[0] = e.first + e.second;
+            }
         size_tracks(g, 0, cbh, stretches(acv));
         position_tracks(g.ax[1], cw, jcv);
         position_tracks(g.ax[0], cbh, acv);
