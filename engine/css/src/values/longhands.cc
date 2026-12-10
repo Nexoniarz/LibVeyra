@@ -343,7 +343,7 @@ Maybe basic_shape(Stream &s, const Context &c)
     } else if (name == "ellipse") {
         Maybe a = radius();
         Maybe b = a ? radius() : std::nullopt;
-        if (a && !b) return std::nullopt;
+        if (a && !b) b = a; /* one radius serves both */
         v.items.push_back(a ? std::move(*a) : Value::keyword(V::FarthestSide));
         v.items.push_back(b ? std::move(*b) : Value::keyword(V::FarthestSide));
         if (!position()) return std::nullopt;
@@ -381,7 +381,7 @@ Maybe clip_path(Stream &s, const Context &c)
     if (!shape && !box) {
         return std::nullopt;
     }
-    if (!shape) return box;
+    if (!shape) { shape = basic_shape(s, c); if (!shape) return box; }
     if (!box) {
         box = consume_ident_of(s, V::MarginBox, V::BorderBox, V::PaddingBox, V::ContentBox, V::FillBox, V::StrokeBox, V::ViewBox, hbb);
     }
@@ -517,8 +517,9 @@ bool valid_image_function(const std::string &name, Stream in, const Context &c)
     if (name == "image") {
         if (in.at_end()) return false;
         Maybe u = consume_url(in);
-        if (!u) { if (consume_string(in)) { /* a string is a url */ } else if (!color(in)) return false; }
-        if (consume_comma(in)) return color(in) && in.at_end();
+        bool is_color = false;
+        if (!u) { if (consume_string(in)) { /* a string is a url */ } else if (color(in)) is_color = true; else return false; }
+        if (consume_comma(in)) return !is_color && color(in) && in.at_end();
         return in.at_end();
     }
     if (name == "light-dark") {
@@ -1352,7 +1353,16 @@ Maybe counter_list(Stream &s, const Context &c, bool allow_none)
     for (;;) {
         if (lower_ident(s).empty() || lower_ident(s) == "none")
             break;
-        Maybe name = consume_custom_ident(s);
+        Maybe name;
+        if (s.peek().is_function("reversed")) { /* reversed(<name>) counts down */
+            Stream in = s.block();
+            in.consume_ws();
+            Maybe id = consume_custom_ident(in);
+            if (!id || !in.at_end()) return std::nullopt;
+            s.consume_ws();
+            Value f; f.kind = ValueKind::Function; f.text = "reversed"; f.items.push_back(std::move(*id));
+            name = std::move(f);
+        } else name = consume_custom_ident(s);
         if (!name)
             return std::nullopt;
         std::vector<Value> pair;
@@ -1532,6 +1542,7 @@ Maybe extra_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
         if (Maybe k = take_word(s, { "normal" })) return k;
         bool feature = id == P::FontFeatureSettings;
         return comma_list(s, [&](Stream &t) -> Maybe {
+            if (t.peek().type == TokenType::String && t.peek().value.size() != 4) return std::nullopt;
             Maybe tag = consume_string(t);
             if (!tag) return std::nullopt;
             Maybe val;
@@ -1603,7 +1614,8 @@ Maybe extra_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
         return std::nullopt;
     }
     case P::AspectRatio: return aspect_ratio(s, c);
-    case P::Width: case P::Height: case P::MinWidth: case P::MinHeight: case P::MaxWidth: case P::MaxHeight: case P::FlexBasis: {
+    case P::Width: case P::Height: case P::MinWidth: case P::MinHeight: case P::MaxWidth: case P::MaxHeight: case P::FlexBasis: case P::InlineSize: case P::BlockSize:
+    case P::MinInlineSize: case P::MinBlockSize: case P::MaxInlineSize: case P::MaxBlockSize: {
         if (!s.peek().is_function("fit-content")) { handled = false; return std::nullopt; }
         Stream in = s.block();
         in.consume_ws();
@@ -1687,14 +1699,17 @@ Maybe extra_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
             std::string w = lower_ident(s);
             if (w.empty()) break;
             if (w == "only") {
-                if (only) return std::nullopt;
+                if (only || (scheme && items.size() > 0 && false)) return std::nullopt;
+                if (scheme) { /* only after the schemes: it must end the list */
+                    Maybe o = consume_ident(s);
+                    if (!lower_ident(s).empty()) return std::nullopt;
+                    items.push_back(std::move(*o));
+                    only = true;
+                    break;
+                }
                 only = true;
             } else {
-                if (w == "normal" || w == "only") return std::nullopt;
-                bool dup = false;
-                for (const Value &v : items)
-                    if (v.kind == ValueKind::Keyword ? value_name(v.id) == w : v.text == w) dup = true;
-                if (dup) return std::nullopt;
+                if (w == "normal") return std::nullopt;
                 scheme = true;
             }
             Maybe v = w == "only" ? consume_ident(s) : (w == "light" || w == "dark" ? consume_ident(s) : consume_custom_ident(s));
@@ -1718,7 +1733,10 @@ Maybe extra_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
         return consume_percent(s, c, kNonNeg);
     }
     case P::ShapeMargin: return lp(s, c, kNonNeg);
-    case P::ShapeImageThreshold: return consume_number(s, c, kAll);
+    case P::ShapeImageThreshold: {
+        if (Maybe n = consume_number(s, c, kAll)) return n;
+        return consume_percent(s, c, kAll);
+    }
     case P::StrokeWidth: {
         if (Maybe n = consume_number(s, c, kNonNeg)) return n;
         return lp(s, c, kNonNeg);

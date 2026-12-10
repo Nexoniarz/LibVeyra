@@ -467,11 +467,21 @@ bool SelectorParser::compound(Stream &s, Compound &out, bool first, bool allow_p
         return false;
     /* after a pseudo-element only pseudo-classes (user-action ones) may follow */
     bool after_pe = false;
+    PseudoType last_pe = PseudoType::Unknown;
     for (const Component &c : out.parts) {
         if (after_pe && c.type != T::PseudoClass && c.type != T::PseudoElement)
             return false;
-        if (c.type == T::PseudoElement)
+        if (after_pe && c.type == T::PseudoClass) {
+            /* ::slotted() takes no pseudo-classes; ::part() none that look at the tree; others only :state() is out */
+            if (last_pe == PseudoType::Slotted) return false;
+            if (last_pe == PseudoType::Part && c.pseudo == PseudoType::Has) return false;
+            if (last_pe != PseudoType::Part && c.pseudo == PseudoType::State) return false;
+        }
+        if (c.type == T::PseudoElement) {
+            if (after_pe && last_pe != PseudoType::Part && last_pe != PseudoType::Slotted && false) return false;
             after_pe = true;
+            last_pe = c.pseudo;
+        }
     }
     return true;
 }

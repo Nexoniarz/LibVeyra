@@ -31,11 +31,11 @@ WPT revision `e5b00f715626d61db54ff95327243ca1ab29502a` (2026-12-10):
 
 | | cases | agree |
 |---|---|---|
-| declaration validity (`css/*/parsing`) | 7,722 | 96.5% (7,452) |
-| selectors (`css/selectors`, `css/*/parsing`) | 445 | 81.1% (361) |
-| **all** | **8,167** | **95.7%** (7,813) |
+| declaration validity (`css/*/parsing`) | 7,722 | 97.0% (7,488) |
+| selectors (`css/selectors`, `css/*/parsing`) | 445 | 83.6% (372) |
+| **all** | **8,167** | **96.2%** (7,860) |
 
-Serialization of valid single-longhand values matches in 2,950 of 3,402 cases (87%). Spec directories at 100%: compositing, css-borders, css-cascade, css-color-hdr, css-contain, css-forced-color-adjust,
+Serialization of valid single-longhand values matches in 2,970 of 3,433 cases (87%). Spec directories at 100%: compositing, css-borders, css-cascade, css-color-hdr, css-contain, css-forced-color-adjust,
 css-gaps, css-overscroll-behavior, css-paint-api, css-position, css-rhythm, css-scroll-anchoring, css-size-adjust,
 css-text-decor, css-will-change, css-writing-modes, cssom-view and filter-effects; the full table is the output of
 the script.

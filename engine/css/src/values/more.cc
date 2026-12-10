@@ -690,12 +690,40 @@ Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
     }
     case P::Rotate: return rotate_value(s, c);
     case P::FontVariantAlternates: return font_variant_alternates(s);
+    case P::TextOverflow: {
+        std::vector<Value> items;
+        for (int i = 0; i < 2; i++) {
+            Maybe k = take(s, { "clip", "ellipsis" });
+            if (!k) k = consume_string(s);
+            if (!k) break;
+            items.push_back(std::move(*k));
+        }
+        return list_of(std::move(items));
+    }
+    case P::Size: {
+        if (Maybe k = take(s, { "auto" })) return k;
+        std::vector<Value> items;
+        for (int i = 0; i < 2; i++) {
+            Maybe l = consume_length(s, c, ValueRange::NonNegative);
+            if (!l) break;
+            items.push_back(std::move(*l));
+        }
+        if (!items.empty()) return list_of(std::move(items));
+        Maybe name = take(s, { "a5", "a4", "a3", "b5", "b4", "jis-b5", "jis-b4", "letter", "legal", "ledger" });
+        Maybe orient = take(s, { "portrait", "landscape" });
+        if (!name) return std::nullopt;
+        if (!orient) orient = take(s, { "portrait", "landscape" });
+        if (!orient) return name;
+        return Value::list(ValueKind::List, { std::move(*name), std::move(*orient) });
+    }
     case P::HyphenateLimitChars: return hyphenate_limit_chars(s, c);
     case P::VerticalAlign: return vertical_align(s, c);
     case P::FontVariationSettings: return font_variation_settings(s, c);
     case P::MarginTrim: {
         if (Maybe k = take(s, { "none" })) return k;
-        return keyword_set(s, { "block", "block-start", "block-end" });
+        Maybe v = keyword_set(s, { "block", "block-start", "block-end" });
+        if (v && v->kind == ValueKind::List && v->items.size() > 2) return std::nullopt;
+        return v;
     }
     case P::Orphans: case P::Widows: return consume_integer(s, c, 1);
     case P::FontSynthesis: return font_synthesis(s);

@@ -714,6 +714,9 @@ bool font_synthesis_shorthand(PropertyId sh, Stream &s, const Context &, std::ve
         if (w == "none" && !any) { s.consume_including_ws(); any = true; break; }
         if (w != "weight" && w != "style" && w != "small-caps" && w != "position" && w != "oblique-only") break;
         if (std::find(seen.begin(), seen.end(), w) != seen.end()) return false;
+        if ((w == "style" && std::find(seen.begin(), seen.end(), "oblique-only") != seen.end()) ||
+            (w == "oblique-only" && std::find(seen.begin(), seen.end(), "style") != seen.end()))
+            return false;
         seen.push_back(w);
         if (w == "weight") weight = true;
         else if (w == "style" || w == "oblique-only") style = true;
