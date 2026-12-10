@@ -3,8 +3,9 @@
  *
  * The matrix is 4x4, column-major (m[column * 4 + row]), as CSS writes matrix3d(). The reference
  * box is the border box (transform-box: border-box). transform-style: preserve-3d makes a stacking
- * context whose children paint back to front in a BSP tree of their planes; a plane that crosses
- * another is split, and each piece painted under a polygon clip (display_list.cc). */
+ * context whose children paint back to front in a BSP tree of their planes (nested preserve-3d children
+ * extend the same context); a plane that crosses another is split, and each piece painted under a polygon
+ * clip (display_list.cc). The ordering looks along the z axis (a perspective does not move the eye). */
 #pragma once
 
 #include "../layout/layout.h"

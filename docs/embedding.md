@@ -48,7 +48,6 @@ clip-path, outlines), animations and transitions, `@font-face` / `@import` hand-
 Not yet:
 
 - Vertical writing modes (vertical-rl/lr, sideways-*) lay a box out as horizontal text and rotate it; runs then have `vertical` set (`x` is the baseline's x, `baseline` the start y), and their decorations run down beside them. Horizontal boxes inside vertical ones are laid out vertically too.
-- `preserve-3d`: planes are ordered per level, not across nested 3D contexts, and with an orthographic viewer (a parent's `perspective` does not move the eye for the ordering).
 
 ## Feature notes
 
@@ -118,7 +117,8 @@ spaces are converted. Stacking order follows z-index, positioned boxes and opaci
 `build_display_list(root, sizer)` takes an optional callback that returns a background image's natural size, which `auto`, `cover` and `contain` need. Transforms, filters, blends and clip-paths are bracketed pairs: `PushTransform`/`PopTransform`
 (a 4x4 column-major matrix in the coordinates of the items already drawn, origin applied; boxes with
 `perspective` push the perspective matrix around their children; the children of a `preserve-3d`
-context paint back to front in a BSP tree of their planes, a plane crossing another split into pieces,
+context paint back to front in a BSP tree of their planes (a child that is itself `preserve-3d`, with no opacity, filter,
+clip, mask or blending to flatten it, adds its own children to the same tree, painted inside its transform), a plane crossing another split into pieces,
 each painted inside its own `PushShapeClip` polygon after its `PushTransform`), `PushFilter`/`PopFilter` (blur, brightness, contrast, grayscale, hue-rotate, invert,
 opacity, saturate, sepia, drop-shadow, url), `BackdropFilter` (applied to what is behind the box),
 `PushBlend`/`PopBlend` (`mix-blend-mode`), `PushShapeClip`/`PopClip` (`clip-path`: inset, circle,

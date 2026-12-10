@@ -222,6 +222,30 @@ int main()
         Rect sd = fit("object-fit:scale-down;object-position:100% 0");
         near("scale-down: like contain here", sd.h, 50); near("object-position 100% 0", sd.y, 0);
     }
+    {   /* nested preserve-3d: an inner context's planes sort with the outer ones (red behind blue, green in front) */
+        auto doc = [&](const char *inner_extra) {
+            return std::string(B0 "<div style=\"transform-style:preserve-3d;position:relative;height:10px\">"
+                                  "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#0000ff;transform:translateZ(0px)\"></div>"
+                                  "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;transform-style:preserve-3d;") + inner_extra + "\">"
+                   "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#ff0000;transform:translateZ(-10px)\"></div>"
+                   "<div style=\"position:absolute;left:0;top:0;width:10px;height:10px;background:#00ff00;transform:translateZ(10px)\"></div>"
+                   "</div></div></body>";
+        };
+        auto order = [&](const std::string &html) {
+            Doc d(html, 800, kCss);
+            std::string o;
+            for (const PaintItem &i : paint(d).items) if (i.kind == PaintItem::Kind::FillRect) o += hex(i.color).substr(0, 2) == "ff" ? "R" : hex(i.color) == "0000ff" ? "B" : "G";
+            return o;
+        };
+        is("nested 3D contexts interleave", order(doc("")), "RBG");
+        is("opacity flattens the inner context", order(doc("opacity:0.5")).size() == 3 ? "ok" : "bad", "ok");
+        std::string flat = order(doc("opacity:0.5"));
+        if (flat != "BRG" && flat != "RGB") { fail++; std::printf("FAIL flattened inner context sorts as one: %s\n", flat.c_str()); }
+        Doc t(doc(""), 800, kCss);
+        int pushes = 0, pops = 0;
+        for (const PaintItem &i : paint(t).items) { pushes += i.kind == PaintItem::Kind::PushTransform; pops += i.kind == PaintItem::Kind::PopTransform; }
+        if (pushes != pops) { fail++; std::printf("FAIL nested 3D: transforms balanced %d/%d\n", pushes, pops); }
+    }
     {   /* mask-composite: one marker per layer, bottom first, with its operator and mode */
         Doc d(B0 "<div style=\"width:10px;height:10px;mask-image:linear-gradient(red,blue),linear-gradient(blue,red);"
                  "mask-composite:subtract,add;mask-mode:luminance,alpha\"></div></body>", 800, kCss);

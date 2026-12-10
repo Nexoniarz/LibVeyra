@@ -806,7 +806,13 @@ struct Painter {
     }
 
     /* ---- preserve-3d: planes in a BSP tree, split where they intersect (painter's algorithm, viewer on +z) ---- */
-    struct Frag { const LayoutBox *box; long z; std::shared_ptr<const ClipShape> piece; };
+    struct Frag {
+        const LayoutBox *box; long z; std::shared_ptr<const ClipShape> piece;
+        /* nested 3D contexts: the boxes between the context root and this one, whose transforms (and
+           perspectives) are pushed around it; `flat`: its own 3D children are planes of their own */
+        std::vector<const LayoutBox *> chain = {};
+        bool flat = false;
+    };
     struct V3 { double x, y, z; };
     struct Poly {
         size_t layer;
@@ -885,28 +891,62 @@ struct Painter {
     }
 
     /* the children of a 3D rendering context, back to front, split where their planes intersect */
+    /* does a child extend its parent's 3D rendering context (preserve-3d, and nothing that groups its content
+       into a flat image: opacity, filters, clips, masks, blending, clipped overflow)? */
+    static bool extends_3d(const LayoutBox &b)
+    {
+        if (!b.style || b.anonymous) return false;
+        const ComputedStyle &s = *b.style;
+        if (!is_kw(s.get(P::TransformStyle), V::Preserve3d)) return false;
+        if (opacity_of(s) < 1 || clips(s)) return false;
+        auto none = [&](P p) { const Value &v = s.get(p); return v.kind == ValueKind::Keyword && (v.id == V::None || v.id == V::Invalid); };
+        if (!none(P::Filter) || !none(P::ClipPath) || !none(P::MaskImage) || !none(P::BackdropFilter)) return false;
+        const Value &bm = s.get(P::MixBlendMode);
+        return !(bm.kind == ValueKind::Keyword && bm.id != V::Normal);
+    }
+
+    /* the planes of a 3D rendering context: its layers, and through children that extend it, their layers in
+       turn, each with its transform into the context's space */
+    struct Plane { const LayoutBox *box; long z; Matrix m; std::vector<const LayoutBox *> chain; bool flat; };
+    void planes_of(const std::vector<Layered> &layers, const Matrix &parent, const std::vector<const LayoutBox *> &chain,
+                   std::vector<Plane> &out, int depth)
+    {
+        for (const Layered &l : layers) {
+            Matrix t;
+            const LayoutBox &c = *l.box;
+            bool has = c.style && !c.anonymous && transform_matrix(*c.style, c.border, t);
+            Matrix m = has ? parent * t : parent;
+            bool flat = depth < 32 && extends_3d(c);
+            out.push_back({ &c, l.z, m, chain, flat });
+            if (!flat) continue;
+            std::vector<Layered> sub;
+            collect(c, sub);
+            Matrix pm, inner = m;
+            if (perspective_matrix(*c.style, c.border, pm)) inner = m * pm;
+            std::vector<const LayoutBox *> next = chain;
+            next.push_back(&c);
+            planes_of(sub, inner, next, out, depth + 1);
+        }
+    }
+
     std::vector<Frag> order_3d(const std::vector<Layered> &layers)
     {
         std::vector<Frag> out;
         for (size_t i = 0; i < layers.size();) {
             size_t j = i;
             while (j < layers.size() && layers[j].z == layers[i].z) j++;
+            std::vector<Plane> planes;
+            planes_of(std::vector<Layered>(layers.begin() + long(i), layers.begin() + long(j)), Matrix::identity(), {}, planes, 0);
             std::vector<Poly> polys;
-            for (size_t k = i; k < j; k++) {
-                const LayoutBox &c = *layers[k].box;
-                Matrix m;
-                bool has = c.style && !c.anonymous && transform_matrix(*c.style, c.border, m);
+            for (size_t k = 0; k < planes.size(); k++) {
+                const Matrix &m = planes[k].m;
                 Poly p { k, {}, {}, true };
-                const Rect &r = c.border;
+                const Rect &r = planes[k].box->border;
                 for (auto [x, y] : { std::pair { r.x, r.y }, { r.right(), r.y }, { r.right(), r.bottom() }, { r.x, r.bottom() } }) {
-                    V3 v { x, y, 0 };
-                    if (has) {
-                        double w = m.m[3] * x + m.m[7] * y + m.m[15];
-                        if (std::fabs(w) < 1e-9) w = 1;
-                        v = { (m.m[0] * x + m.m[4] * y + m.m[12]) / w, (m.m[1] * x + m.m[5] * y + m.m[13]) / w,
-                              (m.m[2] * x + m.m[6] * y + m.m[14]) / w };
-                    }
-                    p.p3.push_back(v);
+                    double w = m.m[3] * x + m.m[7] * y + m.m[15];
+                    if (std::fabs(w) < 1e-9) w = 1;
+                    p.p3.push_back({ (m.m[0] * x + m.m[4] * y + m.m[12]) / w, (m.m[1] * x + m.m[5] * y + m.m[13]) / w,
+                                     (m.m[2] * x + m.m[6] * y + m.m[14]) / w });
                     p.p2.push_back({ x, y });
                 }
                 polys.push_back(std::move(p));
@@ -921,16 +961,31 @@ struct Painter {
                     cs->points = std::move(p.p2);
                     piece = std::move(cs);
                 }
-                out.push_back({ layers[p.layer].box, layers[p.layer].z, std::move(piece) });
+                const Plane &pl = planes[p.layer];
+                out.push_back({ pl.box, layers[i].z, std::move(piece), pl.chain, pl.flat });
             }
             i = j;
         }
         return out;
     }
 
+    /* a fragment of a 3D context: its ancestors' transforms within the context around it */
+    void paint_frag(const Frag &f, std::vector<PaintItem> &inner)
+    {
+        int pushed = 0;
+        for (const LayoutBox *a : f.chain) {
+            Matrix tm, pm;
+            if (transform_matrix(*a->style, a->border, tm)) { PaintItem o; o.kind = Kind::PushTransform; o.matrix = tm; push(o); pushed++; }
+            if (perspective_matrix(*a->style, a->border, pm)) { PaintItem o; o.kind = Kind::PushTransform; o.matrix = pm; push(o); pushed++; }
+        }
+        context(*f.box, inner, false, f.piece, f.flat);
+        while (pushed-- > 0) { PaintItem o; o.kind = Kind::PopTransform; push(o); }
+    }
+
     /* one box as a stacking context root (or an atomic inline); `piece`: only this part of it (a plane split
        in a 3D context), in its own coordinates */
-    void context(const LayoutBox &b, std::vector<PaintItem> &, bool, std::shared_ptr<const ClipShape> piece = nullptr)
+    void context(const LayoutBox &b, std::vector<PaintItem> &, bool, std::shared_ptr<const ClipShape> piece = nullptr,
+                 bool skip_layers = false)
     {
         double op = b.style ? opacity_of(*b.style) : 1;
         if (op < 1) { PaintItem o; o.kind = Kind::PushOpacity; o.opacity = op; push(o); }
@@ -988,7 +1043,7 @@ struct Painter {
         if (has_pm) { PaintItem o; o.kind = Kind::PushTransform; o.matrix = pm; push(o); }
 
         std::vector<Layered> layers;
-        collect(b, layers);
+        if (!skip_layers) collect(b, layers); /* a plane of an outer 3D context: its layers are planes there */
         std::stable_sort(layers.begin(), layers.end(), [](const Layered &x, const Layered &y) { return x.z < y.z; });
         /* transform-style: preserve-3d: among equal z-index, the children of the 3D context paint back to front
            in a BSP tree of their planes, split where they intersect */
@@ -997,16 +1052,16 @@ struct Painter {
         else for (const Layered &l : layers) frags.push_back({ l.box, l.z, nullptr });
         std::vector<PaintItem> inner;
         for (const Frag &l : frags)
-            if (l.z < 0) context(*l.box, inner, false, l.piece);
+            if (l.z < 0) paint_frag(l, inner);
 
         bool cl = b.style && !b.anonymous && clips(*b.style);
         if (cl) push_clip(b);
         blocks(b, outlines);
         inline_content(b, outlines);
         for (const Frag &l : frags)
-            if (l.z == 0) context(*l.box, inner, false, l.piece);
+            if (l.z == 0) paint_frag(l, inner);
         for (const Frag &l : frags)
-            if (l.z > 0) context(*l.box, inner, false, l.piece);
+            if (l.z > 0) paint_frag(l, inner);
         if (cl) pop_clip();
         if (has_pm) { PaintItem o; o.kind = Kind::PopTransform; push(o); }
         for (PaintItem &o : outlines) push(std::move(o));
