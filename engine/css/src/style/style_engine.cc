@@ -341,13 +341,16 @@ void StyleEngine::update_subtree(ElementHandle e)
 {
     ElementHandle parent = dom_.parent(e);
     const ElementStyle *ps = parent ? get(parent) : nullptr;
-    if (!ps || !ps->style) {
+    /* the root restyled on its own keeps everything else (and their transitions); an element whose parent
+       has no style yet needs a whole update */
+    if (parent ? !ps || !ps->style : !get(e)) {
         update(e);
         return;
     }
     if (dirty_)
         rebuild();
-    std::shared_ptr<const ComputedStyle> parent_style = ps->style;
+    std::shared_ptr<const ComputedStyle> parent_style = ps ? ps->style : nullptr;
+    if (!parent) root_.reset(); /* the root's style is about to be replaced */
     /* the subtree's old styles are the "before" for transitions; then they go */
     std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> before;
     std::vector<ElementHandle> stack { e };
