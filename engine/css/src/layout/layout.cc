@@ -5,6 +5,7 @@
 #include "bidi.h"
 
 #include "../values/strings.h"
+#include "../media/media_query.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1768,7 +1769,27 @@ struct Layouter {
         LayoutBox *box; int line; double top, bottom;
         bool force = false; /* a forced break before it */
         bool keep = false;  /* a soft break before it would leave too few lines (orphans / widows) */
+        /* paging only: */
+        uint8_t side = 0;          /* a forced break asks for the next page to be 1 left, 2 right, 3 recto, 4 verso */
+        bool attached = false;     /* an out-of-flow box: it moves with the unit before it and never breaks */
+        std::string_view page = {}; /* the used page name */
     };
+
+    /* pagination (layout_pages) reads page names and break sides off the units too */
+    bool paging = false;
+    std::vector<std::string_view> page_names;
+    uint8_t pending_side = 0;
+    static uint8_t break_side(const Value &v)
+    {
+        if (v.kind != ValueKind::Keyword) return 0;
+        switch (v.id) {
+        case V::Left: return 1;
+        case V::Right: return 2;
+        case V::Recto: return 3;
+        case V::Verso: return 4;
+        default: return 0;
+        }
+    }
 
     static bool forced_break(const Value &v)
     {
@@ -1782,8 +1803,32 @@ struct Layouter {
     void col_units(LayoutBox &b, std::vector<ColUnit> &out, bool &pending)
     {
         const ComputedStyle *st = b.anonymous ? nullptr : b.style;
-        if (st && forced_break(st->get(P::BreakBefore))) pending = true;
-        auto push = [&](ColUnit u) { u.force = pending; pending = false; out.push_back(u); };
+        if (paging && st && out_of_flow(*st)) {
+            ColUnit u{ &b, -1, b.border.y, b.border.bottom() };
+            u.attached = true;
+            out.push_back(u);
+            return;
+        }
+        if (paging) {
+            std::string_view name = page_names.empty() ? std::string_view() : page_names.back();
+            if (st) {
+                const Value &pv = st->get(P::Page);
+                if (pv.kind == ValueKind::CustomIdent) name = pv.text;
+            }
+            page_names.push_back(name);
+        }
+        auto note_break = [&](const Value &v) {
+            if (!forced_break(v)) return;
+            pending = true;
+            if (uint8_t side = break_side(v)) pending_side = side;
+        };
+        if (st) note_break(st->get(P::BreakBefore));
+        auto push = [&](ColUnit u) {
+            u.force = pending;
+            pending = false;
+            if (paging) { u.side = pending_side; pending_side = 0; u.page = page_names.back(); }
+            out.push_back(u);
+        };
         if (st && avoid_break(st->get(P::BreakInside)) && (!b.children.empty() || b.lines.size() > 1)) {
             push({ &b, -1, b.border.y, b.border.bottom() });
         } else if (!b.children.empty()) {
@@ -1803,7 +1848,8 @@ struct Layouter {
         } else {
             push({ &b, -1, b.border.y, b.border.bottom() });
         }
-        if (st && forced_break(st->get(P::BreakAfter))) pending = true;
+        if (st) note_break(st->get(P::BreakAfter));
+        if (paging) page_names.pop_back();
     }
 
     static void move_unit(ColUnit &u, double dx, double dy)
@@ -4127,6 +4173,370 @@ std::unique_ptr<LayoutBox> layout_document(const LayoutHost &host, const StyleEn
     L.flush_abs(*box, icb, initial);
     L.flush_abs(*box, L.fixed_list, initial);
     return box;
+}
+
+namespace {
+
+/* a margin box's content as text: strings, counter(page), counter(pages) (other counters read 0) */
+std::string margin_text(Layouter &L, const ComputedStyle &s, int page, int pages)
+{
+    const Value &cv = s.get(P::Content);
+    L.counter_stack = { { "page", page }, { "pages", pages } };
+    if (cv.kind == ValueKind::List) return L.eval_content(L.doc_root, cv);
+    Value list = Value::list(ValueKind::List, { cv });
+    return L.eval_content(L.doc_root, list);
+}
+
+bool generates(const ComputedStyle &s)
+{
+    const Value &c = s.get(P::Content);
+    return !(c.kind == ValueKind::Keyword && (c.id == V::None || c.id == V::Normal));
+}
+
+struct MarginContent {
+    MarginBox kind;
+    const ComputedStyle *style = nullptr;
+    std::string text;
+    Edges pad, bord;
+    double line_h = 0;
+    FontMetrics fm;
+};
+
+/* greedy lines of words at width w (each line at least one word) */
+std::vector<std::string> wrap_words(const LayoutHost &host, const ComputedStyle &s, const std::string &text, double w)
+{
+    std::vector<std::string> words, lines;
+    size_t i = 0;
+    while (i < text.size()) {
+        while (i < text.size() && text[i] == ' ') i++;
+        size_t st = i;
+        while (i < text.size() && text[i] != ' ') i++;
+        if (i > st) words.push_back(text.substr(st, i - st));
+    }
+    std::string cur;
+    for (const std::string &word : words) {
+        std::string trial = cur.empty() ? word : cur + " " + word;
+        if (!cur.empty() && host.measure_text(trial, s) > w + 1e-6) { lines.push_back(cur); cur = word; }
+        else cur = trial;
+    }
+    if (!cur.empty()) lines.push_back(cur);
+    return lines;
+}
+
+double edge_px(const ComputedStyle &s, P p)
+{
+    double v = 0;
+    return resolve_length(s.get(p), 0, v) ? v : 0;
+}
+
+/* lays a generated margin box out in rect r (its outer box) */
+std::unique_ptr<LayoutBox> margin_box(const LayoutHost &host, const MarginContent &m, const Rect &r)
+{
+    auto b = std::make_unique<LayoutBox>();
+    b->style = m.style;
+    b->anonymous = true;
+    b->border = r;
+    b->padding = m.pad;
+    b->border_width = m.bord;
+    Rect c = b->content();
+    std::vector<std::string> lines = wrap_words(host, *m.style, m.text, c.w);
+    double total = m.line_h * double(lines.size());
+    const Value &va = m.style->get(P::VerticalAlign);
+    double y = c.y;
+    if (is_kw(va, V::Middle)) y = c.y + (c.h - total) / 2;
+    else if (is_kw(va, V::Bottom)) y = c.bottom() - total;
+    const Value &ta = m.style->get(P::TextAlign);
+    bool rtl = is_kw(m.style->get(P::Direction), V::Rtl);
+    for (const std::string &text : lines) {
+        double w = host.measure_text(text, *m.style);
+        double x = c.x;
+        if (is_kw(ta, V::Center)) x = c.x + (c.w - w) / 2;
+        else if (is_kw(ta, V::Right) || (is_kw(ta, V::End) && !rtl) || ((is_kw(ta, V::Start) && rtl))) x = c.right() - w;
+        LineBox l;
+        l.rect = { c.x, y, c.w, m.line_h };
+        double half = (m.line_h - (m.fm.ascent + m.fm.descent)) / 2;
+        l.baseline = y + half + m.fm.ascent;
+        TextRun run;
+        run.text = text;
+        run.x = x;
+        run.width = w;
+        run.baseline = l.baseline;
+        run.ascent = m.fm.ascent;
+        run.descent = m.fm.descent;
+        run.style = m.style;
+        run.rtl = rtl;
+        run.deco = decoration_mask(*m.style);
+        if (run.deco) run.deco_style = m.style;
+        l.runs.push_back(std::move(run));
+        b->lines.push_back(std::move(l));
+        y += m.line_h;
+    }
+    return b;
+}
+
+/* the page box and its margin boxes (css-page-3 5.3) */
+void build_page_box(Layouter &L, Page &page, const PageContext &pc, int pages)
+{
+    const LayoutHost &host = L.host;
+    auto box = std::make_unique<LayoutBox>();
+    box->style = page.style.get();
+    box->anonymous = true;
+    box->border = page.rect;
+    page.margin_boxes.fill(nullptr);
+    std::array<MarginContent, kMarginBoxCount> content;
+    std::array<bool, kMarginBoxCount> gen {};
+    for (size_t i = 0; i < kMarginBoxCount; i++) {
+        const ComputedStyle *s = page.margin_styles[i].get();
+        if (!s || !generates(*s)) continue;
+        MarginContent &m = content[i];
+        m.kind = MarginBox(i);
+        m.style = s;
+        m.text = margin_text(L, *s, page.number, pages);
+        m.pad = { edge_px(*s, P::PaddingTop), edge_px(*s, P::PaddingRight), edge_px(*s, P::PaddingBottom), edge_px(*s, P::PaddingLeft) };
+        auto bw = [&](P style, P width) {
+            const Value &st = s->get(style);
+            return st.kind == ValueKind::Keyword && (st.id == V::None || st.id == V::Hidden) ? 0.0 : edge_px(*s, width);
+        };
+        m.bord = { bw(P::BorderTopStyle, P::BorderTopWidth), bw(P::BorderRightStyle, P::BorderRightWidth),
+                   bw(P::BorderBottomStyle, P::BorderBottomWidth), bw(P::BorderLeftStyle, P::BorderLeftWidth) };
+        m.fm = host.metrics(*s);
+        m.line_h = line_height_px(*s, m.fm);
+        gen[i] = true;
+    }
+    const double W = pc.width, H = pc.height, mt = pc.margin_top, mr = pc.margin_right, mb = pc.margin_bottom, ml = pc.margin_left;
+    const double px0 = page.rect.x, py0 = page.rect.y;
+    auto place = [&](MarginBox k, Rect r) {
+        if (!gen[size_t(k)]) return;
+        r.x += px0;
+        r.y += py0;
+        auto mbox = margin_box(host, content[size_t(k)], r);
+        page.margin_boxes[size_t(k)] = mbox.get();
+        box->children.push_back(std::move(mbox));
+    };
+    place(MarginBox::TopLeftCorner, { 0, 0, ml, mt });
+    place(MarginBox::TopRightCorner, { W - mr, 0, mr, mt });
+    place(MarginBox::BottomRightCorner, { W - mr, H - mb, mr, mb });
+    place(MarginBox::BottomLeftCorner, { 0, H - mb, ml, mb });
+    /* one side: its three boxes, start to end */
+    auto side = [&](MarginBox a, MarginBox b, MarginBox c, bool horizontal, double depth, double fixed_pos) {
+        const MarginBox ks[3] = { a, b, c };
+        double avail = horizontal ? W - ml - mr : H - mt - mb;
+        MarginBoxExtent ext[3];
+        for (int i = 0; i < 3; i++) {
+            size_t k = size_t(ks[i]);
+            if (!gen[k]) continue;
+            const MarginContent &m = content[k];
+            ext[i].generated = true;
+            const Value &sz = m.style->get(horizontal ? P::Width : P::Height);
+            double v = 0;
+            double pb = horizontal ? m.pad.horizontal() + m.bord.horizontal() : m.pad.vertical() + m.bord.vertical();
+            if (resolve_length(sz, avail, v)) { ext[i].auto_size = false; ext[i].size = v + pb; }
+            if (horizontal) {
+                double widest = 0;
+                for (const std::string &word : wrap_words(host, *m.style, m.text, 0)) widest = std::max(widest, host.measure_text(word, *m.style));
+                ext[i].min_content = widest + pb;
+                ext[i].max_content = host.measure_text(m.text, *m.style) + pb;
+            } else {
+                double inner = std::max(0.0, depth - m.pad.horizontal() - m.bord.horizontal());
+                double hgt = m.line_h * double(wrap_words(host, *m.style, m.text, inner).size()) + pb;
+                ext[i].min_content = ext[i].max_content = hgt;
+            }
+        }
+        double off[3], size[3];
+        place_margin_boxes(ext, avail, off, size);
+        for (int i = 0; i < 3; i++) {
+            if (horizontal) place(ks[i], { ml + off[i], fixed_pos, size[i], depth });
+            else place(ks[i], { fixed_pos, mt + off[i], depth, size[i] });
+        }
+    };
+    side(MarginBox::TopLeft, MarginBox::TopCenter, MarginBox::TopRight, true, mt, 0);
+    side(MarginBox::BottomLeft, MarginBox::BottomCenter, MarginBox::BottomRight, true, mb, H - mb);
+    side(MarginBox::LeftTop, MarginBox::LeftMiddle, MarginBox::LeftBottom, false, ml, 0);
+    side(MarginBox::RightTop, MarginBox::RightMiddle, MarginBox::RightBottom, false, mr, W - mr);
+    page.box = std::move(box);
+}
+
+} // namespace
+
+PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, ElementHandle root, const PageOptions &options)
+{
+    PagedLayout out;
+    const ElementStyle *es = styles.get(root);
+    const ComputedStyle *rs = es ? es->style.get() : nullptr;
+    if (!rs || display_of(*rs) == Disp::None) return out;
+    PageRules rules;
+    rules.build(styles.sheets(), rule_conditions(styles.config().media));
+    const ComputeContext &cx = styles.config().compute;
+    const bool rtl = is_kw(rs->get(P::Direction), V::Rtl);
+    /* the first page is a right page in a left-to-right document (css-page-3 4.2.2) */
+    auto is_left = [&](size_t idx) { return rtl ? idx % 2 == 0 : idx % 2 == 1; };
+    auto context = [&](std::string_view name, size_t idx, bool blank) {
+        PageMatch m;
+        m.name = name;
+        m.first = idx == 0;
+        m.left = is_left(idx);
+        m.blank = blank;
+        return rules.resolve(m, es->style, cx, options.width, options.height);
+    };
+
+    /* lay the document out once at the first page's area width; pages with another width take it as is */
+    const Value &root_page = rs->get(P::Page);
+    std::string_view first_name = root_page.kind == ValueKind::CustomIdent ? std::string_view(root_page.text) : std::string_view();
+    PageContext first = context(first_name, 0, false);
+    std::unique_ptr<LayoutBox> box;
+    std::vector<Layouter::ColUnit> units;
+    auto run = [&](double cw, double ch) {
+        Layouter L(host, styles, cw, ch);
+        L.doc_root = root;
+        box = std::make_unique<LayoutBox>();
+        Flow flow;
+        std::vector<Layouter::AbsPending> icb;
+        L.abs_stack.push_back(&icb);
+        L.block(*box, root, *rs, cw, ch, 0, flow, true, false, false);
+        flow.resolve();
+        L.abs_stack.pop_back();
+        Rect initial { 0, 0, cw, ch };
+        L.flush_abs(*box, icb, initial);
+        L.flush_abs(*box, L.fixed_list, initial);
+        units.clear();
+        L.paging = true;
+        bool pending = false;
+        L.col_units(*box, units, pending);
+    };
+    run(std::max(0.0, first.area_width()), std::max(0.0, first.area_height()));
+    for (const auto &u : units)
+        if (!u.attached) {
+            if (u.page != first_name) {
+                PageContext again = context(u.page, 0, false);
+                if (std::fabs(again.area_width() - first.area_width()) > 1e-9)
+                    run(std::max(0.0, again.area_width()), std::max(0.0, again.area_height()));
+                first_name = u.page;
+            }
+            break;
+        }
+
+    /* fragment: greedy at unit boundaries, as columns are, page by page */
+    struct Plan {
+        size_t begin = 0, end = 0; /* units */
+        bool blank = false;
+        std::string_view name;
+        PageContext pc;
+        double start = 0;         /* the first unit's top before moving */
+    };
+    std::vector<Plan> plans;
+    auto new_page = [&](std::string_view name, bool blank) -> Plan & {
+        Plan p;
+        p.blank = blank;
+        p.name = name;
+        p.pc = context(name, plans.size(), blank);
+        plans.push_back(std::move(p));
+        return plans.back();
+    };
+    size_t n = units.size(), k = 0;
+    while (k < n && units[k].attached) k++;
+    if (k == n) new_page(first_name, false);
+    while (k < n) {
+        const Layouter::ColUnit &u0 = units[k];
+        if (u0.side) {
+            bool want_left = u0.side == 1 || (u0.side == 3 && rtl) || (u0.side == 4 && !rtl);
+            if (is_left(plans.size()) != want_left) new_page(u0.page, true);
+        }
+        Plan &p = new_page(u0.page, false);
+        p.begin = k;
+        p.start = u0.top;
+        double h = p.pc.area_height();
+        size_t e = k + 1;
+        for (; e < n; e++) {
+            const Layouter::ColUnit &u = units[e];
+            if (u.attached) continue;
+            if (u.force || u.page != u0.page) break;
+            if (u.top > p.start + 1e-9 && u.bottom - p.start > h + 1e-6) {
+                /* orphans / widows: move the break back to an allowed one on this page, if any */
+                if (u.keep)
+                    for (size_t j = e - 1; j > k; j--)
+                        if (!units[j].attached && !units[j].keep && units[j].top > p.start + 1e-9) { e = j; break; }
+                break;
+            }
+        }
+        p.end = e;
+        k = e;
+    }
+
+    /* stack the pages downwards */
+    double y = 0;
+    out.pages.resize(plans.size());
+    for (size_t i = 0; i < plans.size(); i++) {
+        Plan &p = plans[i];
+        Page &pg = out.pages[i];
+        pg.number = int(i) + 1;
+        pg.name = std::string(p.name);
+        pg.first = i == 0;
+        pg.left = is_left(i);
+        pg.blank = p.blank;
+        pg.rect = { 0, y, p.pc.width, p.pc.height };
+        pg.area = { p.pc.margin_left, y + p.pc.margin_top, std::max(0.0, p.pc.area_width()), std::max(0.0, p.pc.area_height()) };
+        pg.style = p.pc.style;
+        pg.margin_styles = p.pc.margin_boxes;
+        y += p.pc.height + options.gap;
+    }
+
+    /* move the units onto their pages; out-of-flow boxes go with the page their static position fell on */
+    struct Moved { size_t first = SIZE_MAX, last = 0; double dx = 0, dy = 0; };
+    std::unordered_map<const LayoutBox *, Moved> moved;       /* boxes split into line units, by page */
+    std::unordered_map<const LayoutBox *, Moved> whole;       /* boxes that moved as one unit */
+    std::vector<size_t> content_pages;
+    for (size_t i = 0; i < plans.size(); i++)
+        if (!plans[i].blank && plans[i].end > plans[i].begin) content_pages.push_back(i);
+    for (size_t ci = 0; ci < content_pages.size(); ci++) {
+        size_t pi = content_pages[ci];
+        const Plan &p = plans[pi];
+        double dx = out.pages[pi].area.x, dy = out.pages[pi].area.y - p.start;
+        for (size_t j = p.begin; j < p.end; j++) {
+            Layouter::ColUnit &u = units[j];
+            if (u.attached) continue;
+            Layouter::move_unit(u, dx, dy);
+            Moved &m = u.line < 0 ? whole[u.box] : moved[u.box];
+            if (m.first == SIZE_MAX) { m.first = pi; m.dx = dx; m.dy = dy; }
+            m.last = pi;
+        }
+    }
+    for (Layouter::ColUnit &u : units) {
+        if (!u.attached || content_pages.empty()) continue;
+        size_t pi = content_pages.front();
+        for (size_t c : content_pages)
+            if (plans[c].start <= u.top + 1e-9) pi = c;
+        double dx = out.pages[pi].area.x, dy = out.pages[pi].area.y - plans[pi].start;
+        Layouter::move_unit(u, dx, dy);
+        whole[u.box] = { SIZE_MAX, 0, 0, 0 }; /* moved, but no part of the flow */
+    }
+    /* containers follow their first fragment, and a box that runs onto later pages ends at its first page's area */
+    std::function<Moved(LayoutBox &)> fit = [&](LayoutBox &b) -> Moved {
+        if (auto it = whole.find(&b); it != whole.end()) return it->second;
+        Moved m;
+        if (auto it = moved.find(&b); it != moved.end()) {
+            m = it->second; /* the border moved with the first line */
+        } else {
+            for (auto &c : b.children) {
+                Moved cm = fit(*c);
+                if (cm.first == SIZE_MAX) continue;
+                if (m.first == SIZE_MAX) { m.first = cm.first; m.dx = cm.dx; m.dy = cm.dy; }
+                m.last = std::max(m.last, cm.last);
+            }
+            if (m.first == SIZE_MAX) return m;
+            b.border.x += m.dx;
+            b.border.y += m.dy;
+        }
+        if (m.last != m.first) b.border.h = std::max(0.0, out.pages[m.first].area.bottom() - b.border.y);
+        return m;
+    };
+    fit(*box);
+
+    Layouter text(host, styles, options.width, options.height);
+    text.doc_root = root;
+    for (size_t i = 0; i < plans.size(); i++)
+        build_page_box(text, out.pages[i], plans[i].pc, int(plans.size()));
+    out.root = std::move(box);
+    return out;
 }
 
 } // namespace veyra::css

@@ -44,6 +44,9 @@ public:
     /* the author (and user) sheets, in order. The rule set is rebuilt on the next update. */
     void set_sheets(std::vector<SheetInput> sheets);
     void set_config(StyleConfig config); /* viewport or scheme changed */
+    const StyleConfig &config() const { return config_; }
+    /* the author (and user) sheets as set_sheets gave them: layout reads their @page rules */
+    const std::vector<SheetInput> &sheets() const { return sheets_; }
 
     /* the content-box sizes layout measured for the elements that are size containers; @container
        size queries read them (a fixed-length width and height stand in until there are any) */

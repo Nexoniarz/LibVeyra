@@ -709,10 +709,12 @@ Maybe more_longhand(PropertyId id, Stream &s, const Context &c, bool &handled)
             items.push_back(std::move(*l));
         }
         if (!items.empty()) return list_of(std::move(items));
-        Maybe name = take(s, { "a5", "a4", "a3", "b5", "b4", "jis-b5", "jis-b4", "letter", "legal", "ledger" });
+        /* <page-size> || [ portrait | landscape ], either first; serialized size first */
+        auto page_name = [&] { return take(s, { "a5", "a4", "a3", "b5", "b4", "jis-b5", "jis-b4", "letter", "legal", "ledger" }); };
+        Maybe name = page_name();
         Maybe orient = take(s, { "portrait", "landscape" });
-        if (!name) return std::nullopt;
-        if (!orient) orient = take(s, { "portrait", "landscape" });
+        if (!name && orient) name = page_name();
+        if (!name) return orient;
         if (!orient) return name;
         return Value::list(ValueKind::List, { std::move(*name), std::move(*orient) });
     }

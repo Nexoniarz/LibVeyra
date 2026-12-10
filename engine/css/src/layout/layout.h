@@ -19,7 +19,9 @@
 #pragma once
 
 #include "../style/style_engine.h"
+#include "pages.h"
 
+#include <array>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -150,5 +152,42 @@ bool collect_container_sizes(const LayoutBox &root, StyleEngine &styles);
 
 /* a length-percentage value in px against `base`; false for auto and anything layout must decide */
 bool resolve_length(const Value &v, double base, double &out);
+
+/* ---- paged media (css-page-3) ---- */
+
+struct PageOptions {
+    double width = 816, height = 1056; /* the page box `size: auto` gives, px (US letter at 96 dpi) */
+    double gap = 0;                    /* space between the pages as they are stacked downwards */
+};
+
+struct Page {
+    int number = 1;                    /* 1-based; counter(page) */
+    std::string name;                  /* the used page name ("" for none) */
+    bool first = false, left = false;  /* :first, :left (else :right) */
+    bool blank = false;                /* inserted by a forced left/right break: no content (:blank) */
+    Rect rect;                         /* the page box, absolute: pages stack downwards from y = 0 */
+    Rect area;                         /* the page area the content flows into */
+    std::shared_ptr<const ComputedStyle> style;  /* the page context */
+    std::array<std::shared_ptr<const ComputedStyle>, kMarginBoxCount> margin_styles;
+    /* the page box (style = the page context, border = rect, so its background paints) with the generated
+       margin boxes as its children; build_display_list() paints it like any box */
+    std::unique_ptr<LayoutBox> box;
+    std::array<LayoutBox *, kMarginBoxCount> margin_boxes {}; /* into box->children; null when not generated */
+};
+
+struct PagedLayout {
+    std::unique_ptr<LayoutBox> root;   /* the document, its fragments moved into the pages' areas */
+    std::vector<Page> pages;
+};
+
+/* Lays the document out for print: at the first page's area width, then breaks it into pages (as multi-column
+   breaks into columns: at line and box boundaries, honouring break-before/after/inside, orphans and widows) and
+   moves each fragment into its page's area. A change of the `page` property forces a break; a forced left,
+   right, recto or verso break inserts a blank page when needed. Each page's context comes from the @page rules
+   (StyleEngine::sheets()), with its size, margins and margin boxes (counter(page), counter(pages)).
+   Boxes split across pages keep their first page's part, clipped to that page's area. Not yet: content
+   relaid at another width when a named page has a different area width, `position: fixed` repeated on every
+   page. Paint: the display lists of each page's box, then the root's. */
+PagedLayout layout_pages(const LayoutHost &host, const StyleEngine &styles, ElementHandle root, const PageOptions &options = {});
 
 } // namespace veyra::css

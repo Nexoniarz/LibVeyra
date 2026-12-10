@@ -72,6 +72,9 @@ public:
        passes) until the containers' sizes stop changing; without them it is one pass. */
     std::unique_ptr<css::LayoutBox> layout(const css::LayoutHost &host, ElementHandle root, double viewport_width,
                                            double viewport_height = 0);
+    /* Restyles and lays the document out for print (css::layout_pages): pages from the @page rules,
+       the content fragmented into their areas. Set print media (StyleConfig) first if @media print matters. */
+    css::PagedLayout layout_pages(const css::LayoutHost &host, ElementHandle root, const css::PageOptions &options = {});
 
     /* a computed property as CSS text ("" if the element has no style or the name is unknown) */
     std::string computed(ElementHandle element, std::string_view property) const;

@@ -10,7 +10,7 @@ CSS implementation without taking a whole web engine.
 - **Fast.** About 8 µs per element for a full style pass (20,500 elements, 800 rules) and about 30 ms to lay
   out 14,000 lines of text, on one core.
 - **Embeddable.** A small C++ facade (`veyra::Engine`) and a plain C API (`veyra_c.h`).
-- **Tested.** 17 unit and integration test programs, an ASan/UBSan build option, and a runner for the CSS
+- **Tested.** 18 unit and integration test programs, an ASan/UBSan build option, and a runner for the CSS
   parsing tests of web-platform-tests (96.5% agreement on 8,821 cases; see [docs/wpt.md](docs/wpt.md)).
 
 ## What it implements
@@ -21,7 +21,7 @@ CSS implementation without taking a whole web engine.
 | selectors | Selectors 4: combinators, attributes, `:is() :where() :not() :has()`, `:nth-*(of S)`, `&`, `::part()`, `::slotted()`, `:host()`, pseudo-elements |
 | values | every known property but `page-orientation`, an `@page` descriptor, all shorthands, `calc()` and the math functions, CSS Color 4/5 (every color space, `color-mix()`, relative colors, `light-dark()`), gradients, shapes, `var()` |
 | cascade | origins, `!important`, layers, custom properties, logical properties, inheritance |
-| layout | block with margin collapsing, floats, inline formatting, flexbox, grid, tables (automatic, fixed, collapsed borders), multi-column, absolute/fixed/sticky positioning, counters, lists, generated content, `aspect-ratio`, container queries |
+| layout | block with margin collapsing, floats, inline formatting, flexbox, grid, tables (automatic, fixed, collapsed borders), multi-column, paged media (`@page`, margin boxes), absolute/fixed/sticky positioning, counters, lists, generated content, `aspect-ratio`, container queries |
 | paint | backgrounds, gradients, borders, `border-image`, shadows, text and decorations, clips, opacity, transforms, filters, blend modes, masks, `clip-path`, outlines, stacking order |
 | motion | `@keyframes` animations and transitions with the full easing set |
 
@@ -33,7 +33,7 @@ Known gaps (orthogonal flows...) are listed in
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release        # add -DVEYRA_SANITIZE=ON for ASan + UBSan
 cmake --build build -j
-ctest --test-dir build                                # 17 test programs
+ctest --test-dir build                                # 18 test programs
 scripts/run_wpt.sh                                    # web-platform-tests parsing cases
 ```
 
