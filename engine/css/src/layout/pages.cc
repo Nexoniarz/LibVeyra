@@ -61,6 +61,7 @@ struct Ranked {
     const DeclBlock *block;
     CascadeOrigin origin;
     uint32_t specificity, order;
+    uint16_t layer = 0xFFFF;
 };
 
 /* css-cascade-5 6.1 for page contexts: normal declarations by origin (UA, user, author), important
@@ -69,9 +70,11 @@ void cascade_blocks(std::vector<Ranked> blocks, CascadedStyle &out)
 {
     std::map<PropertyId, const Value *> won;
     std::map<std::string, std::string> custom;
+    /* origin, then layer (unlayered strongest for normal declarations, weakest for important ones), then
+       specificity, then order */
     auto key = [](const Ranked &r, bool important) {
         int o = int(r.origin);
-        return std::tuple(important ? 2 - o : o, r.specificity, r.order);
+        return std::tuple(important ? 2 - o : o, important ? 0xFFFF - r.layer : int(r.layer), r.specificity, r.order);
     };
     for (bool important : { false, true }) {
         std::stable_sort(blocks.begin(), blocks.end(),
@@ -259,16 +262,41 @@ void page_size(const Value &size, double default_w, double default_h, double &w,
         }
 }
 
-void PageRules::add(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, CascadeOrigin origin,
-                    const RuleConditions &c)
+uint16_t PageRules::layer_index(const std::string &path, bool anonymous)
 {
+    if (!anonymous)
+        if (auto it = layer_ids_.find(path); it != layer_ids_.end()) return it->second;
+    uint16_t id = layers_++;
+    if (!anonymous) layer_ids_[path] = id;
+    return id;
+}
+
+void PageRules::add(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, CascadeOrigin origin,
+                    const RuleConditions &c, const std::string &prefix, uint16_t layer)
+{
+    auto dotted = [&](const std::vector<std::string_view> &parts) {
+        std::string name = prefix;
+        for (std::string_view part : parts) {
+            if (!name.empty()) name += '.';
+            name += part;
+        }
+        return name;
+    };
     for (const std::unique_ptr<Rule> &rp : rules) {
         const Rule &r = *rp;
         switch (r.type) {
         case RuleType::Media: case RuleType::Supports:
-            if (!c.applies || c.applies(sheet, r)) add(sheet, r.children, origin, c);
+            if (!c.applies || c.applies(sheet, r)) add(sheet, r.children, origin, c, prefix, layer);
             break;
-        case RuleType::LayerBlock: add(sheet, r.children, origin, c); break;
+        case RuleType::LayerStatement:
+            for (const auto &path : r.layers) layer_index(dotted(path), false);
+            break;
+        case RuleType::LayerBlock: {
+            bool anon = r.layers.empty() || r.layers[0].empty();
+            std::string full = anon ? prefix + "<anon" + std::to_string(layers_) + ">" : dotted(r.layers[0]);
+            add(sheet, r.children, origin, c, full, layer_index(full, anon));
+            break;
+        }
         case RuleType::Page: {
             Entry e;
             if (!parse_page_selectors(sheet, r.prelude, e.selectors)) break;
@@ -295,6 +323,7 @@ void PageRules::add(const StyleSheet &sheet, const std::vector<std::unique_ptr<R
             }
             e.origin = origin;
             e.order = next_++;
+            e.layer = layer;
             rules_.push_back(std::move(e));
             break;
         }
@@ -307,8 +336,10 @@ void PageRules::build(const std::vector<SheetInput> &sheets, const RuleCondition
 {
     rules_.clear();
     next_ = 0;
+    layer_ids_.clear();
+    layers_ = 0;
     for (const SheetInput &s : sheets)
-        if (s.sheet) add(*s.sheet, s.sheet->rules, s.origin, conditions);
+        if (s.sheet) add(*s.sheet, s.sheet->rules, s.origin, conditions, "", 0xFFFF);
 }
 
 PageContext PageRules::resolve(const PageMatch &page, const std::shared_ptr<const ComputedStyle> &root,
@@ -324,9 +355,9 @@ PageContext PageRules::resolve(const PageMatch &page, const std::shared_ptr<cons
         for (const PageSelector &s : e.selectors)
             if (page_selector_matches(s, page)) { spec = hit ? std::max(spec, s.specificity()) : s.specificity(); hit = true; }
         if (!hit) continue;
-        blocks.push_back({ e.block.get(), e.origin, spec, e.order });
+        blocks.push_back({ e.block.get(), e.origin, spec, e.order, e.layer });
         for (size_t i = 0; i < kMarginBoxCount; i++)
-            if (e.margins[i]) boxes[i].push_back({ e.margins[i].get(), e.origin, spec, e.order });
+            if (e.margins[i]) boxes[i].push_back({ e.margins[i].get(), e.origin, spec, e.order, e.layer });
     }
     CascadedStyle c;
     cascade_blocks(blocks, c);

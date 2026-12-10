@@ -268,6 +268,16 @@ int main()
         near("avoid: box moved whole", p.get("k")->border.y, 200);
         near("avoid: its children too", p.get("k2")->border.y, 240);
     }
+    {   /* @page in @layer: a later layer beats an earlier one, unlayered beats both, !important reverses */
+        Paged p(blocks(1, 10), "@layer a, b; @layer b { @page { size: 200px; margin: 5px !important } } @layer a { @page { size: 300px; margin: 9px !important } }"
+                               "@page { margin: 1px }");
+        if (!p.out.pages.empty()) {
+            near("@page: the later layer wins", p.out.pages[0].rect.w, 200);
+            near("@page: an important declaration in the earliest layer wins", p.out.pages[0].area.x, 9);
+        }
+        Paged q(blocks(1, 10), "@page { size: 250px } @layer z { @page { size: 400px } }");
+        if (!q.out.pages.empty()) near("@page: unlayered beats layered", q.out.pages[0].rect.w, 250);
+    }
     {   /* @page inside a @media that does not apply is ignored */
         Paged p(blocks(1, 10), "@page { size: 300px } @media (max-width: 10px) { @page { size: 100px } }");
         if (!p.out.pages.empty()) near("@media around @page", p.out.pages[0].rect.w, 300);

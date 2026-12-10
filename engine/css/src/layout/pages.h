@@ -6,14 +6,15 @@
  * page margins (6.1) and the placement and sizing of the margin boxes (5.3). Pagination
  * itself is layout_pages() in layout.cc.
  *
- * Not done: @page rules inside @layer cascade as unlayered rules; the page context's own
- * counters (counter-reset/-increment of `page`); `marks`, `bleed` and `page-orientation`. */
+ * @page rules in @layer cascade by layer, as style rules do. Not done: `marks`, `bleed` and
+ * `page-orientation`. */
 #pragma once
 
 #include "../cascade/rule_set.h"
 #include "../compute/computed.h"
 
 #include <array>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -84,11 +85,15 @@ private:
         std::array<std::unique_ptr<DeclBlock>, kMarginBoxCount> margins;
         CascadeOrigin origin = CascadeOrigin::Author;
         uint32_t order = 0;
+        uint16_t layer = 0xFFFF; /* cascade layer, by first appearance; 0xFFFF unlayered */
     };
     void add(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, CascadeOrigin origin,
-             const RuleConditions &c);
+             const RuleConditions &c, const std::string &prefix, uint16_t layer);
+    uint16_t layer_index(const std::string &path, bool anonymous);
     std::vector<Entry> rules_;
     uint32_t next_ = 0;
+    std::map<std::string, uint16_t> layer_ids_;
+    uint16_t layers_ = 0;
 };
 
 /* Margin box sizing along one side of the page (5.3.2): the start, center and end box (for the top edge:
