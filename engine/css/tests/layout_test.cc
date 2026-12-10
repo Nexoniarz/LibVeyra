@@ -1089,6 +1089,31 @@ int main()
         near("table baseline: cell box fills the row", t2->border.y, t1->border.y);
         near("vertical-align: top cell stays up", t3->lines[0].baseline - t3->border.y, 14.4);
     }
+    {   /* shape-outside: lines wrap around the float's shape, not its box */
+        std::string text;
+        for (int i = 0; i < 60; i++) text += "aa ";
+        Doc d(std::string(BODY0 "<div id=t style=\"width:300px\"><div style=\"float:left;width:100px;height:100px;shape-outside:circle(50%)\"></div>")
+              + text + "</div><div id=u style=\"width:300px\"><div style=\"float:left;width:100px;height:100px;shape-outside:circle(50%);shape-margin:10px\"></div>"
+              + text + "</div><div id=v style=\"width:300px\"><div style=\"float:left;width:100px;height:100px;shape-outside:polygon(0 0, 100% 0, 0 100%)\"></div>"
+              + text + "</div><div id=w style=\"width:300px\"><div style=\"float:left;width:100px;height:100px\"></div>" + text + "</div></body>");
+        /* the text sits in an anonymous box after the float */
+        auto text_box = [&](const char *id) -> const LayoutBox * {
+            for (const auto &c : d.get(id)->children) if (!c->lines.empty()) return c.get();
+            return d.get(id);
+        };
+        const LayoutBox *t = text_box("t");
+        /* line 0: band [0, 19.2]; the circle (r 50 at 50,50) reaches x = 50 + 50 * sqrt(1 - (30.8/50)^2) */
+        double want0 = 50 + 50 * std::sqrt(1 - (30.8 / 50) * (30.8 / 50));
+        near("circle: first line starts at the curve", t->lines[0].rect.x, want0);
+        near("circle: middle line at the full radius", t->lines[2].rect.x, 100);
+        near("circle: below the float", t->lines[6].rect.x, 0);
+        const LayoutBox *u = text_box("u");
+        near("shape-margin widens the exclusion", u->lines[0].rect.x, std::min(100.0, 50 + 50 * std::sqrt(1 - std::pow(std::max(0.0, 30.8 - 10) / 50, 2)) + 10));
+        const LayoutBox *v = text_box("v");
+        near("polygon: top line beside the wide part", v->lines[0].rect.x, 100);
+        near("polygon: lower line closer", v->lines[3].rect.x, 100 - 57.6);
+        near("no shape: the margin box", text_box("w")->lines[0].rect.x, 100);
+    }
     std::printf("layout: %d failed\n", fail);
     return fail ? 1 : 0;
 }

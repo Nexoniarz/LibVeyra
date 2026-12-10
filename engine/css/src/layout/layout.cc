@@ -1,5 +1,6 @@
 /* See layout.h */
 #include "layout.h"
+#include "../paint/display_list.h"
 #include <deque>
 #include "bidi.h"
 
@@ -1186,18 +1187,83 @@ struct Layouter {
     /* ---- blocks ---- */
 
     /* ---- floats ---- */
-    struct FloatBox { Rect mb; bool left; };
+    struct FloatBox {
+        Rect mb;
+        bool left;
+        std::shared_ptr<const ClipShape> shape; /* shape-outside: what lines wrap around instead of mb */
+        double shape_margin = 0;
+    };
+
+    /* the horizontal extent [lo, hi] of a shape within the band [y1, y2]; false if they don't meet */
+    static bool shape_extent(const ClipShape &sh, double y1, double y2, double &lo, double &hi)
+    {
+        switch (sh.kind) {
+        case ClipShape::Kind::Inset: {
+            const Rect &r = sh.rect;
+            if (r.w <= 0 || r.h <= 0 || y2 <= r.y || y1 >= r.bottom()) return false;
+            lo = r.x; hi = r.right();
+            /* rounded corners: the widest point of the band's part of each corner ellipse */
+            const CornerRadii &c = sh.radii;
+            /* how far a corner's curve pulls the edge in, at the band's point nearest the straight part */
+            auto corner_inset = [&](double rx, double ry, bool top) {
+                if (rx <= 0 || ry <= 0) return 0.0;
+                double cy = top ? r.y + ry : r.bottom() - ry;
+                double dy = top ? cy - y2 : y1 - cy;
+                if (dy <= 0) return 0.0;
+                double d = std::min(1.0, dy / ry);
+                return rx * (1 - std::sqrt(1 - d * d));
+            };
+            lo += std::min(corner_inset(c.tl_x, c.tl_y, true), corner_inset(c.bl_x, c.bl_y, false));
+            hi -= std::min(corner_inset(c.tr_x, c.tr_y, true), corner_inset(c.br_x, c.br_y, false));
+            return hi > lo;
+        }
+        case ClipShape::Kind::Ellipse: {
+            if (sh.rx <= 0 || sh.ry <= 0 || y2 <= sh.cy - sh.ry || y1 >= sh.cy + sh.ry) return false;
+            double dy = (y1 <= sh.cy && y2 >= sh.cy) ? 0 : std::min(std::fabs(y1 - sh.cy), std::fabs(y2 - sh.cy));
+            double d = std::min(1.0, dy / sh.ry);
+            double half = sh.rx * std::sqrt(1 - d * d);
+            lo = sh.cx - half; hi = sh.cx + half;
+            return true;
+        }
+        case ClipShape::Kind::Polygon: {
+            bool any = false;
+            lo = kInf; hi = -kInf;
+            auto take = [&](double x) { lo = std::min(lo, x); hi = std::max(hi, x); any = true; };
+            size_t n = sh.points.size();
+            for (size_t i = 0; i < n; i++) {
+                auto [ax, ay] = sh.points[i];
+                auto [bx, by] = sh.points[(i + 1) % n];
+                if (ay >= y1 && ay <= y2) take(ax);
+                /* where the edge crosses the band's top and bottom */
+                for (double yy : { y1, y2 })
+                    if ((ay - yy) * (by - yy) < 0) take(ax + (bx - ax) * (yy - ay) / (by - ay));
+            }
+            return any && hi >= lo;
+        }
+        }
+        return false;
+    }
     std::vector<FloatBox> floats; /* of the current block formatting context, in absolute coordinates */
 
-    void fit(double y, double h, double lo, double hi, double &L, double &R) const
+    /* the room beside the floats over [y, y + h]; with `shapes`, floats with shape-outside exclude their
+       shape (plus shape-margin) instead of their margin box: that is what line boxes wrap around */
+    void fit(double y, double h, double lo, double hi, double &L, double &R, bool shapes = false) const
     {
         L = lo; R = hi;
         double y2 = y + std::max(h, 0.01);
-        for (const FloatBox &f : floats)
-            if (f.mb.y < y2 && f.mb.bottom() > y) {
-                if (f.left) L = std::max(L, f.mb.right());
-                else R = std::min(R, f.mb.x);
+        for (const FloatBox &f : floats) {
+            if (!(f.mb.y < y2 && f.mb.bottom() > y)) continue;
+            if (shapes && f.shape) {
+                double a, b, m = f.shape_margin;
+                if (!shape_extent(*f.shape, y - m, y2 + m, a, b)) continue;
+                /* the exclusion never reaches past the float's margin box */
+                if (f.left) L = std::max(L, std::min(b + m, f.mb.right()));
+                else R = std::min(R, std::max(a - m, f.mb.x));
+                continue;
             }
+            if (f.left) L = std::max(L, f.mb.right());
+            else R = std::min(R, f.mb.x);
+        }
     }
 
     /* the lowest bottom edge among floats ending below y, or y if none */
@@ -1246,7 +1312,13 @@ struct Layouter {
         }
         double x = left ? L : R - mb.w;
         translate(*box, x - mb.x, y - mb.y);
-        floats.push_back({ { x, y, mb.w, mb.h }, left });
+        FloatBox fb { { x, y, mb.w, mb.h }, left, nullptr, 0 };
+        const Value &so = cs.get(P::ShapeOutside);
+        if (!is_kw(so, V::None)) {
+            fb.shape = shape_of(*box, so, true);
+            if (fb.shape) fb.shape_margin = std::max(0.0, px(cs.get(P::ShapeMargin), cw));
+        }
+        floats.push_back(std::move(fb));
         owner.floats.push_back(box.get());
         owner.atoms.push_back(std::move(box));
     }
@@ -3664,7 +3736,7 @@ struct Layouter {
             lx = 0; lw = cw;
             if (floats.empty()) return;
             double L, R;
-            fit(line_top(), strut_above + strut_below, cx, cx + cw, L, R);
+            fit(line_top(), strut_above + strut_below, cx, cx + cw, L, R, true);
             lx = L - cx; lw = std::max(0.0, R - L);
         };
         std::vector<std::pair<ElementHandle, const ComputedStyle *>> deferred; /* floats met on a line that has content */

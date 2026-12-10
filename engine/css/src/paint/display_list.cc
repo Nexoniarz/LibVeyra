@@ -142,13 +142,28 @@ std::shared_ptr<const std::vector<FilterOp>> filters_of(const Value &v, const Rg
     return out->empty() ? nullptr : out;
 }
 
-/* clip-path: the shape in absolute coordinates, or null (none, url, path(), unknown) */
-std::shared_ptr<const ClipShape> clip_shape_of(const LayoutBox &b)
+std::shared_ptr<const ClipShape> clip_shape_of(const LayoutBox &b) { return shape_of(b, b.style->get(P::ClipPath), false); }
+
+} // namespace
+
+/* clip-path / shape-outside: the shape in absolute coordinates, or null (none, url, path(), unknown).
+   A box keyword alone is that box as an inset(0) with the border radii. */
+std::shared_ptr<const ClipShape> shape_of(const LayoutBox &b, const Value &cp, bool margin_box_default)
 {
-    const Value &cp = b.style->get(P::ClipPath);
     const Value *shape = &cp;
-    V box = V::BorderBox;
+    V box = margin_box_default ? V::MarginBox : V::BorderBox;
     if (cp.kind == ValueKind::List && cp.items.size() == 2) { shape = &cp.items[0]; if (cp.items[1].kind == ValueKind::Keyword) box = cp.items[1].id; }
+    if (shape->kind == ValueKind::Keyword && (shape->id == V::MarginBox || shape->id == V::BorderBox || shape->id == V::PaddingBox ||
+                                              shape->id == V::ContentBox)) {
+        Rect ref = b.border;
+        if (shape->id == V::MarginBox) ref = b.margin_box();
+        else if (shape->id == V::PaddingBox) ref = { b.border.x + b.border_width.left, b.border.y + b.border_width.top, b.border.w - b.border_width.horizontal(), b.border.h - b.border_width.vertical() };
+        else if (shape->id == V::ContentBox) ref = b.content();
+        auto out = std::make_shared<ClipShape>();
+        out->kind = ClipShape::Kind::Inset;
+        out->rect = ref;
+        return out;
+    }
     if (shape->kind != ValueKind::Function) return nullptr;
     Rect ref = b.border;
     if (box == V::MarginBox) ref = b.margin_box();
@@ -210,6 +225,8 @@ std::shared_ptr<const ClipShape> clip_shape_of(const LayoutBox &b)
     }
     return nullptr;
 }
+
+namespace {
 
 CornerRadii radii_of(const LayoutBox &b)
 {

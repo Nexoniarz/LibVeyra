@@ -133,6 +133,11 @@ using ImageSizer = std::function<bool(const std::string &url, double &width, dou
 
 DisplayList build_display_list(const LayoutBox &root, const ImageSizer &sizer = nullptr);
 
+/* a clip-path or shape-outside value as a shape in absolute coordinates, against the box's geometry;
+   null for none, url(), path() and images. Without a reference box: the border box (clip-path) or
+   the margin box (shape-outside, margin_box_default). */
+std::shared_ptr<const ClipShape> shape_of(const LayoutBox &box, const Value &value, bool margin_box_default);
+
 /* a computed color property of a style, with currentcolor resolved against its color */
 Rgba style_color(const ComputedStyle &style, PropertyId property);
 
