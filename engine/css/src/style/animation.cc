@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 
 namespace veyra::css {
@@ -153,18 +154,39 @@ double ease(const Value &t, double x)
         if (fn == "steps" && !t.items.empty())
             return steps(static_cast<int>(t.items[0].number), t.items.size() > 1 ? ident_of(t.items[1]) : "end", x);
         if (fn == "linear") {
-            /* linear(a, b, c): equally spaced outputs (explicit stop positions are ignored) */
-            std::vector<double> ys;
+            /* linear(): the points, their inputs filled in (css-easing-2 2.1.1), then the line between them */
+            std::vector<double> out, at; /* at: NaN where not given */
+            const double nan = std::numeric_limits<double>::quiet_NaN();
             for (const Value &i : t.items) {
-                if (i.kind == ValueKind::Numeric) ys.push_back(i.number);
-                else if ((i.kind == ValueKind::Pair || i.kind == ValueKind::List) && !i.items.empty()) ys.push_back(i.items[0].number);
+                if (i.kind == ValueKind::Numeric) { out.push_back(i.number); at.push_back(nan); }
+                else if (i.kind == ValueKind::List && i.items.size() >= 2) {
+                    for (size_t k = 1; k < i.items.size(); k++) { out.push_back(i.items[0].number); at.push_back(i.items[k].number / 100); }
+                }
             }
-            if (ys.size() < 2) return x;
-            double pos = x * (ys.size() - 1);
-            size_t k = std::min<size_t>(static_cast<size_t>(pos), ys.size() - 2);
-            return ys[k] + (ys[k + 1] - ys[k]) * (pos - k);
-        }
-    }
+            size_t n = out.size();
+            if (n < 2) return x;
+            if (std::isnan(at[0])) at[0] = 0;
+            if (std::isnan(at[n - 1])) at[n - 1] = 1;
+            double most = at[0];
+            for (size_t k = 1; k < n; k++)
+                if (!std::isnan(at[k])) { at[k] = std::max(at[k], most); most = at[k]; }
+            for (size_t k = 1; k < n;) { /* a run without inputs: spread evenly between its neighbours */
+                if (!std::isnan(at[k])) { k++; continue; }
+                size_t e = k;
+                while (std::isnan(at[e])) e++;
+                for (size_t j = k; j < e; j++) at[j] = at[k - 1] + (at[e] - at[k - 1]) * double(j - k + 1) / double(e - k + 1);
+                k = e;
+            }
+            /* the segment x falls in: the last point at or before it (the first two before the start, the last two
+               after the end) */
+            size_t a = 0;
+            for (size_t k = 0; k + 1 < n; k++) if (at[k] <= x) a = k;
+            if (x > at[n - 1]) a = n - 2;
+            size_t b = a + 1;
+            while (b + 1 < n && at[b] == at[a]) { a = b; b++; }
+            if (at[b] == at[a]) return out[b];
+            return out[a] + (out[b] - out[a]) * (x - at[a]) / (at[b] - at[a]);
+        }    }
     return x;
 }
 
