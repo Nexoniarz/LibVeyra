@@ -1213,6 +1213,26 @@ int main()
         Doc e(BODY0 "<ul><li id=a>x</li></ul><ol type=a><li id=b>y</li></ol></body>");
         check("no ::marker rule: list-style-type", e.get("a")->marker.text.find("\xE2\x80\xA2") != std::string::npos);
     }
+    {   /* soft hyphens and CJK line breaking (the fake font is 8px per byte: a CJK character is 24px) */
+        auto line_text = [](const LineBox &l) { std::string t; for (const TextRun &r : l.runs) t += r.text; return t; };
+        Doc d(BODY0 "<div id=a style=\"width:80px\">aaaa\xC2\xAD" "bbbbbbbb</div><div id=b style=\"width:80px;hyphens:none\">aaaa\xC2\xAD" "bbbbbbbb</div>"
+                    "<div id=c>aa\xC2\xAD" "bb</div>"
+                    "<div id=j style=\"width:100px\">\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x81\xAE\xE6\x96\x87\xE7\xAB\xA0\xE3\x81\xA7\xE3\x81\x99</div>"
+                    "<div id=k style=\"width:72px\">\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x80\x82</div>"
+                    "<div id=l style=\"width:72px;word-break:keep-all\">\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x80\x82</div></body>");
+        LayoutBox *a = d.get("a"), *b = d.get("b"), *c = d.get("c"), *j = d.get("j"), *k = d.get("k"), *l = d.get("l");
+        check("soft hyphen: two lines", a->lines.size() == 2);
+        if (a->lines.size() == 2) {
+            check("soft hyphen: the hyphen shows at the break", line_text(a->lines[0]) == "aaaa-");
+            check("soft hyphen: the rest", line_text(a->lines[1]) == "bbbbbbbb");
+        }
+        check("hyphens: none: no break there", b->lines.size() == 1 && line_text(b->lines[0]) == "aaaabbbbbbbb");
+        check("an unused soft hyphen is invisible", c->lines.size() == 1 && line_text(c->lines[0]) == "aabb");
+        check("CJK: breaks between characters", j->lines.size() == 2);
+        check("kinsoku: a full stop does not start a line", k->lines.size() == 2 && k->lines.back().runs.size() >= 1 &&
+                                                              line_text(k->lines.back()) == "\xE8\xAA\x9E\xE3\x80\x82");
+        check("word-break: keep-all", l->lines.size() == 1);
+    }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,
               "@function --double(--x <length>) returns <length> { result: calc(var(--x) * 2); }"

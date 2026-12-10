@@ -363,6 +363,30 @@ void code_points(std::string_view s, std::vector<std::pair<size_t, uint32_t>> &o
     }
 }
 
+/* CJK ideographs, kana, Hangul and fullwidth forms: a line may break between two of them (css-text-3 5.1) */
+bool is_cjk(uint32_t c)
+{
+    return (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF) ||
+           (c >= 0xFE30 && c <= 0xFE4F) || (c >= 0xFF00 && c <= 0xFFEF) || (c >= 0x20000 && c <= 0x3FFFF);
+}
+/* kinsoku: closing punctuation and small kana never start a line; opening brackets never end one */
+bool no_break_before(uint32_t c)
+{
+    static const uint32_t list[] = { 0x3001, 0x3002, 0xFF0C, 0xFF0E, 0x30FB, 0xFF1A, 0xFF1B, 0xFF1F, 0xFF01, 0xFF09, 0x300D,
+                                     0x300F, 0x3011, 0x3015, 0x3009, 0x300B, 0xFF5D, 0x30FC, 0x3005, 0x309D, 0x309E, 0x30FD,
+                                     0x30FE, 0x3041, 0x3043, 0x3045, 0x3047, 0x3049, 0x3063, 0x3083, 0x3085, 0x3087, 0x308E,
+                                     0x30A1, 0x30A3, 0x30A5, 0x30A7, 0x30A9, 0x30C3, 0x30E3, 0x30E5, 0x30E7, 0x30EE, 0x30F5,
+                                     0x30F6, ',', '.', '!', '?', ':', ';', ')', ']', '}' };
+    for (uint32_t x : list) if (x == c) return true;
+    return false;
+}
+bool no_break_after(uint32_t c)
+{
+    static const uint32_t list[] = { 0xFF08, 0x300C, 0x300E, 0x3010, 0x3014, 0x3008, 0x300A, 0xFF5B, '(', '[', '{' };
+    for (uint32_t x : list) if (x == c) return true;
+    return false;
+}
+
 std::string transform_text(std::string_view w, V mode)
 {
     std::vector<std::pair<size_t, uint32_t>> cps;
@@ -398,6 +422,7 @@ struct Item {
     LayoutBox *box = nullptr;  /* Atom, in layout mode */
     bool glue = false;         /* Word: no break opportunity before it (it continues the word before) */
     bool brk = false;          /* Word: may be broken anywhere when it alone is too wide (overflow-wrap) */
+    bool hyphen = false;       /* Word: a soft hyphen follows it; a line that breaks there shows a hyphen */
     double shift = 0;          /* vertical-align: how far up the item's baseline sits from the line's */
     uint8_t deco = 0;
     const ComputedStyle *deco_style = nullptr;
@@ -637,6 +662,8 @@ struct Layouter {
         const Value &owv = s.get(P::OverflowWrap), &wbv = s.get(P::WordBreak);
         bool break_all = is_kw(wbv, V::BreakAll) || is_kw(wbv, V::BreakWord);
         bool brk = break_all || is_kw(owv, V::BreakWord) || is_kw(owv, V::Anywhere);
+        bool keep_all = is_kw(wbv, V::KeepAll);
+        bool hyphenate = wrap && !is_kw(s.get(P::Hyphens), V::None); /* manual, and auto without a dictionary */
         std::vector<std::pair<size_t, uint32_t>> cps;
         auto glued = [&] {
             if (c.last_space) return false;
@@ -650,8 +677,9 @@ struct Layouter {
         auto flush_word = [&](size_t from, size_t to) {
             if (to <= from) return;
             std::string text = transform == V::None ? std::string(t.substr(from, to - from)) : transform_text(t.substr(from, to - from), transform);
-            auto push = [&](const std::string &piece, bool glue) {
+            auto push = [&](const std::string &piece, bool glue, bool hyphen = false) {
                 Item it;
+                it.hyphen = hyphen;
                 it.kind = Item::Word;
                 it.text = piece;
                 it.width = host.measure_text(piece, s);
@@ -661,6 +689,38 @@ struct Layouter {
                 c.items.push_back(std::move(it));
                 c.last_space = false;
             };
+            /* soft hyphens (dropped; with hyphens other than none, a break opportunity that shows a hyphen) and
+               the break opportunities between CJK characters */
+            bool shy = text.find("\xC2\xAD") != std::string::npos;
+            bool cjk_breaks = wrap && !keep_all && !break_all;
+            bool has_cjk = false;
+            if (cjk_breaks)
+                for (unsigned char ch : text) if (ch >= 0xE2) { has_cjk = true; break; }
+            if ((shy || has_cjk) && !(break_all && wrap)) {
+                code_points(text, cps);
+                std::string piece;
+                bool piece_glue = glued();
+                uint32_t prev = 0;
+                for (size_t k = 0; k < cps.size(); k++) {
+                    uint32_t cp = cps[k].second;
+                    size_t e = k + 1 < cps.size() ? cps[k + 1].first : text.size();
+                    if (cp == 0xAD) {
+                        if (!hyphenate) continue;
+                        if (!piece.empty()) { push(piece, piece_glue, true); piece.clear(); }
+                        piece_glue = false;
+                        continue;
+                    }
+                    if (cjk_breaks && prev && !piece.empty() && (is_cjk(prev) || is_cjk(cp)) && !no_break_before(cp) && !no_break_after(prev)) {
+                        push(piece, piece_glue);
+                        piece.clear();
+                        piece_glue = false;
+                    }
+                    piece.append(text, cps[k].first, e - cps[k].first);
+                    prev = cp;
+                }
+                if (!piece.empty()) push(piece, piece_glue);
+                return;
+            }
             if (break_all && wrap) { /* a break opportunity between any two letters */
                 code_points(text, cps);
                 for (size_t k = 0; k < cps.size(); k++) {
@@ -4270,6 +4330,11 @@ struct Layouter {
                         line.resize(at);
                         for (Placed &p : carry) x -= p.item.width;
                         while (!line.empty() && line.back().item.kind == Item::Space) { x -= line.back().item.width; line.pop_back(); }
+                        if (!line.empty() && line.back().item.kind == Item::Word && line.back().item.hyphen) {
+                            Item &h = line.back().item; /* broken at a soft hyphen: show it */
+                            h.text += "-";
+                            h.width = host.measure_text(h.text, *h.style);
+                        }
                         finish(false);
                         x = line_start;
                         for (Placed &p : carry) { p.x = x; x += p.item.width; line.push_back(p); }

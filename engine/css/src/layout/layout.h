@@ -14,7 +14,9 @@
  * line are reordered by UAX #9, see bidi.h) and vertical writing modes (a vertical-rl/lr box is laid out
  * as horizontal text in a virtual space and rotated into place; its children's width/height are read as
  * inline/block size).
- * Not yet: flex baseline alignment, hyphenation, CJK line breaking, text-decoration on vertical text,
+ * Also: soft hyphens (hyphens: manual / auto break at U+00AD and show a hyphen; no dictionary), breaks
+ * between CJK characters with basic kinsoku (word-break: keep-all keeps them together).
+ * Not yet: flex baseline alignment, dictionary hyphenation, text-decoration on vertical text,
  * orthogonal (horizontal inside vertical) flows, explicit embeddings/isolates inside one word. */
 #pragma once
 
