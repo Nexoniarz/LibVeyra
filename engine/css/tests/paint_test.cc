@@ -78,6 +78,13 @@ DisplayList paint(Doc &d) { return build_display_list(*d.box); }
 
 int main()
 {
+    {   /* table row groups paint their background under the rows and cells */
+        Doc d(B0 "<table style=\"border-spacing:0\"><tbody style=\"background:#00ff00\"><tr><td style=\"padding:0;background:#0000ff\">x</td></tr>"
+                 "<tr><td style=\"padding:0\">y</td></tr></tbody></table></body>", 800, kCss);
+        DisplayList dl = paint(d);
+        is("row group background", ops(dl), "F:00ff00 F:0000ff T:x T:y");
+        near("row group spans its rows", dl.items[0].rect.h, 38.4);
+    }
     {
         Doc d(B0 "<div style=\"width:100px;height:50px;background:#336699\"></div></body>", 800, kCss);
         DisplayList dl = paint(d);

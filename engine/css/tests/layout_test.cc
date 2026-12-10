@@ -1076,6 +1076,19 @@ int main()
         near("float beside a block", d.get("b")->border.w, 80);
         near("cleared block does not add", d.get("c")->border.w, 50);
     }
+    {   /* baseline alignment: grid items in a row, table cells in a row */
+        Doc d(BODY0 "<div style=\"display:grid;grid-template-columns:100px 100px;align-items:baseline\">"
+                    "<div id=g1 style=\"font-size:32px\">x</div><div id=g2>x</div></div>"
+                    "<table style=\"border-spacing:0\"><tr><td id=t1 style=\"padding:10px 0 0 0\">x</td><td id=t2 style=\"padding:0\">x</td>"
+                    "<td id=t3 style=\"padding:0;vertical-align:top\">x</td></tr></table></body>");
+        const LayoutBox *g1 = d.get("g1"), *g2 = d.get("g2");
+        near("grid baseline: shared", g2->lines[0].baseline, g1->lines[0].baseline);
+        near("grid baseline: smaller item moves down", g2->border.y - g1->border.y, 14.4);
+        const LayoutBox *t1 = d.get("t1"), *t2 = d.get("t2"), *t3 = d.get("t3");
+        near("table baseline: shared", t2->lines[0].baseline, t1->lines[0].baseline);
+        near("table baseline: cell box fills the row", t2->border.y, t1->border.y);
+        near("vertical-align: top cell stays up", t3->lines[0].baseline - t3->border.y, 14.4);
+    }
     std::printf("layout: %d failed\n", fail);
     return fail ? 1 : 0;
 }

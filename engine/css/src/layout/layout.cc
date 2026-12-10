@@ -1956,6 +1956,8 @@ struct Layouter {
     struct TRow {
         ElementHandle el = nullptr;
         const ComputedStyle *st = nullptr;
+        ElementHandle group = nullptr;          /* the row group (thead, tbody, tfoot) it is in */
+        const ComputedStyle *group_st = nullptr;
         std::vector<int> cells; /* indices of the cells that start here */
         double h = 0, y = 0;
     };
@@ -2075,11 +2077,16 @@ struct Layouter {
 
     void build_table(ElementHandle el, const ComputedStyle &ts, Table &tb, double base_w)
     {
-        struct Src { ElementHandle el; const ComputedStyle *st; std::vector<ElementHandle> cells; bool implicit; };
+        struct Src {
+            ElementHandle el; const ComputedStyle *st; std::vector<ElementHandle> cells; bool implicit;
+            ElementHandle group = nullptr; const ComputedStyle *group_st = nullptr;
+        };
+        ElementHandle cur_group = nullptr;
+        const ComputedStyle *cur_group_st = nullptr;
         std::vector<Src> head, body, foot;
         auto is_d = [](const ComputedStyle *c, V id) { return c && is_kw(c->get(P::Display), id); };
         auto row_src = [&](ElementHandle n, const ComputedStyle *c, std::vector<Src> &into) {
-            Src r { n, c, {}, false };
+            Src r { n, c, {}, false, cur_group, cur_group_st };
             each_node(n, [&](ElementHandle k) {
                 if (host.is_text(k)) return;
                 const ComputedStyle *kc = style_of(k);
@@ -2095,15 +2102,17 @@ struct Layouter {
             else if (is_d(c, V::TableRow)) row_src(n, c, body);
             else if (is_d(c, V::TableRowGroup) || is_d(c, V::TableHeaderGroup) || is_d(c, V::TableFooterGroup)) {
                 std::vector<Src> &into = is_d(c, V::TableHeaderGroup) ? head : is_d(c, V::TableFooterGroup) ? foot : body;
+                cur_group = n; cur_group_st = c;
                 each_node(n, [&](ElementHandle k) {
                     if (host.is_text(k)) return;
                     const ComputedStyle *kc = style_of(k);
                     if (is_d(kc, V::TableRow)) row_src(k, kc, into);
                     else if (is_d(kc, V::TableCell)) {
-                        if (into.empty() || !into.back().implicit) into.push_back({ nullptr, nullptr, {}, true });
+                        if (into.empty() || !into.back().implicit || into.back().group != n) into.push_back({ nullptr, nullptr, {}, true, n, c });
                         into.back().cells.push_back(k);
                     }
                 });
+                cur_group = nullptr; cur_group_st = nullptr;
             } else if (is_d(c, V::TableCell)) {
                 if (body.empty() || !body.back().implicit) body.push_back({ nullptr, nullptr, {}, true });
                 body.back().cells.push_back(n);
@@ -2121,6 +2130,7 @@ struct Layouter {
         tb.rows.resize(all.size());
         for (size_t r = 0; r < all.size(); r++) {
             tb.rows[r].el = all[r].el; tb.rows[r].st = all[r].st;
+            tb.rows[r].group = all[r].group; tb.rows[r].group_st = all[r].group_st;
             int col = 0;
             for (ElementHandle ce : all[r].cells) {
                 const ComputedStyle *cst = style_of(ce);
@@ -2319,8 +2329,29 @@ struct Layouter {
             double v;
             if (r.st && eval_math(r.st->get(P::Height), kNaN, v) && !std::isnan(v)) r.h = std::max(0.0, v);
         }
-        for (TCell &c : tb.cells)
-            if (c.rs == 1) tb.rows[c.row].h = std::max(tb.rows[c.row].h, c.box->border.h);
+        /* cells with vertical-align: baseline share their row's first baseline (css2 17.5.3); one with
+           no line box uses its content-box bottom */
+        auto cell_baseline = [&](const TCell &c, double &off) {
+            const Value &va = c.st->get(P::VerticalAlign);
+            if (!(is_kw(va, V::Baseline) || va.kind != ValueKind::Keyword)) return false;
+            double base;
+            const ComputedStyle *bst;
+            ElementHandle bn;
+            const LayoutBox &bx = *c.box;
+            off = first_baseline(bx, base, bst, bn) ? base - bx.border.y
+                                                    : bx.border.h - bx.border_width.bottom - bx.padding.bottom;
+            return true;
+        };
+        std::vector<double> row_base(tb.rows.size(), -1);
+        for (TCell &c : tb.cells) {
+            double off;
+            if (cell_baseline(c, off)) row_base[c.row] = std::max(row_base[c.row], off);
+        }
+        for (TCell &c : tb.cells) {
+            double off, lift = 0;
+            if (cell_baseline(c, off)) lift = row_base[c.row] - off;
+            if (c.rs == 1) tb.rows[c.row].h = std::max(tb.rows[c.row].h, lift + c.box->border.h);
+        }
         for (TCell &c : tb.cells)
             if (c.rs > 1) {
                 double sum = tb.sp_v * (c.rs - 1);
@@ -2332,8 +2363,22 @@ struct Layouter {
         for (TRow &r : tb.rows) { r.y = y; y += r.h + tb.sp_v; }
         if (tb.rows.empty()) y = flow.cursor;
 
+        /* row groups get a box around their rows, so their backgrounds and borders paint */
+        std::unique_ptr<LayoutBox> group_box;
+        auto close_group = [&] {
+            if (group_box) b.children.push_back(std::move(group_box));
+        };
         for (size_t ri = 0; ri < tb.rows.size(); ri++) {
             TRow &r = tb.rows[ri];
+            if (!group_box || group_box->node != r.group) {
+                close_group();
+                if (r.group) {
+                    group_box = std::make_unique<LayoutBox>();
+                    group_box->node = r.group;
+                    group_box->style = r.group_st;
+                    group_box->border = { cx, r.y, cw, 0 };
+                }
+            }
             auto rb = std::make_unique<LayoutBox>();
             rb->style = r.st ? r.st : &s;
             rb->node = r.el;
@@ -2348,14 +2393,24 @@ struct Layouter {
                 double extra = H - bx.border.h;
                 if (extra > 0) {
                     const Value &va = c.st->get(P::VerticalAlign);
-                    double dy = is_kw(va, V::Middle) ? extra / 2 : is_kw(va, V::Bottom) ? extra : 0;
+                    double off;
+                    double dy = is_kw(va, V::Middle) ? extra / 2 : is_kw(va, V::Bottom) ? extra
+                              : cell_baseline(c, off)  ? std::min(extra, row_base[c.row] - off)
+                                                       : 0;
+                    /* the cell box fills the row; its contents move down inside it */
                     if (dy > 0) { translate(bx, 0, dy); bx.border.y -= dy; }
                     bx.border.h = H;
                 }
                 rb->children.push_back(std::move(c.box));
             }
-            b.children.push_back(std::move(rb));
+            if (group_box) {
+                group_box->border.h = r.y + r.h - group_box->border.y;
+                group_box->children.push_back(std::move(rb));
+            } else {
+                b.children.push_back(std::move(rb));
+            }
         }
+        close_group();
         flow.cursor = y;
         if (cap_bottom) caption();
         return !tb.rows.empty();
@@ -2582,6 +2637,13 @@ struct Layouter {
         } else {
             it.span[axis] = int(span);
         }
+    }
+
+    /* `baseline`, `first baseline` (and `last baseline`, treated as first) */
+    static bool is_baseline_value(const Value &v)
+    {
+        if (is_kw(v, V::Baseline)) return true;
+        return v.kind == ValueKind::List && !v.items.empty() && is_kw(v.items.back(), V::Baseline);
     }
 
     static V align_keyword(const Value &v, bool &is_normal)
@@ -3029,30 +3091,54 @@ struct Layouter {
         position_tracks(g.ax[1], cw, jcv);
         position_tracks(g.ax[0], cbh, acv);
 
-        for (GItem &it : g.items) {
-            double aw = span_size(g.ax[1], it.start[1], it.span[1]);
-            double ah = span_size(g.ax[0], it.start[0], it.span[0]);
-            double ax0 = cx + g.ax[1].pos[it.start[1]];
-            double ay0 = top + g.ax[0].pos[it.start[0]];
+        /* lay the items out in their areas; baseline-aligned ones in a row then share a baseline */
+        struct Placing { double ax0, ay0, aw, ah, dx, dy; bool baseline; double base_off; };
+        std::vector<Placing> pl(g.items.size());
+        std::map<int, double> row_base; /* start row -> the largest baseline offset in it */
+        for (size_t k = 0; k < g.items.size(); k++) {
+            GItem &it = g.items[k];
+            Placing &p = pl[k];
+            p.aw = span_size(g.ax[1], it.start[1], it.span[1]);
+            p.ah = span_size(g.ax[0], it.start[0], it.span[0]);
+            p.ax0 = cx + g.ax[1].pos[it.start[1]];
+            p.ay0 = top + g.ax[0].pos[it.start[0]];
             bool bs;
             V ba = block_mode(it, bs);
-            layout_item(it, aw, ah, bs, true);
+            layout_item(it, p.aw, p.ah, bs, true);
             LayoutBox &bx = *it.box;
             Rect mb = bx.margin_box();
             bool sw;
             V ja = inline_mode(it, sw);
-            double dx = ja == V::Center ? (aw - mb.w) / 2 : ja == V::End ? aw - mb.w : 0;
-            double dy = ba == V::Center ? (ah - mb.h) / 2 : ba == V::End ? ah - mb.h : 0;
+            p.dx = ja == V::Center ? (p.aw - mb.w) / 2 : ja == V::End ? p.aw - mb.w : 0;
+            p.dy = ba == V::Center ? (p.ah - mb.h) / 2 : ba == V::End ? p.ah - mb.h : 0;
             /* auto margins take the free space before any self-alignment (css-grid-1 11.2) */
             auto auto_margins = [&](P start, P end, double free, double &d) {
                 bool a0 = is_kw(it.st->get(start), V::Auto), a1 = is_kw(it.st->get(end), V::Auto);
-                if (!a0 && !a1) return;
+                if (!a0 && !a1) return false;
                 free = std::max(0.0, free);
                 d = a0 && a1 ? free / 2 : a0 ? free : 0;
+                return true;
             };
-            auto_margins(P::MarginLeft, P::MarginRight, aw - mb.w, dx);
-            auto_margins(P::MarginTop, P::MarginBottom, ah - mb.h, dy);
-            translate(bx, ax0 + std::max(0.0, dx) - mb.x, ay0 + std::max(0.0, dy) - mb.y);
+            auto_margins(P::MarginLeft, P::MarginRight, p.aw - mb.w, p.dx);
+            bool vm = auto_margins(P::MarginTop, P::MarginBottom, p.ah - mb.h, p.dy);
+            const Value &as = it.st->get(P::AlignSelf);
+            p.baseline = !vm && is_baseline_value(as.kind == ValueKind::Keyword && as.id == V::Auto ? s.get(P::AlignItems) : as);
+            if (p.baseline) {
+                double base;
+                const ComputedStyle *bst;
+                ElementHandle bn;
+                p.base_off = first_baseline(bx, base, bst, bn) ? base - mb.y : bx.border.bottom() - mb.y; /* synthesized: the border-box bottom */
+                auto [at, fresh] = row_base.emplace(it.start[0], p.base_off);
+                if (!fresh) at->second = std::max(at->second, p.base_off);
+            }
+        }
+        for (size_t k = 0; k < g.items.size(); k++) {
+            GItem &it = g.items[k];
+            Placing &p = pl[k];
+            if (p.baseline) p.dy = row_base[it.start[0]] - p.base_off;
+            LayoutBox &bx = *it.box;
+            Rect mb = bx.margin_box();
+            translate(bx, p.ax0 + std::max(0.0, p.dx) - mb.x, p.ay0 + std::max(0.0, p.dy) - mb.y);
             b.children.push_back(std::move(it.box));
         }
         flow.cursor = top + axis_total(g.ax[0]);
