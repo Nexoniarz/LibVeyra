@@ -3,12 +3,15 @@
  *
  * Supported: [<name>]? followed by `not`/`and`/`or` combinations of (width), (min-width: 400px),
  * (400px <= width < 800px), (height), (inline-size), (block-size), (aspect-ratio), (orientation),
- * and nested parentheses. style() and scroll-state() queries are false (nothing to ask yet). */
+ * and nested parentheses; style(--x), style(--x: value) with not/and/or inside, against the
+ * container's custom properties (every element is a style container); scroll-state(stuck: none),
+ * (snapped: none), (scrollable: none) are true and other states false, as the engine scrolls nothing. */
 #pragma once
 
 #include "../selectors/match.h"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -24,6 +27,8 @@ struct ContainerInfo {
     bool vertical = false;                   /* a vertical writing mode */
     double font_size = 16, root_font_size = 16;
     double viewport_w = 0, viewport_h = 0;
+    bool scroll_state = false;               /* container-type: scroll-state */
+    const std::map<std::string, std::string> *custom = nullptr; /* computed custom properties */
 };
 
 /* the element's info; false for one that isn't styled */
@@ -37,6 +42,7 @@ struct ContainerQuerySet {
         std::string name;                       /* empty: any container */
         std::shared_ptr<const ContainerNode> condition; /* null: a name alone */
         unsigned axes = 0;                     /* the axes its features read: 1 width, 2 height, 4 inline-size, 8 block-size */
+        bool size = false, style = false, scroll = false; /* the kinds of features it uses */
     };
     std::vector<Query> queries;
 };

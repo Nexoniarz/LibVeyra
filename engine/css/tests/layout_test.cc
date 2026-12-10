@@ -1015,6 +1015,67 @@ int main()
         want("@property: alternatives, inherited", cv("t", "--n"), "3");
         want("@property: invalid registration ignored", cv("s", "--bad"), "5px");
     }
+    {   /* style() and scroll-state() container queries */
+        const char *css = ".in{height:1px}"
+                          "@container style(--theme: dark) { .in{height:2px} }"
+                          "@container style(--flag) { .f{height:3px} }"
+                          "@container not style(--theme: dark) { .n{height:4px} }"
+                          "@container card style(--theme:   dark) and (width > 100px) { .s{height:5px} }"
+                          "@container style((--theme: dark) or (--theme: dim)) { .o{height:6px} }"
+                          "@container scroll-state(stuck: none) { .ss{height:7px} }"
+                          "@container scroll-state(stuck: top) { .st{height:8px} }";
+        Doc d(BODY0 "<div style=\"--theme: dark\"><div id=a class=in></div><div id=f class=\"in f\"></div><div id=o class=\"in o\"></div></div>"
+                    "<div style=\"--theme: light; --flag: 1\"><div id=b class=in></div><div id=g class=\"in f\"></div><div id=n class=\"in n\"></div></div>"
+                    "<div style=\"container: card / inline-size; width:200px; --theme: dark\"><div id=s class=\"in s\"></div></div>"
+                    "<div style=\"container-type: scroll-state\"><div id=ss class=\"in ss\"></div><div id=st class=\"in st\"></div></div>"
+                    "<div><div id=nss class=\"in ss\"></div></div></body>", 800, css);
+        near("style(): match", d.get("a")->border.h, 2);
+        near("style(): other value", d.get("b")->border.h, 1);
+        near("style(--x): unset", d.get("f")->border.h, 2);
+        near("style(--x): set", d.get("g")->border.h, 3);
+        near("not style()", d.get("n")->border.h, 4);
+        near("style() and size, named", d.get("s")->border.h, 5);
+        near("style() with or", d.get("o")->border.h, 6);
+        near("scroll-state(stuck: none)", d.get("ss")->border.h, 7);
+        near("scroll-state(stuck: top) is false", d.get("st")->border.h, 1);
+        near("scroll-state needs its container type", d.get("nss")->border.h, 1);
+    }
+    {   /* multi-column: column-span: all, forced breaks, break-inside: avoid */
+        Doc d(BODY0 "<div id=m style=\"columns:2;column-gap:0;width:400px\">"
+                    "<div id=a style=\"height:20px\"></div><div id=b style=\"height:20px\"></div>"
+                    "<h2 id=s style=\"column-span:all;height:10px;margin:0\"></h2>"
+                    "<div id=c style=\"height:20px\"></div><div id=e style=\"height:20px\"></div></div>"
+                    "<div id=m2 style=\"columns:2;column-gap:0;width:400px\">"
+                    "<div id=p1 style=\"height:10px\"></div><div id=p2 style=\"height:10px;break-before:column\"></div>"
+                    "<div id=p3 style=\"height:10px\"></div></div>"
+                    "<div id=m3 style=\"columns:2;column-gap:0;width:400px\">"
+                    "<div>l1<br>l2</div><div id=x style=\"break-inside:avoid\">x1<br>x2<br>x3<br>x4</div></div></body>");
+        near("spanner: first set balanced", d.get("b")->border.x, 200);
+        near("spanner: first set top", d.get("b")->border.y, 0);
+        near("spanner: full width", d.get("s")->border.w, 400);
+        near("spanner: below the first set", d.get("s")->border.y, 20);
+        near("spanner: next set below it", d.get("c")->border.y, 30);
+        near("spanner: next set balanced", d.get("e")->border.x, 200);
+        near("spanner: container height", d.get("m")->border.h, 50);
+        near("break-before: column", d.get("p2")->border.x, 200);
+        near("break-before: column, top", d.get("p2")->border.y - d.get("m2")->border.y, 0);
+        near("after the forced break", d.get("p3")->border.x, 200);
+        const LayoutBox *x = d.get("x");
+        near("break-inside: avoid moves the box whole", x->border.x, 200);
+        bool same = true;
+        for (const LineBox &l : x->lines) if (std::fabs(l.rect.x - 200) > 0.01) same = false;
+        if (!same) { fail++; std::printf("FAIL break-inside: avoid split the lines\n"); }
+    }
+    {   /* floats count in shrink-to-fit widths */
+        Doc d(BODY0 "<div id=a style=\"display:inline-block\"><span style=\"float:left;width:100px;height:10px\"></span>abc</div>"
+                    "<div id=b style=\"position:absolute;top:100px\"><div style=\"float:left;width:50px;height:10px\"></div>"
+                    "<div style=\"width:30px;height:10px\"></div></div>"
+                    "<div id=c style=\"position:absolute;top:200px\"><div style=\"float:left;width:50px;height:10px\"></div>"
+                    "<div style=\"clear:left;width:30px;height:10px\"></div></div></body>");
+        near("float beside text in inline-block", d.get("a")->border.w, 124);
+        near("float beside a block", d.get("b")->border.w, 80);
+        near("cleared block does not add", d.get("c")->border.w, 50);
+    }
     std::printf("layout: %d failed\n", fail);
     return fail ? 1 : 0;
 }

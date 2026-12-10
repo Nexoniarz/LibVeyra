@@ -68,6 +68,8 @@ void StyleEngine::rebuild()
             const Value &type = st->get(PropertyId::ContainerType);
             out.size = has(type, ValueId::Size);
             out.inline_size = has(type, ValueId::InlineSize);
+            out.scroll_state = has(type, ValueId::ScrollState);
+            out.custom = &st->custom();
             const Value &names = st->get(PropertyId::ContainerName);
             auto name_of = [](const Value &v) { return v.kind == ValueKind::Keyword ? std::string(value_name(v.id)) : v.text; };
             if (names.kind == ValueKind::List) { for (const Value &n : names.items) out.names.push_back(name_of(n)); }

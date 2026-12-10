@@ -857,7 +857,9 @@ struct Layouter {
         if (d != Disp::None && out_of_flow(*cs)) { if (!c.intrinsic) add_abs(n, *cs, static_x, static_y); return; }
         if (d == Disp::None) return;
         if (float_side(*cs)) {
-            if (!c.intrinsic) { Item f; f.kind = Item::Float; f.style = cs; f.node = n; c.items.push_back(f); }
+            Item f; f.kind = Item::Float; f.style = cs; f.node = n;
+            if (c.intrinsic) { Intr in = outer_intrinsic(n, *cs); f.width = in.max; f.min_w = in.min; } /* it sits beside the line */
+            c.items.push_back(f);
             return;
         }
         if (d == Disp::Contents) {
@@ -983,7 +985,7 @@ struct Layouter {
             case Item::Open: case Item::Close: line += i.width; word += i.width; break;
             case Item::Atom: line += i.width; end_word(); longest = std::max(longest, i.min_w); break;
             case Item::Break: end_word(); r.max = std::max(r.max, line); line = 0; break;
-            case Item::Float: break;
+            case Item::Float: line += i.width; longest = std::max(longest, i.min_w); break;
             }
         }
         end_word();
@@ -1048,12 +1050,25 @@ struct Layouter {
                 run = Collect();
                 run.intrinsic = true;
             };
+            /* floats sit beside what follows them until cleared: their widths add up */
+            double fl_left = 0, fl_right = 0;
             each_node(el, [&](ElementHandle n) {
                 const ComputedStyle *cs = host.is_text(n) ? nullptr : style_of(n);
-                if (cs && display_of(*cs) == Disp::Block && !out_of_flow(*cs)) {
+                if (cs && display_of(*cs) != Disp::None && !out_of_flow(*cs) && float_side(*cs)) {
                     flush();
+                    const Value &cl = cs->get(P::Clear);
+                    if (is_kw(cl, V::Both) || is_kw(cl, V::Left)) fl_left = 0;
+                    if (is_kw(cl, V::Both) || is_kw(cl, V::Right)) fl_right = 0;
                     Intr i = outer_intrinsic(n, *cs);
-                    r.min = std::max(r.min, i.min); r.max = std::max(r.max, i.max);
+                    (float_side(*cs) == 1 ? fl_left : fl_right) += i.max;
+                    r.min = std::max(r.min, i.min); r.max = std::max(r.max, fl_left + fl_right);
+                } else if (cs && display_of(*cs) == Disp::Block && !out_of_flow(*cs)) {
+                    flush();
+                    const Value &cl = cs->get(P::Clear);
+                    if (is_kw(cl, V::Both) || is_kw(cl, V::Left)) fl_left = 0;
+                    if (is_kw(cl, V::Both) || is_kw(cl, V::Right)) fl_right = 0;
+                    Intr i = outer_intrinsic(n, *cs);
+                    r.min = std::max(r.min, i.min); r.max = std::max(r.max, i.max + fl_left + fl_right);
                 } else {
                     collect_node(run, n, el, st);
                 }
@@ -1670,20 +1685,33 @@ struct Layouter {
         return s.get(P::ColumnCount).kind != ValueKind::Keyword || s.get(P::ColumnWidth).kind != ValueKind::Keyword;
     }
 
-    struct ColUnit { LayoutBox *box; int line; double top, bottom; };
+    struct ColUnit { LayoutBox *box; int line; double top, bottom; bool force = false; /* a forced break before it */ };
 
-    void col_units(LayoutBox &b, std::vector<ColUnit> &out)
+    static bool forced_break(const Value &v)
     {
-        if (!b.children.empty()) {
-            for (auto &c : b.children) col_units(*c, out);
-            return;
-        }
-        if (b.lines.size() > 1 && b.floats.empty() && !b.has_marker && !b.replaced) {
+        return v.kind == ValueKind::Keyword && (v.id == V::Column || v.id == V::Page || v.id == V::Always || v.id == V::Left ||
+                                                v.id == V::Right || v.id == V::Recto || v.id == V::Verso);
+    }
+    static bool avoid_break(const Value &v) { return is_kw(v, V::Avoid) || is_kw(v, V::AvoidColumn); }
+
+    /* the pieces a column break may fall between: leaf boxes, or the lines of a multi-line one;
+       break-before/after force a break, break-inside: avoid keeps a box whole */
+    void col_units(LayoutBox &b, std::vector<ColUnit> &out, bool &pending)
+    {
+        const ComputedStyle *st = b.anonymous ? nullptr : b.style;
+        if (st && forced_break(st->get(P::BreakBefore))) pending = true;
+        auto push = [&](ColUnit u) { u.force = pending; pending = false; out.push_back(u); };
+        if (st && avoid_break(st->get(P::BreakInside)) && (!b.children.empty() || b.lines.size() > 1)) {
+            push({ &b, -1, b.border.y, b.border.bottom() });
+        } else if (!b.children.empty()) {
+            for (auto &c : b.children) col_units(*c, out, pending);
+        } else if (b.lines.size() > 1 && b.floats.empty() && !b.has_marker && !b.replaced) {
             for (size_t i = 0; i < b.lines.size(); i++)
-                out.push_back({ &b, static_cast<int>(i), b.lines[i].rect.y, b.lines[i].rect.bottom() });
-            return;
+                push({ &b, static_cast<int>(i), b.lines[i].rect.y, b.lines[i].rect.bottom() });
+        } else {
+            push({ &b, -1, b.border.y, b.border.bottom() });
         }
-        out.push_back({ &b, -1, b.border.y, b.border.bottom() });
+        if (st && forced_break(st->get(P::BreakAfter))) pending = true;
     }
 
     static void move_unit(ColUnit &u, double dx, double dy)
@@ -1715,6 +1743,14 @@ struct Layouter {
         return any;
     }
 
+    /* children laid out by block_children: only these, when set (a multi-column segment) */
+    const std::vector<ElementHandle> *block_subset = nullptr;
+
+    static bool is_spanner(const ComputedStyle &cs)
+    {
+        return is_kw(cs.get(P::ColumnSpan), V::All) && display_of(cs) == Disp::Block && !out_of_flow(cs) && !float_side(cs);
+    }
+
     bool multicol_children(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cx, double cw, double, Flow &flow,
                            double explicit_h)
     {
@@ -1733,28 +1769,72 @@ struct Layouter {
         n = std::max(1, n);
         double colw = std::max(0.0, (cw - (n - 1) * gap) / n);
 
+        /* column-span: all splits the content into column sets with the spanners between them */
+        std::vector<ElementHandle> nodes;
+        bool spanners = false;
+        each_node(el, [&](ElementHandle k) {
+            nodes.push_back(k);
+            if (!host.is_text(k)) if (const ComputedStyle *ks = style_of(k); ks && is_spanner(*ks)) spanners = true;
+        });
+        if (!spanners || !has_block_child(el)) return column_set(b, el, s, cx, cw, flow, explicit_h, n, colw, gap, nullptr);
+
+        bool had = false;
+        std::vector<ElementHandle> run;
+        auto flush = [&] {
+            if (run.empty()) return;
+            had = column_set(b, el, s, cx, cw, flow, kNaN, n, colw, gap, &run) || had;
+            run.clear();
+        };
+        for (ElementHandle k : nodes) {
+            const ComputedStyle *ks = host.is_text(k) ? nullptr : style_of(k);
+            if (!ks || !is_spanner(*ks)) { run.push_back(k); continue; }
+            flush();
+            auto child = std::make_unique<LayoutBox>();
+            block(*child, k, *ks, cw, kNaN, cx, flow, true, false, false);
+            b.children.push_back(std::move(child));
+            had = true;
+        }
+        flush();
+        flow.resolve();
+        return had;
+    }
+
+    /* one set of columns: lay the content out at the column width, then deal the pieces into columns */
+    bool column_set(LayoutBox &b, ElementHandle el, const ComputedStyle &s, double cx, double, Flow &flow, double explicit_h,
+                    int n, double colw, double gap, const std::vector<ElementHandle> *subset)
+    {
+        flow.resolve();
         double top = flow.cursor;
+        size_t first_child = b.children.size();
         bool had;
-        if (has_block_child(el)) had = block_children(b, el, s, cx, colw, kNaN, flow);
-        else had = inline_content(b, el, s, cx, colw, flow, nullptr);
+        if (subset || has_block_child(el)) {
+            block_subset = subset;
+            had = block_children(b, el, s, cx, colw, kNaN, flow);
+        } else {
+            had = inline_content(b, el, s, cx, colw, flow, nullptr);
+        }
         flow.resolve();
         double total = flow.cursor - top;
 
         std::vector<ColUnit> units;
-        col_units(b, units);
-        if (units.empty() || n == 1) {
-            if (n > 1) { /* nothing to split */ }
-            return had;
-        }
+        bool pending = false;
+        if (subset)
+            for (size_t k = first_child; k < b.children.size(); k++) col_units(*b.children[k], units, pending);
+        else
+            col_units(b, units, pending);
+        if (!units.empty()) units[0].force = false;
+        if (units.empty() || n == 1) return had;
         double tallest = 0;
         for (const ColUnit &u : units) tallest = std::max(tallest, u.bottom - u.top);
+        auto breaks_before = [&](const ColUnit &u, double start, double h) {
+            return u.top > start + 1e-9 && (u.force || u.bottom - start > h + 1e-6);
+        };
         /* columns for a given height: greedy at unit boundaries */
         auto columns_for = [&](double h) {
             int cols = 1;
             double start = units[0].top;
-            for (const ColUnit &u : units) {
-                if (u.bottom - start > h + 1e-6 && u.top > start + 1e-9) { cols++; start = u.top; }
-            }
+            for (const ColUnit &u : units)
+                if (breaks_before(u, start, h)) { cols++; start = u.top; }
             return cols;
         };
         double h;
@@ -1772,7 +1852,7 @@ struct Layouter {
         int col = 0;
         double col_h_used = 0;
         for (ColUnit &u : units) {
-            if (u.bottom - start > h + 1e-6 && u.top > start + 1e-9) { col++; start = u.top; }
+            if (breaks_before(u, start, h)) { col++; start = u.top; }
             double ut = u.top;
             double dx = col * (colw + gap);
             double dy = top - start;
@@ -1781,9 +1861,13 @@ struct Layouter {
         }
         int used = col + 1;
         double minx, miny, maxy;
-        refit(b, colw, minx, miny, maxy);
+        if (subset)
+            for (size_t k = first_child; k < b.children.size(); k++) refit(*b.children[k], colw, minx, miny, maxy);
+        else
+            refit(b, colw, minx, miny, maxy);
         flow.cursor = top + (std::isnan(explicit_h) ? std::max(h, col_h_used) : col_h_used);
         if (std::isnan(explicit_h)) flow.cursor = top + std::min(h, std::max(col_h_used, tallest));
+        flow.cursor = std::max(flow.cursor, top + col_h_used);
 
         /* column rules */
         const Value &rs = s.get(P::ColumnRuleStyle);
@@ -1830,7 +1914,13 @@ struct Layouter {
             }
             run.clear();
         };
-        each_node(el, [&](ElementHandle n) {
+        const std::vector<ElementHandle> *subset = block_subset;
+        block_subset = nullptr; /* for this box only, not its children */
+        auto visit = [&](auto &&f) {
+            if (subset) for (ElementHandle n : *subset) f(n);
+            else each_node(el, f);
+        };
+        visit([&](ElementHandle n) {
             const ComputedStyle *cs = host.is_text(n) ? nullptr : style_of(n);
             if (cs && display_of(*cs) != Disp::None && out_of_flow(*cs)) {
                 add_abs(n, *cs, cx, flow.cursor + flow.acc.value());

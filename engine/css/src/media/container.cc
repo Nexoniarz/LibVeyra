@@ -8,7 +8,8 @@
 namespace veyra::css {
 
 struct ContainerNode {
-    enum Kind { And, Or, Not, Feature, False } kind = False;
+    enum Kind { And, Or, Not, Feature, False, Style, Scroll } kind = False;
+    /* Style: name is the custom property, word its value (has_value). Scroll: name the state, word its value */
     std::vector<std::shared_ptr<const ContainerNode>> kids;
     /* a feature: name, then up to two comparisons (a range has both): `lo op1 name op2 hi`,
        or `name op value`, or `name: value`, or just `name` */
@@ -30,6 +31,9 @@ struct Parser {
     size_t i = 0;
     unsigned axes = 0; /* 1 width, 2 height, 4 inline-size, 8 block-size */
     bool bad = false;
+    bool size = false, style = false, scroll = false;
+    int leaf = 0; /* inside style() (1) or scroll-state() (2): what a parenthesised leaf is */
+    std::shared_ptr<ContainerNode> special_leaf(std::string_view body);
 
     void ws() { while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i]))) i++; }
     bool eof() { ws(); return i >= s.size(); }
@@ -193,20 +197,32 @@ std::shared_ptr<ContainerNode> Parser::in_parens()
         inner.s = body;
         /* a nested condition, or a feature */
         inner.ws();
-        bool cond = inner.peek_word("not") || (inner.i < inner.s.size() && inner.s[inner.i] == '(');
-        std::shared_ptr<ContainerNode> r = cond ? inner.condition() : inner.feature(body);
+        inner.leaf = leaf;
+        bool cond = inner.peek_word("not") || (inner.i < inner.s.size() && inner.s[inner.i] == '(') ||
+                    (!leaf && (inner.peek_word("style") || inner.peek_word("scroll-state")));
+        std::shared_ptr<ContainerNode> r = cond ? inner.condition() : leaf ? inner.special_leaf(body) : inner.feature(body);
         if (inner.bad || !r) { bad = true; return nullptr; }
         if (cond && !inner.eof()) { bad = true; return nullptr; }
         axes |= inner.axes;
+        size = size || inner.size || (!leaf && !cond);
+        style = style || inner.style;
+        scroll = scroll || inner.scroll;
         return r;
     }
     /* style(...) and scroll-state(...) */
     std::string fn = ident();
-    if ((fn == "style" || fn == "scroll-state") && i < s.size() && s[i] == '(') {
-        balanced(s, i);
-        auto n = std::make_shared<ContainerNode>();
-        n->kind = ContainerNode::False;
-        return n;
+    if ((fn == "style" || fn == "scroll-state") && i < s.size() && s[i] == '(' && !leaf) {
+        std::string_view body = balanced(s, i);
+        Parser inner;
+        inner.s = body;
+        inner.leaf = fn == "style" ? 1 : 2;
+        inner.ws();
+        /* the argument is a condition of parenthesised leaves, or one leaf */
+        bool cond = inner.peek_word("not") || (inner.i < inner.s.size() && inner.s[inner.i] == '(');
+        std::shared_ptr<ContainerNode> r = cond ? inner.condition() : inner.special_leaf(body);
+        if (inner.bad || !r || (cond && !inner.eof())) { bad = true; return nullptr; }
+        (fn == "style" ? style : scroll) = true;
+        return r;
     }
     bad = true;
     return nullptr;
@@ -243,6 +259,63 @@ std::shared_ptr<ContainerNode> Parser::condition()
     return n;
 }
 
+/* `--name`, `--name: value` (style) or `state: value` (scroll-state) */
+std::shared_ptr<ContainerNode> Parser::special_leaf(std::string_view body)
+{
+    auto trim = [](std::string_view v) {
+        while (!v.empty() && std::isspace(static_cast<unsigned char>(v.front()))) v.remove_prefix(1);
+        while (!v.empty() && std::isspace(static_cast<unsigned char>(v.back()))) v.remove_suffix(1);
+        return v;
+    };
+    body = trim(body);
+    size_t colon = body.find(':');
+    std::string_view name = trim(body.substr(0, colon));
+    auto n = std::make_shared<ContainerNode>();
+    n->kind = leaf == 1 ? ContainerNode::Style : ContainerNode::Scroll;
+    if (name.empty()) { bad = true; return nullptr; }
+    for (char c : name)
+        if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || static_cast<unsigned char>(c) >= 0x80)) { bad = true; return nullptr; }
+    if (leaf == 1 && !(name.size() > 2 && name[0] == '-' && name[1] == '-')) { bad = true; return nullptr; } /* custom properties only */
+    n->name = std::string(name);
+    if (colon != std::string_view::npos) {
+        std::string_view v = trim(body.substr(colon + 1));
+        if (v.empty() && leaf == 2) { bad = true; return nullptr; }
+        /* compare with collapsed whitespace */
+        std::string w;
+        bool sp = false;
+        for (char c : v) {
+            if (std::isspace(static_cast<unsigned char>(c))) { sp = true; continue; }
+            if (sp && !w.empty()) w.push_back(' ');
+            sp = false;
+            w.push_back(leaf == 2 ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : c);
+        }
+        n->word = w;
+        n->has_value = true;
+    } else if (leaf == 2) {
+        bad = true;
+        return nullptr;
+    }
+    if (leaf == 2) {
+        static const char *states[] = { "stuck", "snapped", "scrollable", "scrolled" };
+        if (std::find_if(std::begin(states), std::end(states), [&](const char *k) { return n->name == k; }) == std::end(states)) { bad = true; return nullptr; }
+    }
+    i = s.size();
+    return n;
+}
+
+std::string collapse_ws(std::string_view v)
+{
+    std::string w;
+    bool sp = false;
+    for (char c : v) {
+        if (std::isspace(static_cast<unsigned char>(c))) { sp = true; continue; }
+        if (sp && !w.empty()) w.push_back(' ');
+        sp = false;
+        w.push_back(c);
+    }
+    return w;
+}
+
 bool compare(double a, int op, double b)
 {
     switch (op) {
@@ -274,6 +347,15 @@ bool eval(const ContainerNode &n, const ContainerInfo &c)
     case ContainerNode::And: for (auto &k : n.kids) if (!eval(*k, c)) return false; return true;
     case ContainerNode::Or: for (auto &k : n.kids) if (eval(*k, c)) return true; return false;
     case ContainerNode::Feature: break;
+    case ContainerNode::Style: {
+        if (!c.custom) return false;
+        auto it = c.custom->find(n.name);
+        if (!n.has_value) return it != c.custom->end() && !it->second.empty(); /* not the initial (guaranteed-invalid) value */
+        if (n.word.empty() || n.word == "initial") return it == c.custom->end();
+        return it != c.custom->end() && collapse_ws(it->second) == n.word;
+    }
+    case ContainerNode::Scroll: /* nothing is stuck, snapped or scrollable: the engine doesn't scroll */
+        return n.word == "none";
     }
     double w = c.width, h = c.height;
     bool inline_is_w = !c.vertical;
@@ -339,6 +421,9 @@ std::optional<ContainerQuerySet> parse_container_query_set(std::string_view prel
             return std::nullopt;
         }
         q.axes = p.axes;
+        q.size = p.size;
+        q.style = p.style;
+        q.scroll = p.scroll;
         set.queries.push_back(std::move(q));
     }
     if (set.queries.empty()) return std::nullopt;
@@ -353,12 +438,17 @@ bool container_query_set_matches(const ContainerQuerySet &set, ElementHandle sta
             ContainerInfo info;
             if (!lookup(e, info))
                 continue;
-            if (!info.size && !info.inline_size)
+            /* size features need a size container, scroll-state() a scroll-state one; for style() and a
+               name alone, any element (with that name) will do */
+            bool size_needed = q.size || (!q.style && !q.scroll && !q.condition);
+            if (size_needed && !info.size && !info.inline_size)
+                continue;
+            if (q.scroll && !info.scroll_state)
                 continue;
             if (!q.name.empty() && std::find(info.names.begin(), info.names.end(), q.name) == info.names.end())
                 continue;
             unsigned have = info.size ? 15u : (info.vertical ? 2u | 4u : 1u | 4u);
-            if ((q.axes & ~have) != 0)
+            if (q.size && (q.axes & ~have) != 0)
                 continue;
             if (!q.condition || eval(*q.condition, info))
                 return true;
