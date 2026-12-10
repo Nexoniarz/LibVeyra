@@ -776,6 +776,38 @@ bool fixed_size(const Value &v)
     return v.kind == ValueKind::Math || v.kind == ValueKind::Function ? v.id != V::FitContent && v.id != V::Minmax : false;
 }
 
+/* subgrid [ <line-names> | repeat(<integer>, <line-names>+) ]*: the grid takes the parent's tracks in this axis */
+Maybe subgrid_list(Stream &s, const Context &c)
+{
+    if (s.peek().type != TokenType::Ident || s.peek_id() != V::Subgrid)
+        return std::nullopt;
+    std::vector<Value> items;
+    items.push_back(std::move(*consume_ident(s)));
+    for (;;) {
+        if (Maybe n = line_names(s)) { items.push_back(std::move(*n)); continue; }
+        if (s.peek().is_function("repeat")) {
+            Stream inner = s.block();
+            inner.consume_ws();
+            Maybe count = consume_integer(inner, c, 1);
+            if (!count) count = consume_ident_of(inner, V::AutoFill);
+            if (!count || !consume_comma(inner)) return std::nullopt;
+            std::vector<Value> body;
+            while (Maybe n = line_names(inner)) body.push_back(std::move(*n));
+            if (body.empty() || !inner.at_end()) return std::nullopt;
+            s.consume_ws();
+            Value v;
+            v.kind = ValueKind::Function;
+            v.id = V::Repeat;
+            v.items.push_back(std::move(*count));
+            v.items.push_back(Value::list(ValueKind::List, std::move(body)));
+            items.push_back(std::move(v));
+            continue;
+        }
+        break;
+    }
+    return Value::list(ValueKind::List, std::move(items));
+}
+
 Maybe track_list(Stream &s, const Context &c)
 {
     std::vector<Value> items;
@@ -918,6 +950,8 @@ Maybe typed(PropertyId id, Stream &s, const Context &c, bool *known = nullptr)
     case P::GridTemplateColumns: case P::GridTemplateRows: {
         if (Maybe k = consume_ident_of(s, V::None))
             return k;
+        if (Maybe sg = subgrid_list(s, c))
+            return sg;
         return track_list(s, c);
     }
     case P::GridAutoColumns: case P::GridAutoRows: return space_list(s, 64, [&](Stream &t) { return track_size(t, c); });
@@ -1926,6 +1960,8 @@ Maybe parse_longhand(PropertyId id, Stream &s, const Context &ctx, LocalContext 
     if (id == P::GridTemplateColumns || id == P::GridTemplateRows) {
         if (Maybe k = consume_ident_of(s, V::None))
             return k;
+        if (Maybe sg = subgrid_list(s, ctx))
+            return sg;
         return track_list(s, ctx);
     }
     if (id == P::GridAutoColumns || id == P::GridAutoRows)

@@ -100,7 +100,8 @@ struct PaintItem {
     bool inset = false;
     /* text */
     std::string text;
-    double baseline = 0;
+    double baseline = 0;          /* Text: y of the baseline; for `vertical` text its x */
+    bool vertical = false, upright = false; /* Text: a vertical writing mode run (rotated a quarter turn clockwise, or upright) */
     const ComputedStyle *style = nullptr;
     ElementHandle node = nullptr;
     LineStyle line_style = LineStyle::Solid;

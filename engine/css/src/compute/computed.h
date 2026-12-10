@@ -35,6 +35,12 @@ public:
     double font_px() const { return font_px_; }
     double root_font_px() const { return root_font_px_; }
     size_t own_count() const { return own_.size(); }
+    /* A view of this style for laying a vertical writing mode out as horizontal text: width and height,
+       their min/max, and the margins, paddings and border widths of the four sides are exchanged so that
+       "top" is the block-start side and "left" the inline-start side; writing-mode reads horizontal-tb.
+       `block_start_right` is true for vertical-rl (lines stack from the right). The view borrows values
+       from this style, which must outlive it. */
+    ComputedStyle axis_swapped(bool block_start_right) const;
 
 private:
     friend std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &, std::shared_ptr<const ComputedStyle>,

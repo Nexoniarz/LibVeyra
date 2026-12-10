@@ -199,6 +199,36 @@ static const std::shared_ptr<const std::map<std::string, std::string>> &empty_cu
 
 ComputedStyle::ComputedStyle() : custom_(empty_custom()) { ptr_.fill(nullptr); }
 
+ComputedStyle ComputedStyle::axis_swapped(bool rl) const
+{
+    ComputedStyle c;
+    c.ptr_ = ptr_;
+    c.custom_ = custom_;
+    c.parent_ = parent_;
+    c.font_px_ = font_px_;
+    c.root_font_px_ = root_font_px_;
+    auto at = [](PropertyId p) { return static_cast<size_t>(p); };
+    auto swap2 = [&](PropertyId a, PropertyId b) { c.ptr_[at(a)] = ptr_[at(b)]; c.ptr_[at(b)] = ptr_[at(a)]; };
+    swap2(PropertyId::Width, PropertyId::Height);
+    swap2(PropertyId::MinWidth, PropertyId::MinHeight);
+    swap2(PropertyId::MaxWidth, PropertyId::MaxHeight);
+    /* virtual top/right/bottom/left <- physical (block-start, inline-end = bottom, block-end, inline-start = top) */
+    struct Sides { PropertyId t, r, b, l; };
+    static const Sides margin { PropertyId::MarginTop, PropertyId::MarginRight, PropertyId::MarginBottom, PropertyId::MarginLeft };
+    static const Sides padding { PropertyId::PaddingTop, PropertyId::PaddingRight, PropertyId::PaddingBottom, PropertyId::PaddingLeft };
+    static const Sides border { PropertyId::BorderTopWidth, PropertyId::BorderRightWidth, PropertyId::BorderBottomWidth, PropertyId::BorderLeftWidth };
+    for (const Sides *sd : { &margin, &padding, &border }) {
+        const Value *t = ptr_[at(sd->t)], *r = ptr_[at(sd->r)], *b = ptr_[at(sd->b)], *l = ptr_[at(sd->l)];
+        c.ptr_[at(sd->t)] = rl ? r : l;   /* block-start */
+        c.ptr_[at(sd->b)] = rl ? l : r;   /* block-end */
+        c.ptr_[at(sd->l)] = t;            /* inline-start */
+        c.ptr_[at(sd->r)] = b;            /* inline-end */
+    }
+    static const Value horizontal = Value::keyword(ValueId::HorizontalTb);
+    c.ptr_[at(PropertyId::WritingMode)] = &horizontal;
+    return c;
+}
+
 namespace {
 
 const Value &zero_px()

@@ -10,10 +10,12 @@
  * intrinsic widths (min/max-content, fit-content), flexbox (row/column and reverse, wrap,
  * grow/shrink with min/max clamping, gaps, order, justify-content, align-items/self/content,
  * auto margins, anonymous text items, inline-flex).
- * Not yet: floats, positioning (relative offsets are not applied; absolute and fixed boxes are
- * skipped), grid, tables, flex baseline alignment, vertical-align other than baseline, bidi,
- * hyphenation, CJK line breaking. grid and table containers are laid out as blocks until their
- * algorithms exist. */
+ * Also: floats, positioning, grid (with subgrid), tables, multi-column, bidirectional text (items on a
+ * line are reordered by UAX #9, see bidi.h) and vertical writing modes (a vertical-rl/lr box is laid out
+ * as horizontal text in a virtual space and rotated into place; its children's width/height are read as
+ * inline/block size).
+ * Not yet: flex baseline alignment, hyphenation, CJK line breaking, text-decoration on vertical text,
+ * orthogonal (horizontal inside vertical) flows, explicit embeddings/isolates inside one word. */
 #pragma once
 
 #include "../style/style_engine.h"
@@ -75,6 +77,11 @@ struct TextRun {
     double ascent = 0, descent = 0;
     ElementHandle node = nullptr;      /* the text node's parent element */
     const ComputedStyle *style = nullptr;
+    /* A run in a vertical writing mode: `x` is the physical x of the baseline, `baseline` the physical y where the
+       text starts, `width` its length down the page; ascent points to the right and glyphs are drawn rotated a
+       quarter turn clockwise (`upright`: stacked upright, text-orientation: upright). No text-decoration. */
+    bool vertical = false, upright = false;
+    bool rtl = false;                  /* a right-to-left run: text is in logical order, the host shapes and draws it reversed */
     /* text-decoration in effect (it propagates from ancestors): bits 1 underline, 2 overline,
        4 line-through; deco_style is the innermost decorating element's style, which says the
        line's color, style and thickness */

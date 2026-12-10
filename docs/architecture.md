@@ -30,7 +30,7 @@ can make it hot.
 | computed values | `src/compute` | `compute_style`: inheritance, `em/rem/vw/...` to px, `calc()` folding, colors to sRGB, `light-dark()`. Styles share storage with their parent and a global initial table. |
 | style engine | `src/style` | Whole-tree and subtree restyle, user-agent sheet, presentational hints, `@font-face`/`@import` collection, animations and transitions (`Animator`). |
 | box tree | `src/box` | Anonymous boxes, `display: contents`, generated content, table fix-up, counters. |
-| layout | `src/layout` | Block (margin collapsing, floats, clear), inline (line breaking, `text-transform`, spacing, `overflow-wrap`, `vertical-align`), flex, grid, tables (automatic and fixed layout, collapsed borders), multi-column, positioned and sticky boxes, `aspect-ratio`, `@container` sizes. |
+| layout | `src/layout` | Block (margin collapsing, floats, clear), inline (line breaking, `text-transform`, spacing, `overflow-wrap`, `vertical-align`), flex, grid, tables (automatic and fixed layout, collapsed borders), bidi reordering, vertical writing modes, subgrid, multi-column, positioned and sticky boxes, `aspect-ratio`, `@container` sizes. |
 | paint | `src/paint` | The display list: backgrounds, gradients, borders, `border-image`, shadows, text, decorations, outlines, clips, opacity, transforms, filters, blend modes, masks, clip-paths, stacking order. |
 | facade | `src/veyra.cc`, `include/veyra` | `veyra::Engine` for C++ hosts, `veyra_c.h` for C hosts. |
 

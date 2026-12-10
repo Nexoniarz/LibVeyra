@@ -47,8 +47,8 @@ clip-path, outlines), animations and transitions, `@font-face` / `@import` hand-
 
 Not yet:
 
-- Bidirectional text and vertical writing modes in layout (the cascade knows them).
-- Grid: subgrid, masonry, baseline alignment, auto margins on items.
+- Bidirectional text works per line on whole words (UAX #9 levels, reordering); embeddings and isolates inside a word are not resolved. Vertical writing modes (vertical-rl/lr, sideways-*) lay a box out as horizontal text and rotate it; runs then have `vertical` set (`x` is the baseline's x, `baseline` the start y), and no text decoration is drawn. Horizontal boxes inside vertical ones are laid out vertically too.
+- Grid: masonry, baseline alignment, auto margins on items.
 - Floats: BFC boxes avoiding floats beside them, floats in intrinsic widths, `shape-outside`.
 - Multi-column: `column-span`, fragmentation control (`break-*`). Page media (`@page`).
 - `preserve-3d` depth sorting; `mask-composite`; `transition-behavior: allow-discrete`; scroll/view timelines.
@@ -67,7 +67,7 @@ Not yet:
 - Counters: `counter-reset/-increment/-set`, `counter()`, `counters()`, `attr()` in `::before`/`::after` content (computed in one document-order pass on first use; spec sibling scoping). Lists: `list-style-position: inside`, `start`, `reversed` and `value`. Tables: `table-layout: fixed` (with a specified width) and `<col>` widths. Flex `align-items: baseline` (row, first baseline). Not yet: counters in `::marker`, `content: url()` in generated boxes, (no collapsed-border merging at the table's outer edge half-widths: outer edges take the whole border and the table keeps none).
 - Multi-column: `column-count`, `column-width`, `column-gap`, balanced and fixed-height fill, `column-rule`. Splits happen at line and box boundaries; boxes straddling a break keep their first-column rect; no `column-span`, no `break-*` control.
 - `vertical-align` (sub, super, middle, lengths, %), `aspect-ratio`, `width: fit-content(<length>)`. Not yet: `text-top`/`top`/`bottom` alignment.
-- Grid: explicit and implicit tracks (px, %, fr, auto, min/max-content, minmax, fit-content, repeat incl. auto-fill/fit), named lines and `grid-template-areas`, line/span/area placement, auto-placement (row/column, dense), gaps, justify/align items/self/content. Not yet: subgrid, masonry, baseline alignment, auto margins on items, `fr` with indefinite space is approximate, items with negative line numbers before the explicit grid.
+- Grid: explicit and implicit tracks (px, %, fr, auto, min/max-content, minmax, fit-content, repeat incl. auto-fill/fit), named lines and `grid-template-areas`, line/span/area placement, auto-placement (row/column, dense), gaps, justify/align items/self/content. Subgrid takes the parent's track sizes and gaps (its items do not feed back into them). Not yet: masonry, baseline alignment, auto margins on items, `fr` with indefinite space is approximate, items with negative line numbers before the explicit grid.
 - Tables: automatic layout with colspan/rowspan, border-spacing, captions, thead/tfoot ordering, vertical-align top/middle/bottom, specified cell widths (px and %). Not yet: row-group backgrounds, baseline alignment.
 - List markers: outside and inside, numbered by the list's `start`, `reversed` and `value`; counters and `attr()` in `::before`/`::after`. Not yet: block-level pseudos, `::marker` content.
 

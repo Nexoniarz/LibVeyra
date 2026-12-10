@@ -861,6 +861,78 @@ int main()
         std::printf("laid out %zu paragraphs, %zu lines in %.1f ms; column height %.0f\n", col->children.size(), lines, ms, col->border.h);
         if (col->children.size() != 2000 || lines < 2000) { fail++; std::printf("FAIL large document shape\n"); }
     }
+    {   /* bidi: a Hebrew word between English words sits in visual order, right to left inside */
+        Doc d(BODY0 "<div id=t style=\"width:400px\">abc \xD7\x90\xD7\x91 \xD7\x92\xD7\x93 def</div></body>");
+        const LayoutBox *t = d.get("t");
+        if (t->lines.empty()) { fail++; std::printf("FAIL bidi: no line\n"); }
+        else {
+            std::string vis;
+            bool seen_rtl = false;
+            for (const TextRun &r : t->lines[0].runs) { vis += r.text; seen_rtl |= r.rtl; }
+            if (!seen_rtl) { fail++; std::printf("FAIL bidi: no rtl run\n"); }
+            /* the two Hebrew words swap places: gd before ab */
+            size_t a = vis.find("\xD7\x92"), b = vis.find("\xD7\x90");
+            if (a == std::string::npos || b == std::string::npos || a > b) { fail++; std::printf("FAIL bidi: hebrew words not reversed\n"); }
+        }
+    }
+    {   /* direction: rtl paragraph: Latin words keep their order and sit at the right edge; Hebrew runs go the other way */
+        Doc d(BODY0 "<div id=t style=\"width:400px;direction:rtl\">abc def</div><div id=u style=\"width:400px;direction:rtl\">\xD7\x90 abc \xD7\x91</div></body>");
+        const LayoutBox *t = d.get("t");
+        if (t->lines.empty() || t->lines[0].runs.empty()) { fail++; std::printf("FAIL rtl: no line\n"); }
+        else {
+            const TextRun &r = t->lines[0].runs[0];
+            if (r.text != "abc def") { fail++; std::printf("FAIL rtl: text '%s'\n", r.text.c_str()); }
+            near("rtl run ends at right edge", r.x + r.width, 400);
+        }
+        const LayoutBox *u = d.get("u");
+        std::string vis;
+        for (const TextRun &r : u->lines[0].runs) vis += r.text;
+        /* base rtl: the first Hebrew letter is rightmost, so it comes last in the left-to-right string */
+        size_t a = vis.find("\xD7\x90"), b = vis.find("\xD7\x91");
+        if (a == std::string::npos || b == std::string::npos || !(b < a)) { fail++; std::printf("FAIL rtl: hebrew order\n"); }
+    }
+    {   /* vertical-rl: text runs down, lines stack from the right; height is the inline size */
+        Doc d(BODY0 "<div id=v style=\"writing-mode:vertical-rl;height:80px;width:100px\">aaaaaaaaaa bbbbbbbbbb</div>"
+                    "<div id=after style=\"height:10px\"></div></body>");
+        const LayoutBox *v = d.get("v");
+        near("vertical box width", v->border.w, 100);
+        near("vertical box height", v->border.h, 80);
+        near("block after starts below", d.get("after")->border.y, 80);
+        if (v->lines.size() != 2) { fail++; std::printf("FAIL vertical: %zu lines\n", v->lines.size()); }
+        else {
+            const LineBox &l0 = v->lines[0], &l1 = v->lines[1];
+            if (l0.runs.empty() || !l0.runs[0].vertical) { fail++; std::printf("FAIL vertical: run not vertical\n"); }
+            else {
+                near("first line is rightmost", l0.rect.right(), 100);
+                near("line width is line height", l0.rect.w, 19.2);
+                near("second line to the left", l1.rect.right(), 100 - 19.2);
+                near("run starts at top", l0.runs[0].baseline, 0);
+                near("run length", l0.runs[0].width, 80);
+            }
+        }
+    }
+    {   /* vertical-lr: lines stack from the left; auto width grows with the lines */
+        Doc d(BODY0 "<div id=v style=\"writing-mode:vertical-lr;height:80px\">aaaaaaaaaa bbbbbbbbbb</div></body>");
+        const LayoutBox *v = d.get("v");
+        near("vertical-lr width from lines", v->border.w, 38.4);
+        if (v->lines.size() == 2) near("lr: first line leftmost", v->lines[0].rect.x, 0);
+    }
+    {   /* subgrid: the item's columns are the parent's tracks it spans */
+        Doc d(BODY0 "<div style=\"display:grid;grid-template-columns:100px 200px 50px;width:350px\">"
+                    "<div id=sub style=\"display:grid;grid-column:2 / 4;grid-template-columns:subgrid\">"
+                    "<div id=c1 style=\"height:10px\"></div><div id=c2 style=\"height:10px\"></div></div></div></body>");
+        near("subgrid item spans two tracks", d.get("sub")->border.w, 250);
+        near("subgrid child 1 gets track 2", d.get("c1")->border.w, 200);
+        near("subgrid child 2 gets track 3", d.get("c2")->border.w, 50);
+        near("subgrid child 2 offset", d.get("c2")->border.x - d.get("c1")->border.x, 200);
+    }
+    {   /* subgrid rows share the parent's row heights; line names come from the subgrid */
+        Doc d(BODY0 "<div style=\"display:grid;grid-template-rows:30px 40px;grid-template-columns:100px\">"
+                    "<div id=sub style=\"display:grid;grid-row:1 / 3;grid-template-rows:subgrid\">"
+                    "<div id=r1></div><div id=r2></div></div></div></body>");
+        near("subgrid row 1 height", d.get("r1")->border.h, 30);
+        near("subgrid row 2 height", d.get("r2")->border.h, 40);
+    }
     std::printf("layout: %d failed\n", fail);
     return fail ? 1 : 0;
 }

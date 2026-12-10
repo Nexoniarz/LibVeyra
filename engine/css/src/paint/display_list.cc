@@ -605,6 +605,7 @@ struct Painter {
                 if (!r.style || hidden(*r.style) || r.text.empty()) return;
                 Rgba color = style_color(*r.style, P::Color);
                 Rect box { r.x, r.baseline - r.ascent, r.width, r.ascent + r.descent };
+                if (r.vertical) box = { r.x - r.descent, r.baseline, r.ascent + r.descent, r.width };
                 auto sh = shadows_of(r.style->get(P::TextShadow), color, false);
                 for (auto it = sh.rbegin(); it != sh.rend(); ++it) {
                     if (!it->color.a) continue;
@@ -612,11 +613,13 @@ struct Painter {
                     p.kind = Kind::Text; p.text = r.text; p.rect = { box.x + it->dx, box.y + it->dy, box.w, box.h };
                     p.baseline = r.baseline + it->dy; p.color = it->color; p.style = r.style; p.node = r.node;
                     p.shadow_dx = it->dx; p.shadow_dy = it->dy; p.shadow_blur = it->blur;
+                    p.vertical = r.vertical; p.upright = r.upright;
+                    if (r.vertical) p.baseline = r.x + it->dx;
                     push(p);
                 }
                 PaintItem p;
-                p.kind = Kind::Text; p.text = r.text; p.rect = box; p.baseline = r.baseline; p.color = color;
-                p.style = r.style; p.node = r.node;
+                p.kind = Kind::Text; p.text = r.text; p.rect = box; p.baseline = r.vertical ? r.x : r.baseline; p.color = color;
+                p.style = r.style; p.node = r.node; p.vertical = r.vertical; p.upright = r.upright;
                 push(p);
                 if (r.deco && r.deco_style) {
                     const ComputedStyle &ds = *r.deco_style;
