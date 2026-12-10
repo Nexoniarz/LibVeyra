@@ -1124,6 +1124,22 @@ int main()
         near("sharing: inline style", d.get("b")->border.w, 10);
         if (d.get("t1")->style == d.get("t2")->style) { fail++; std::printf("FAIL sharing: table cells shared\n"); }
     }
+    {   /* display: grid-lanes (masonry): items fill the shortest lane */
+        auto lanes = [](const char *tol) {
+            return std::string(BODY0 "<div id=g style=\"display:grid-lanes;grid-template-columns:repeat(3,100px);fit-tolerance:") + tol +
+                   "\"><div style=\"height:25px\"></div><div style=\"height:20px\"></div><div style=\"height:60px\"></div>"
+                   "<div id=d style=\"height:10px\"></div><div id=w style=\"grid-column:span 2;height:5px\"></div></div></body>";
+        };
+        Doc a(lanes("0px"));
+        near("lanes: shortest lane", a.get("d")->border.x, 100);
+        near("lanes: below its lane's items", a.get("d")->border.y, 20);
+        near("lanes: spanning item width", a.get("w")->border.w, 200);
+        near("lanes: spanning item sits below both lanes", a.get("w")->border.y, 30);
+        near("lanes: container height", a.get("g")->border.h, 60);
+        Doc b(lanes("16px"));
+        near("lanes: tolerance prefers the first lane", b.get("d")->border.x, 0);
+        near("lanes: tolerance, y", b.get("d")->border.y, 25);
+    }
     std::printf("layout: %d failed\n", fail);
     return fail ? 1 : 0;
 }

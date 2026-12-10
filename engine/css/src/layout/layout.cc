@@ -102,7 +102,7 @@ Disp display_of(const ComputedStyle &s)
     case V::None: return Disp::None;
     case V::Contents: return Disp::Contents;
     case V::Inline: case V::Ruby: return Disp::Inline;
-    case V::InlineBlock: case V::InlineFlex: case V::InlineGrid: case V::InlineTable: return Disp::InlineBlock;
+    case V::InlineBlock: case V::InlineFlex: case V::InlineGrid: case V::InlineTable: case V::InlineGridLanes: return Disp::InlineBlock;
     default: return Disp::Block;
     }
 }
@@ -191,7 +191,14 @@ bool is_table_box(const ComputedStyle &s)
 bool is_grid(const ComputedStyle &s)
 {
     const Value &d = s.get(P::Display);
-    return is_kw(d, V::Grid) || is_kw(d, V::InlineGrid);
+    return is_kw(d, V::Grid) || is_kw(d, V::InlineGrid) || is_kw(d, V::GridLanes) || is_kw(d, V::InlineGridLanes);
+}
+
+/* display: grid-lanes (css-grid-3, "masonry"): items flow into the shortest column lane */
+bool is_lanes(const ComputedStyle &s)
+{
+    const Value &d = s.get(P::Display);
+    return is_kw(d, V::GridLanes) || is_kw(d, V::InlineGridLanes);
 }
 
 bool is_flex(const ComputedStyle &s)
@@ -3152,6 +3159,55 @@ struct Layouter {
             sub_pending = false;
             it.box = std::move(box);
         };
+
+        if (is_lanes(s)) {
+            /* grid lanes: each item goes to the lanes where it can sit highest; lanes within fit-tolerance
+               of the best count as tied, and the first of them wins (css-grid-3) */
+            position_tracks(g.ax[1], cw, jcv);
+            size_t nl = g.ax[1].size.size();
+            if (nl == 0) return false;
+            double tol = s.font_px(); /* normal: 1em */
+            {
+                const Value &ft = s.get(P::FitTolerance);
+                double v;
+                if (!is_kw(ft, V::Normal) && eval_math(ft, cbh, v) && !std::isnan(v)) tol = std::max(0.0, v);
+            }
+            double rgap = g.ax[0].gap;
+            std::vector<double> run(nl, 0.0); /* each lane's filled height, from the content top */
+            std::vector<bool> used(nl, false);
+            for (GItem &it : g.items) {
+                int span = std::max(1, std::min<int>(it.span[1], int(nl)));
+                auto top_of = [&](size_t st) {
+                    double t = 0;
+                    for (int k = 0; k < span; k++) t = std::max(t, run[st + k]);
+                    return t;
+                };
+                size_t start = 0;
+                if (it.def[1]) {
+                    start = size_t(std::max(0, std::min<int>(it.start[1], int(nl) - span)));
+                } else {
+                    double best = kInf;
+                    for (size_t st = 0; st + span <= nl; st++) best = std::min(best, top_of(st));
+                    for (size_t st = 0; st + span <= nl; st++)
+                        if (top_of(st) <= best + tol) { start = st; break; }
+                }
+                double aw = span_size(g.ax[1], int(start), span);
+                layout_item(it, aw, 0, false, false);
+                LayoutBox &bx = *it.box;
+                Rect mb = bx.margin_box();
+                bool sw;
+                V ja = inline_mode(it, sw);
+                double dx = ja == V::Center ? (aw - mb.w) / 2 : ja == V::End ? aw - mb.w : 0;
+                double y = top_of(start);
+                translate(bx, cx + g.ax[1].pos[start] + std::max(0.0, dx) - mb.x, top + y - mb.y);
+                for (int k = 0; k < span; k++) { run[start + k] = y + mb.h + rgap; used[start + k] = true; }
+                b.children.push_back(std::move(it.box));
+            }
+            double h = 0;
+            for (size_t k = 0; k < nl; k++) if (used[k]) h = std::max(h, run[k] - rgap);
+            flow.cursor = top + h;
+            return true;
+        }
 
         /* rows: measure the items at their column widths */
         for (GItem &it : g.items) {
