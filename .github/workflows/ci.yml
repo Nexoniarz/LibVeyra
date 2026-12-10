@@ -1,0 +1,38 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, cc: gcc, cxx: g++ }
+          - { os: ubuntu-latest, cc: clang, cxx: clang++ }
+          - { os: macos-latest, cc: clang, cxx: clang++ }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DVEYRA_WERROR=ON -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }}
+          cmake --build build -j4
+      - name: tests
+        run: ctest --test-dir build --output-on-failure
+      - name: install, then link from C99
+        run: |
+          cmake --install build --prefix "$RUNNER_TEMP/veyra"
+          L=$(dirname "$(find "$RUNNER_TEMP/veyra" -name 'libveyra_css.a' | head -1)")
+          ${{ matrix.cc }} -std=c99 -Wall -Wextra -pedantic -Werror engine/css/tests/c_api_test.c -o c_api_test \
+            -I"$RUNNER_TEMP/veyra/include/veyra/include" -L"$L" -lveyra_css $([ "$RUNNER_OS" = macOS ] && echo -lc++ || echo -lstdc++) -lm -pthread
+          ./c_api_test
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: build
+        run: |
+          cmake -S . -B build -DVEYRA_BUILD_TESTS=OFF
+          cmake --build build --config Release
+          cmake --install build --config Release --prefix C:/veyra
