@@ -107,6 +107,8 @@ lines (2,000 paragraphs) with a trivial measurer, Release build.
 
 Inline boxes (`<span>`, inline `::before`) paint their backgrounds, borders and shadows: each line records an `InlineFragment` per inline box on it (`LineBox::inlines`, its border box around the font's ascent and descent), sliced where the box wraps (`box-decoration-break: slice`: the start edge on the first fragment, the end edge on the last; `clone` draws every fragment's edges).
 
+Replaced elements (`Replaced` items: `rect` the content box) also carry `tile`, where their content goes after `object-fit` (fill, contain, cover, none, scale-down) and `object-position`, from the natural size `replaced_size` reported; the host clips it to `rect`.
+
 `build_display_list(*layout_root)` (`engine/css/src/paint/display_list.h`) returns a flat list in
 CSS painting order: `FillRect` (with corner radii), `Border` (per side width, style, color),
 `BoxShadow` (outer and inset), `Text` (run, baseline, color, style; text shadows come first),

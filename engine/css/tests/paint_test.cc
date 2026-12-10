@@ -204,6 +204,24 @@ int main()
         is("slice", borders("slice"), "L- -R ");
         is("clone", borders("clone"), "LR LR ");
     }
+    {   /* object-fit / object-position: where a replaced element's content goes (a 200x100 image in a 100x100 box) */
+        auto fit = [&](const char *css) {
+            Doc d(std::string(B0 "<img iw=200 ih=100 style=\"display:block;width:100px;height:100px;") + css + "\"></body>", 800, kCss);
+            for (const PaintItem &i : paint(d).items)
+                if (i.kind == PaintItem::Kind::Replaced) return i.tile;
+            return Rect { -1, -1, -1, -1 };
+        };
+        Rect f = fit("");
+        near("fill: the whole box", f.w, 100); near("fill height", f.h, 100);
+        Rect c = fit("object-fit:contain");
+        near("contain: width", c.w, 100); near("contain: height", c.h, 50); near("contain: centered", c.y, 25);
+        Rect v = fit("object-fit:cover");
+        near("cover: width", v.w, 200); near("cover: centered", v.x, -50);
+        Rect n = fit("object-fit:none;object-position:0 0");
+        near("none: natural size", n.w, 200); near("object-position 0 0", n.x, 0);
+        Rect sd = fit("object-fit:scale-down;object-position:100% 0");
+        near("scale-down: like contain here", sd.h, 50); near("object-position 100% 0", sd.y, 0);
+    }
     {   /* mask-composite: one marker per layer, bottom first, with its operator and mode */
         Doc d(B0 "<div style=\"width:10px;height:10px;mask-image:linear-gradient(red,blue),linear-gradient(blue,red);"
                  "mask-composite:subtract,add;mask-mode:luminance,alpha\"></div></body>", 800, kCss);

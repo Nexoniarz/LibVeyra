@@ -683,6 +683,30 @@ struct Painter {
         }
     }
 
+    /* where a replaced element's content is drawn (object-fit, object-position against its natural size); the
+       host clips it to the content box */
+    static Rect fitted(const LayoutBox &b)
+    {
+        Rect c = b.content();
+        double nw = b.natural_w, nh = b.natural_h;
+        if (!b.style || nw <= 0 || nh <= 0 || c.w <= 0 || c.h <= 0) return c;
+        const Value &fit = b.style->get(P::ObjectFit);
+        double w = c.w, h = c.h;
+        double contain = std::min(c.w / nw, c.h / nh), cover = std::max(c.w / nw, c.h / nh);
+        if (is_kw(fit, V::Contain)) { w = nw * contain; h = nh * contain; }
+        else if (is_kw(fit, V::Cover)) { w = nw * cover; h = nh * cover; }
+        else if (is_kw(fit, V::None)) { w = nw; h = nh; }
+        else if (is_kw(fit, V::ScaleDown)) { double k = std::min(1.0, contain); w = nw * k; h = nh * k; }
+        const Value &pos = b.style->get(P::ObjectPosition);
+        double ox = (c.w - w) / 2, oy = (c.h - h) / 2;
+        if (pos.items.size() == 2) {
+            double v;
+            if (resolve_length(pos.items[0], c.w - w, v)) ox = v;
+            if (resolve_length(pos.items[1], c.h - h, v)) oy = v;
+        }
+        return { c.x + ox, c.y + oy, w, h };
+    }
+
     Rect padding_box(const LayoutBox &b) const
     {
         return { b.border.x + b.border_width.left, b.border.y + b.border_width.top,
@@ -741,6 +765,7 @@ struct Painter {
             p.rect = b.content();
             p.radii = radii_of(b);
             p.style = b.style; p.node = b.node;
+            p.tile = fitted(b);
             push(p);
         }
         for (const LineBox &l : b.lines) {

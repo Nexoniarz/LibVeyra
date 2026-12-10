@@ -137,6 +137,7 @@ struct LayoutBox {
     std::vector<Rect> column_rules;    /* multicol: the rules between columns, absolute */
     bool replaced = false;             /* the host draws the content box (an image...) */
     std::string image;                 /* a generated image (content: url()): its url, drawn over the content box */
+    double natural_w = 0, natural_h = 0; /* replaced: the content's natural size as the host gave it (0: none) */
     Rect border;                       /* the border box, absolute */
     Edges margin, border_width, padding;
     unsigned char border_src_side[4] = { 0, 1, 2, 3 };  /* ... and which of that style's sides */

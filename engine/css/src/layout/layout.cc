@@ -1921,6 +1921,14 @@ struct Layouter {
         double child_cbh = std::isnan(explicit_h) ? kNaN : explicit_h;
         bool had_content = false;
         b.replaced = repl;
+        if (repl) { /* its natural size, for object-fit when it is painted */
+            ReplacedInfo ri;
+            host.replaced_size(el, ri);
+            double nw = ri.has_width ? ri.width : 0, nh = ri.has_height ? ri.height : 0;
+            if (ri.ratio > 0 && nw > 0 && nh <= 0) nh = nw / ri.ratio;
+            if (ri.ratio > 0 && nh > 0 && nw <= 0) nw = nh * ri.ratio;
+            b.natural_w = nw; b.natural_h = nh;
+        }
         static const std::vector<ElementHandle> kNoNodes;
         if (el && !repl) {
             if (anonymous && nodes) had_content = inline_content(b, el, s, content_x, content_w, flow, nodes);
@@ -4830,7 +4838,8 @@ std::unique_ptr<LayoutBox> clone_box(const LayoutBox &b)
     auto c = std::make_unique<LayoutBox>();
     c->node = b.node; c->style = b.style; c->anonymous = b.anonymous; c->inline_block = b.inline_block;
     c->has_marker = b.has_marker; c->marker = b.marker; c->sticky = b.sticky; c->column_rules = b.column_rules;
-    c->replaced = b.replaced; c->image = b.image; c->border = b.border; c->margin = b.margin; c->border_width = b.border_width;
+    c->replaced = b.replaced; c->image = b.image; c->border = b.border;
+    c->natural_w = b.natural_w; c->natural_h = b.natural_h; c->margin = b.margin; c->border_width = b.border_width;
     c->padding = b.padding;
     for (int i = 0; i < 4; i++) { c->border_src_side[i] = b.border_src_side[i]; c->border_src[i] = b.border_src[i]; }
     std::unordered_map<const LayoutBox *, LayoutBox *> map;

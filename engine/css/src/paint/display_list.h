@@ -89,7 +89,8 @@ struct PaintItem {
         PopOpacity,
         BorderImage,     /* a border-image: url or gradient, border_image; rect is the border-image area (border box plus outset) */
         Outline,         /* like Border, around rect (already expanded by outline-offset) */
-        Replaced,        /* rect = the content box of an image or other replaced element, node, style (object-fit...) */
+        Replaced,        /* rect = the content box of an image or other replaced element, node, style; tile = where its
+                            content goes after object-fit and object-position (clip it to rect) */
     };
     Kind kind = Kind::FillRect;
     Rect rect;
