@@ -196,6 +196,7 @@ void veyra_set_viewport(veyra_engine *v, double w, double h) { if (v) v->engine.
 void veyra_set_dark_mode(veyra_engine *v, int dark) { if (v) v->engine.set_dark_mode(dark != 0); }
 void veyra_set_reduced_motion(veyra_engine *v, int reduced) { if (v) v->engine.set_reduced_motion(reduced != 0); }
 void veyra_set_user_agent_sheet(veyra_engine *v, int on) { if (v) v->engine.set_user_agent_sheet(on != 0); }
+void veyra_set_default_font_size(veyra_engine *v, double px) { if (v) v->engine.set_default_font_size(px); }
 void veyra_forget(veyra_engine *v, const void *el) { if (v && el) v->engine.forget(el); }
 int veyra_is_declared(const veyra_engine *v, const void *el, const char *property)
 {

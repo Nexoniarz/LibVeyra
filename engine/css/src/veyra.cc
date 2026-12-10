@@ -69,6 +69,14 @@ void Engine::set_reduced_motion(bool reduced)
     engine_->set_config(config_);
 }
 
+void Engine::set_default_font_size(double px)
+{
+    if (!(px > 0)) return;
+    config_.compute.medium_font_px = px;
+    config_.media.font_px = px;
+    engine_->set_config(config_);
+}
+
 void Engine::set_user_agent_sheet(bool on)
 {
     config_.use_ua_sheet = on;

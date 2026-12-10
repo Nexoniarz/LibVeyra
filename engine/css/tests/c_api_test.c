@@ -107,6 +107,11 @@ int main(void)
     /* declared or initial; a new element styled on its own against its styled parent; forgetting it */
     CHECK(veyra_is_declared(v, &button, "color") && veyra_is_declared(v, &button, "padding-left"), "declared");
     CHECK(!veyra_is_declared(v, &button, "margin-top") && !veyra_is_declared(v, &panel, "color"), "not declared");
+    veyra_set_default_font_size(v, 20);
+    veyra_restyle(v, &html);
+    CHECK(veyra_get_number(v, &panel, "font-size", &px) && px == 20, "default font size");
+    veyra_set_default_font_size(v, 16);
+    veyra_restyle(v, &html);
     {
         node extra = { "span", "", "", &button, 0, 0, 0, 0, 0, 0, 0 };
         button.first = &extra;

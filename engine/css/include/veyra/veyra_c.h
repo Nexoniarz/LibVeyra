@@ -61,6 +61,7 @@ void veyra_clear_stylesheets(veyra_engine *v);
 void veyra_set_viewport(veyra_engine *v, double width, double height);
 void veyra_set_dark_mode(veyra_engine *v, int dark);
 void veyra_set_reduced_motion(veyra_engine *v, int reduced);  /* prefers-reduced-motion */
+void veyra_set_default_font_size(veyra_engine *v, double px); /* font-size: medium, the initial size (16) */
 /* the built-in browser defaults (on by default); a toolkit with its own look turns them off */
 void veyra_set_user_agent_sheet(veyra_engine *v, int on);
 

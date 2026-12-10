@@ -53,6 +53,7 @@ public:
     void set_dark_mode(bool dark);
     void set_media(const css::MediaValues &media); /* everything else @media can ask */
     void set_reduced_motion(bool reduced);         /* prefers-reduced-motion */
+    void set_default_font_size(double px);        /* what font-size: medium (the initial size) is; 16 by default */
     void set_user_agent_sheet(bool on);            /* the built-in browser defaults (on); off for a toolkit */
 
     /* Animations and transitions run on a clock you set, in milliseconds (any origin, steadily
