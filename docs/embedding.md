@@ -140,7 +140,7 @@ transition, unless `transition-behavior: allow-discrete`: then they flip at 50%,
 `content-visibility`, which keep the visible value for the whole transition. `@starting-style` rules give
 an element that appears (first styled, or leaving `display: none`) the style its transitions start from.
 Scroll and view timelines run too (see the scroll-driven animations note above).
-`animation-composition: add | accumulate` combines each keyframe value with the underlying one (the base value, or what the animations before it in the list set): numbers and same-unit lengths add, colors add per channel, transform lists append (`add`) or sum matching functions' arguments (`accumulate`); other values replace. `@keyframes` inside `@media` / `@supports` count where the condition holds. Not yet: events (`animationend`...).
+`animation-composition: add | accumulate` combines each keyframe value with the underlying one (the base value, or what the animations before it in the list set): numbers and same-unit lengths add, colors add per channel, transform lists append (`add`) or sum matching functions' arguments (`accumulate`); other values replace. `@keyframes` inside `@media` / `@supports` count where the condition holds. Events: after each restyle `StyleEngine::take_animation_events()` (`Engine::take_animation_events`, C `veyra_next_event`) gives the `animationstart`, `animationiteration`, `animationend`, `animationcancel`, `transitionrun`, `transitionstart`, `transitionend` and `transitioncancel` that happened, with the element, the animation or property name and `elapsedTime`; the host dispatches them. An event is noticed at the restyle that crosses it (not at its exact time).
 
 ## Resources the sheets ask for
 

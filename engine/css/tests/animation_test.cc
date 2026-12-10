@@ -307,6 +307,56 @@ int main()
         a.at(0);
         if (a.val("v", PropertyId::Width).kind != ValueKind::Keyword) { fail++; std::printf("FAIL view(): before the range, no fill\n"); }
     }
+    {   /* events */
+        using T = AnimationEvent::Type;
+        Anim a("<body><div id=a></div><div id=b class=x></div></body>",
+               "@keyframes k { from { width: 100px } to { width: 200px } }"
+               "#a { animation: k 1s linear 2 } #b { width: 10px; transition: width 1s linear 0.5s } #b.y { width: 20px }");
+        auto take = [&] {
+            std::string s;
+            for (const AnimationEvent &e : a.styles.take_animation_events()) {
+                static const char *names[] = { "start", "iteration", "end", "cancel", "trun", "tstart", "tend", "tcancel" };
+                char buf[64];
+                std::snprintf(buf, sizeof buf, "%s:%s@%g ", names[int(e.type)], e.name.c_str(), e.elapsed);
+                s += buf;
+            }
+            return s;
+        };
+        a.at(0);
+        std::string s0 = take();
+        a.by_id(a.root, "b")->attrs["class"] = "y";
+        a.at(100);
+        std::string s1 = take();
+        a.at(700);
+        std::string s2 = take();
+        a.at(1200);
+        std::string s3 = take();
+        a.at(2100);
+        std::string s4 = take();
+        auto expect = [&](const char *what, const std::string &got, const char *want) {
+            if (got != want) { fail++; std::printf("FAIL events %s: got '%s' want '%s'\n", what, got.c_str(), want); }
+        };
+        expect("first frame", s0, "start:k@0 ");
+        expect("a transition runs", s1, "trun:width@0 ");
+        expect("after its delay it starts", s2, "tstart:width@0 ");
+        expect("an iteration", s3, "iteration:k@1 ");
+        expect("both end, in tree order", s4, "end:k@2 tend:width@1 ");
+        a.by_id(a.root, "b")->attrs["class"] = "x";
+        a.at(2200);
+        take();
+        a.at(2300);
+        a.by_id(a.root, "b")->attrs["class"] = "y";
+        a.at(2400);
+        std::string s5 = take();
+        if (s5.find("tcancel:width") == std::string::npos) { fail++; std::printf("FAIL events: a transition reversed mid-way is cancelled: '%s'\n", s5.c_str()); }
+        Anim c("<body><div id=a></div></body>", "@keyframes k { to { width: 200px } } #a { animation: k 1s } #a.off { animation: none }");
+        c.at(0);
+        c.styles.take_animation_events();
+        c.by_id(c.root, "a")->attrs["class"] = "off";
+        c.at(100);
+        auto ev = c.styles.take_animation_events();
+        if (ev.size() != 1 || ev[0].type != T::AnimationCancel) { fail++; std::printf("FAIL events: animation-name removed mid-way is cancelled\n"); }
+    }
     {   /* animation-composition */
         Anim a("<body><div id=a></div><div id=b></div><div id=c></div><div id=t></div><div id=u></div></body>",
                "@keyframes k { from { width: 100px } to { width: 200px } }"

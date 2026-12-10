@@ -56,6 +56,9 @@ struct CDom final : veyra::MatchDom {
 struct veyra_engine {
     CDom dom;
     veyra::Engine engine;
+    std::vector<veyra::css::AnimationEvent> events; /* taken, not yet handed out */
+    size_t next_event = 0;
+    std::string event_name;
     explicit veyra_engine(const veyra_dom &d) : dom(), engine(dom) { dom.d = d; }
 };
 
@@ -77,6 +80,23 @@ void veyra_restyle(veyra_engine *v, const void *root) { if (v && root) v->engine
 void veyra_restyle_subtree(veyra_engine *v, const void *el) { if (v && el) v->engine.restyle_subtree(el); }
 void veyra_set_time(veyra_engine *v, double ms) { if (v) v->engine.set_time(ms); }
 int veyra_animating(const veyra_engine *v) { return v && v->engine.animating(); }
+
+int veyra_next_event(veyra_engine *v, veyra_event *out)
+{
+    if (!v || !out) return 0;
+    if (v->next_event >= v->events.size()) {
+        v->events = v->engine.take_animation_events();
+        v->next_event = 0;
+        if (v->events.empty()) return 0;
+    }
+    const veyra::css::AnimationEvent &e = v->events[v->next_event++];
+    v->event_name = e.name;
+    out->type = int(e.type);
+    out->element = e.element;
+    out->name = v->event_name.c_str();
+    out->elapsed = e.elapsed;
+    return 1;
+}
 
 static const veyra::ComputedStyle *style_of(const veyra_engine *v, const void *el) { return v && el ? v->engine.style(el) : nullptr; }
 

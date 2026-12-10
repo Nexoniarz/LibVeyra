@@ -61,6 +61,9 @@ public:
        a scroll. Null (the default) leaves them inactive. The source must outlive its use. */
     void set_scroll_source(const ScrollSource *source);
     bool animating() const { return animator_.animating(); }
+    /* animationstart / -iteration / -end / -cancel and transitionrun / -start / -end / -cancel since the last
+       call, in order (take them after each restyle) */
+    std::vector<AnimationEvent> take_animation_events() { return animator_.take_events(); }
 
     /* styles root and everything under it from scratch */
     void update(ElementHandle root);

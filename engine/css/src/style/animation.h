@@ -30,6 +30,19 @@ double ease(const Value &timing, double x);
 /* a blend of a and b at t; false if the two don't interpolate */
 bool interpolate(const Value &a, const Value &b, double t, const Rgba &current_color, Value &out);
 
+/* what happened to animations and transitions during a restyle (css-animations-1 4.2, css-transitions-1 6):
+   the host dispatches them as DOM events if it has a DOM */
+struct AnimationEvent {
+    enum class Type : uint8_t {
+        AnimationStart, AnimationIteration, AnimationEnd, AnimationCancel,
+        TransitionRun, TransitionStart, TransitionEnd, TransitionCancel,
+    };
+    Type type = Type::AnimationStart;
+    ElementHandle element = nullptr;
+    std::string name;      /* the animation name, or the transitioning property */
+    double elapsed = 0;    /* elapsedTime, in seconds */
+};
+
 class Animator {
 public:
     /* the @keyframes rules of the sheets; those in @media / @supports count where the conditions hold */
@@ -66,6 +79,8 @@ public:
        such trigger is in scope (timeline.h, trigger_active) */
     using TriggerFn = std::function<bool(ElementHandle, const std::string &name, bool was_active, bool &active)>;
     void set_trigger_resolver(TriggerFn fn) { trigger_ = std::move(fn); }
+    /* the events since the last call, in the order they happened; clears them */
+    std::vector<AnimationEvent> take_events() { return std::move(events_); }
     /* animations or transitions are running (or were) on e */
     bool has_state(ElementHandle e) const { return state_.count(e) != 0; }
 
@@ -85,6 +100,9 @@ private:
            idle (no effect) until the first one; cur is its time (delay included) as of `since` */
         bool trig_active = false, idle = true, playing = false, once = false;
         double cur = 0, since = 0, rate = 1;
+        /* for events: the phase last seen (-1 none yet, 0 before, 1 active, 2 after) and iteration */
+        int phase = -1;
+        double iteration = 0;
     };
     struct Transition {
         Value from, to;
@@ -92,6 +110,7 @@ private:
         Value easing;
         Value shown; /* the value last displayed */
         bool discrete = false; /* transition-behavior: allow-discrete on values that don't interpolate */
+        bool started = false;  /* transitionstart sent */
     };
     struct ElementState {
         std::vector<AnimState> animations;
@@ -107,6 +126,12 @@ private:
     std::unordered_map<std::string, KeyframeSet> sets_;
     std::unordered_map<ElementHandle, ElementState> state_;
     std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous_;
+    void event(AnimationEvent::Type type, ElementHandle e, std::string name, double elapsed_ms)
+    {
+        events_.push_back({ type, e, std::move(name), elapsed_ms / 1000 });
+    }
+    void cancel_all(ElementHandle e, const ElementState &st); /* the element's running animations and transitions */
+    std::vector<AnimationEvent> events_;
     std::vector<Longhand> out_;
     std::vector<std::pair<std::string, std::string>> custom_out_;
     double now_ = 0;

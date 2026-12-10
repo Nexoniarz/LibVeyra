@@ -70,6 +70,18 @@ void veyra_restyle_subtree(veyra_engine *v, const void *el);
 void veyra_set_time(veyra_engine *v, double ms);
 int veyra_animating(const veyra_engine *v);
 
+/* animation and transition events, after a restyle: one at a time, in order. Returns 0 when there are none.
+   type: 0 animationstart, 1 animationiteration, 2 animationend, 3 animationcancel, 4 transitionrun,
+   5 transitionstart, 6 transitionend, 7 transitioncancel. name (the animation or property) is valid until
+   the next call. */
+typedef struct veyra_event {
+    int type;
+    const void *element;
+    const char *name;
+    double elapsed; /* seconds */
+} veyra_event;
+int veyra_next_event(veyra_engine *v, veyra_event *out);
+
 /* computed values. A property name is any CSS name ("padding-top", "--my-var"); 0 if the element is
    unstyled or the property unknown / not of that kind. */
 int veyra_get_number(const veyra_engine *v, const void *el, const char *property, double *out);

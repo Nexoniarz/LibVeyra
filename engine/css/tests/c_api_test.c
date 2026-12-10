@@ -66,6 +66,18 @@ int main(void)
     veyra_set_time(v, 1500);
     veyra_restyle(v, &html);
     CHECK(veyra_get_color(v, &button, "color", &rgba) && rgba == 0xff0000ffu, "hover color at the end");
+    {
+        veyra_event ev;
+        int run = 0, start = 0, end = 0;
+        while (veyra_next_event(v, &ev)) {
+            if (ev.element == &button && strcmp(ev.name, "color") == 0) {
+                run += ev.type == 4;
+                start += ev.type == 5;
+                end += ev.type == 6;
+            }
+        }
+        CHECK(run == 1 && start == 1 && end == 1, "transition events");
+    }
 
     button.states = VEYRA_DISABLED;
     veyra_restyle(v, &html);
