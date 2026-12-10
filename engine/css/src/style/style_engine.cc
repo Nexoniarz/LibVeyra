@@ -76,7 +76,7 @@ void StyleEngine::rebuild()
     functions_.clear();
     for (const auto &s : sheets_)
         if (s.sheet) collect_functions(*s.sheet, functions_, conditions);
-    animator_.set_sheets(all);
+    animator_.set_sheets(all, conditions);
     rules_.container_check = [this](const ContainerChain &chain, ElementHandle element, bool pseudo) {
         ContainerLookup lookup = [this](ElementHandle el, ContainerInfo &out) {
             const ComputedStyle *st = style(el);

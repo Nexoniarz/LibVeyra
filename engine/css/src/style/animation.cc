@@ -76,6 +76,60 @@ bool is_color(const Value &v)
     return v.kind == ValueKind::Color || v.kind == ValueKind::ColorMix || v.kind == ValueKind::RelativeColor;
 }
 
+bool is_kw(const Value &v, ValueId id) { return v.kind == ValueKind::Keyword && v.id == id; }
+
+/* animation-composition (css-animations-2, web-animations-1 5.4.4): a keyframe value added to, or accumulated
+   onto, the underlying value. False when the pair does not combine (the keyframe value then replaces). */
+bool compose(const Value &under, const Value &v, bool accumulate, const Rgba &cur, Value &out)
+{
+    if (under.kind == ValueKind::Numeric && v.kind == ValueKind::Numeric && under.unit == v.unit) {
+        out = v;
+        out.number = under.number + v.number;
+        return true;
+    }
+    Rgba a, b;
+    if (v.kind != ValueKind::List && to_rgba(under, cur, a) && to_rgba(v, cur, b)) {
+        auto sum = [](uint8_t x, uint8_t y) { return uint32_t(std::min(255, int(x) + int(y))); };
+        out = Value::color(sum(a.r, b.r) << 24 | sum(a.g, b.g) << 16 | sum(a.b, b.b) << 8 | sum(a.a, b.a));
+        return true;
+    }
+    /* transform lists: add appends the keyframe's functions; accumulate sums the arguments of matching ones */
+    auto functions = [](const Value &x, std::vector<Value> &fs) {
+        if (x.kind == ValueKind::Function) { fs.push_back(x); return true; }
+        if (x.kind == ValueKind::List && !x.items.empty()) {
+            for (const Value &i : x.items)
+                if (i.kind != ValueKind::Function) return false;
+            fs = x.items;
+            return true;
+        }
+        return false;
+    };
+    std::vector<Value> fu, fv;
+    if (!functions(v, fv)) return false;
+    if (is_kw(under, ValueId::None)) { out = v; return true; }
+    if (!functions(under, fu)) return false;
+    bool matching = accumulate && fu.size() == fv.size();
+    for (size_t i = 0; matching && i < fu.size(); i++) {
+        if (fu[i].id != fv[i].id || fu[i].text != fv[i].text || fu[i].items.size() != fv[i].items.size()) { matching = false; break; }
+        for (size_t k = 0; k < fu[i].items.size(); k++) {
+            const Value &x = fu[i].items[k], &y = fv[i].items[k];
+            if (x.kind != ValueKind::Numeric || y.kind != ValueKind::Numeric || x.unit != y.unit) { matching = false; break; }
+        }
+    }
+    if (matching) {
+        for (size_t i = 0; i < fu.size(); i++) {
+            std::string_view name = fu[i].kind == ValueKind::Function && fu[i].text.empty() ? value_name(fu[i].id) : std::string_view(fu[i].text);
+            bool scale = name.substr(0, 5) == "scale";
+            for (size_t k = 0; k < fu[i].items.size(); k++)
+                fu[i].items[k].number += fv[i].items[k].number - (scale ? 1 : 0); /* scales accumulate from 1 */
+        }
+    } else {
+        fu.insert(fu.end(), fv.begin(), fv.end());
+    }
+    out = Value::list(ValueKind::List, std::move(fu));
+    return true;
+}
+
 } // namespace
 
 double ease(const Value &t, double x)
@@ -148,7 +202,7 @@ bool interpolate(const Value &a, const Value &b, double t, const Rgba &cur, Valu
     return false;
 }
 
-void Animator::collect(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules)
+void Animator::collect(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, const RuleConditions &c)
 {
     for (const auto &rp : rules) {
         const Rule &r = *rp;
@@ -168,17 +222,19 @@ void Animator::collect(const StyleSheet &sheet, const std::vector<std::unique_pt
             }
             std::stable_sort(set.frames.begin(), set.frames.end(), [](const Frame &a, const Frame &b) { return a.offset < b.offset; });
             sets_[std::string(r.name)] = std::move(set); /* the last of a name wins */
-        } else if (r.type == RuleType::LayerBlock || r.type == RuleType::Media || r.type == RuleType::Supports) {
-            collect(sheet, r.children);
+        } else if (r.type == RuleType::LayerBlock) {
+            collect(sheet, r.children, c);
+        } else if (r.type == RuleType::Media || r.type == RuleType::Supports) {
+            if (!c.applies || c.applies(sheet, r)) collect(sheet, r.children, c); /* only where the condition holds */
         }
     }
 }
 
-void Animator::set_sheets(const std::vector<SheetInput> &sheets)
+void Animator::set_sheets(const std::vector<SheetInput> &sheets, const RuleConditions &conditions)
 {
     sets_.clear();
     for (const SheetInput &s : sheets)
-        if (s.sheet) collect(*s.sheet, s.sheet->rules);
+        if (s.sheet) collect(*s.sheet, s.sheet->rules, conditions);
 }
 
 void Animator::begin_update(std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous)
@@ -439,7 +495,8 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                     &fill = base.get(P::AnimationFillMode), &play = base.get(P::AnimationPlayState),
                     &tf = base.get(P::AnimationTimingFunction), &timelines = base.get(P::AnimationTimeline),
                     &range_starts = base.get(P::AnimationRangeStart), &range_ends = base.get(P::AnimationRangeEnd),
-                    &triggers = base.get(P::AnimationTrigger);
+                    &triggers = base.get(P::AnimationTrigger), &compositions = base.get(P::AnimationComposition);
+        std::map<PropertyId, Value> stacked; /* what the animations so far set: the next one's underlying value */
         size_t n = count_of(names);
         for (size_t i = 0; i < n; i++) {
             std::string name = ident_of(nth(names, i));
@@ -598,9 +655,19 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 if (!interpolate(a.value, b.value, eased, cur, v)) v = eased < 0.5 ? a.value : b.value;
                 set_custom(name, type, v);
             }
+            const Value &comp = nth(compositions, i);
+            bool add = is_kw(comp, ValueId::Add), accumulate = is_kw(comp, ValueId::Accumulate);
             for (auto &[id, keys] : tracks) {
-                if (keys.front().offset > 0) keys.insert(keys.begin(), Key { 0, base.get(id), &anim_ease });
-                if (keys.back().offset < 1) keys.push_back({ 1, base.get(id), &anim_ease });
+                auto under_it = stacked.find(id);
+                const Value &under = under_it != stacked.end() ? under_it->second : base.get(id);
+                if (add || accumulate)
+                    for (Key &key : keys) {
+                        Value c;
+                        if (compose(under, key.value, accumulate, cur, c)) key.value = std::move(c);
+                    }
+                /* a missing first or last keyframe is the underlying value itself */
+                if (keys.front().offset > 0) keys.insert(keys.begin(), Key { 0, under, &anim_ease });
+                if (keys.back().offset < 1) keys.push_back({ 1, under, &anim_ease });
                 size_t k = 0;
                 while (k + 2 < keys.size() && p >= keys[k + 1].offset) k++;
                 const Key &a = keys[k], &b = keys[k + 1];
@@ -610,6 +677,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 double eased = ease(*a.easing, local);
                 Value v;
                 if (!interpolate(a.value, b.value, eased, cur, v)) v = eased < 0.5 ? a.value : b.value;
+                stacked[id] = v;
                 set_out(id, std::move(v));
             }
         }

@@ -307,6 +307,45 @@ int main()
         a.at(0);
         if (a.val("v", PropertyId::Width).kind != ValueKind::Keyword) { fail++; std::printf("FAIL view(): before the range, no fill\n"); }
     }
+    {   /* animation-composition */
+        Anim a("<body><div id=a></div><div id=b></div><div id=c></div><div id=t></div><div id=u></div></body>",
+               "@keyframes k { from { width: 100px } to { width: 200px } }"
+               "@keyframes m { from { width: 10px } to { width: 10px } }"
+               "@keyframes half { to { width: 100px } }"
+               "@keyframes red { from { color: rgb(100, 0, 0) } to { color: rgb(200, 0, 0) } }"
+               "@keyframes mv { from { transform: translateX(0px) } to { transform: translateX(100px) } }"
+               "#a { width: 50px; animation: k 1s linear; animation-composition: add }"
+               "#b { width: 50px; animation: k 1s linear, m 1s linear; animation-composition: replace, add }"
+               "#c { width: 50px; color: rgb(10, 0, 0); animation: half 1s linear, red 1s linear; animation-composition: add }"
+               "#t { transform: translateX(10px); animation: mv 1s linear; animation-composition: accumulate }"
+               "#u { transform: rotate(0deg); animation: mv 1s linear; animation-composition: add }");
+        a.at(0);
+        a.at(500);
+        near("composition add: onto the base value", a.num("a", PropertyId::Width), 200);
+        near("composition add: onto the animation below", a.num("b", PropertyId::Width), 160);
+        near("composition add: a missing keyframe is the underlying value", a.num("c", PropertyId::Width), 100);
+        near("composition add: colors", a.red("c"), 160, 1);
+        std::string t = serialize(a.val("t", PropertyId::Transform)), u = serialize(a.val("u", PropertyId::Transform));
+        if (t != "translateX(60px)") { fail++; std::printf("FAIL composition accumulate: transform %s\n", t.c_str()); }
+        if (u != "rotate(0deg) translateX(50px)") { fail++; std::printf("FAIL composition add: transform list %s\n", u.c_str()); }
+    }
+    {   /* @keyframes inside @media count only where the query holds (the default viewport is 1280px wide) */
+        Anim a("<body><div id=a></div></body>",
+               "@keyframes k { from { width: 100px } to { width: 200px } }"
+               "@media (max-width: 500px) { @keyframes k { from { width: 0px } to { width: 10px } } }"
+               "@media (min-width: 500px) { @keyframes j { from { width: 300px } to { width: 400px } } }"
+               "#a { animation: k 1s linear, j 1s linear; animation-composition: replace }");
+        a.at(0);
+        a.at(500);
+        near("@keyframes in a @media that holds", a.num("a", PropertyId::Width), 350);
+        Anim b("<body><div id=a></div></body>",
+               "@keyframes k { from { width: 100px } to { width: 200px } }"
+               "@media (max-width: 500px) { @keyframes k { from { width: 0px } to { width: 10px } } }"
+               "#a { animation: k 1s linear }");
+        b.at(0);
+        b.at(500);
+        near("@keyframes in a @media that does not hold are ignored", b.num("a", PropertyId::Width), 150);
+    }
     {   /* view-timeline-inset: auto takes the scroller's scroll-padding */
         const char *css = "@keyframes grow { from { width: 100px } to { width: 200px } }"
                           "#s { overflow: auto; scroll-padding: 50px 0 30px } #v { animation: grow linear; animation-timeline: --v; view-timeline: --v }"

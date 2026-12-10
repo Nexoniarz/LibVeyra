@@ -11,7 +11,7 @@ CSS implementation without taking a whole web engine.
   out 14,000 lines of text, on one core.
 - **Embeddable.** A small C++ facade (`veyra::Engine`) and a plain C API (`veyra_c.h`).
 - **Tested.** 18 unit and integration test programs, an ASan/UBSan build option, and a runner for the CSS
-  parsing tests of web-platform-tests (96.5% agreement on 8,821 cases; see [docs/wpt.md](docs/wpt.md)).
+  parsing tests of web-platform-tests (96.6% agreement on 8,822 cases; see [docs/wpt.md](docs/wpt.md)).
 
 ## What it implements
 

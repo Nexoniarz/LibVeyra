@@ -4,6 +4,7 @@
 #include "../cascade/cascade.h"
 #include "../cascade/logical.h"
 #include "layout.h"
+#include "../values/consume.h"
 
 #include <algorithm>
 #include <cmath>
@@ -113,6 +114,46 @@ void distribute(double min_a, double max_a, double min_b, double max_b, double a
         a = avail * fa;
         b = avail * (1 - fa);
     }
+}
+
+/* the size descriptor (css-page-3 7.1): auto | <length [0,inf]>{1,2} | [ <page-size> || [ portrait | landscape ] ] */
+bool parse_size_descriptor(const Token *tokens, size_t count, Value &out)
+{
+    Stream s(tokens, count);
+    Context ctx;
+    s.consume_ws();
+    if (Maybe k = consume_ident_of(s, ValueId::Auto)) {
+        s.consume_ws();
+        if (!s.at_end()) return false;
+        out = *k;
+        return true;
+    }
+    std::vector<Value> items;
+    for (int i = 0; i < 2; i++) {
+        Maybe l = consume_length(s, ctx, ValueRange::NonNegative);
+        if (!l) break;
+        items.push_back(std::move(*l));
+        s.consume_ws();
+    }
+    if (!items.empty()) {
+        if (!s.at_end()) return false;
+        out = items.size() == 1 ? items[0] : Value::list(ValueKind::List, std::move(items));
+        return true;
+    }
+    auto page_name = [&] {
+        return consume_ident_of(s, ValueId::A5, ValueId::A4, ValueId::A3, ValueId::B5, ValueId::B4, ValueId::JisB5,
+                                ValueId::JisB4, ValueId::Letter, ValueId::Legal, ValueId::Ledger);
+    };
+    auto orientation = [&] { return consume_ident_of(s, ValueId::Portrait, ValueId::Landscape); };
+    Maybe name = page_name();
+    s.consume_ws();
+    Maybe orient = orientation();
+    s.consume_ws();
+    if (!name && orient) { name = page_name(); s.consume_ws(); }
+    if (!s.at_end() || (!name && !orient)) return false;
+    if (name && orient) out = Value::list(ValueKind::List, { std::move(*name), std::move(*orient) });
+    else out = name ? *name : *orient;
+    return true;
 }
 
 } // namespace
@@ -232,6 +273,14 @@ void PageRules::add(const StyleSheet &sheet, const std::vector<std::unique_ptr<R
             Entry e;
             if (!parse_page_selectors(sheet, r.prelude, e.selectors)) break;
             e.block = make_block(sheet, r.declarations);
+            for (const Declaration &d : r.declarations) { /* the size descriptor, which make_block leaves out */
+                Longhand l;
+                if (d.id != PropertyId::Invalid || !iequals(d.name, "size") ||
+                    !parse_size_descriptor(sheet.tokens(d.value), d.value.end - d.value.begin, l.value))
+                    continue;
+                l.id = PropertyId::Size;
+                (d.important ? e.block->important : e.block->normal).push_back(std::move(l));
+            }
             for (const std::unique_ptr<Rule> &m : r.children) {
                 MarginBox mb;
                 if (m->type != RuleType::PageMargin || !margin_box_from_name(m->name, mb)) continue;

@@ -152,6 +152,24 @@ bool convertible_length(Unit u)
     return unit_category(u) == Category::Length;
 }
 
+/* properties whose identifiers are names: `animation-name: red` is an animation called red, not a color */
+bool names_only(PropertyId id)
+{
+    switch (id) {
+    case PropertyId::AnimationName: case PropertyId::ViewTransitionName: case PropertyId::ViewTransitionClass:
+    case PropertyId::ContainerName: case PropertyId::Page: case PropertyId::TransitionProperty: case PropertyId::WillChange:
+    case PropertyId::ScrollTimelineName: case PropertyId::ViewTimelineName: case PropertyId::TimelineScope:
+    case PropertyId::TimelineTriggerName: case PropertyId::TriggerScope: case PropertyId::AnchorName:
+    case PropertyId::AnchorScope: case PropertyId::PositionAnchor: case PropertyId::CounterReset:
+    case PropertyId::CounterIncrement: case PropertyId::CounterSet: case PropertyId::GridRowStart:
+    case PropertyId::GridRowEnd: case PropertyId::GridColumnStart: case PropertyId::GridColumnEnd:
+    case PropertyId::FontFamily:
+        return true;
+    default:
+        return false;
+    }
+}
+
 void absolutize(Value &v, const Env &env)
 {
     if (is_color(v)) {
@@ -460,6 +478,8 @@ std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cas, std::shar
         }
         if (v.kind == ValueKind::Keyword && v.id == V::Invalid)
             continue;
+        if (names_only(id))
+            continue; /* names and integers: nothing to absolutize, and no color keywords */
         absolutize(v, env);
     }
     /* inherited font-weight keywords were already numbers; a declared bolder/lighter needed the parent's */

@@ -958,8 +958,10 @@ bool Parser::consume_declaration(size_t i, size_t end, Block block)
         return false;
     j = skip_ws(j + 1, end);
 
+    /* in @page, size is the page size descriptor (pages.cc reads it), not the css-sizing property */
     bool descriptor = block == Block::Descriptors || block == Block::FontFeatureValues ||
-                      (block == Block::Function && !dashed(name));
+                      (block == Block::Function && !dashed(name)) ||
+                      (block == Block::Page && equal_ignoring_ascii_case(name, "size"));
     bool custom = dashed(name) && !descriptor;
     PropertyId id = PropertyId::Invalid;
     if (custom) {

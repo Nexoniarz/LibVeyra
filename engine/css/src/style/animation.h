@@ -32,7 +32,8 @@ bool interpolate(const Value &a, const Value &b, double t, const Rgba &current_c
 
 class Animator {
 public:
-    void set_sheets(const std::vector<SheetInput> &sheets);
+    /* the @keyframes rules of the sheets; those in @media / @supports count where the conditions hold */
+    void set_sheets(const std::vector<SheetInput> &sheets, const RuleConditions &conditions = {});
     void set_time(double ms) { now_ = ms; }
     double time() const { return now_; }
     /* true if something is still running: restyle again at the next frame */
@@ -99,7 +100,7 @@ private:
         uint64_t epoch = 0;
     };
 
-    void collect(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules);
+    void collect(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, const RuleConditions &c);
     TimelineFn timeline_;
     TriggerFn trigger_;
 

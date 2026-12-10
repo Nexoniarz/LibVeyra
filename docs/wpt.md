@@ -32,9 +32,9 @@ WPT revision `e5b00f715626d61db54ff95327243ca1ab29502a` (2026-12-10):
 
 | | cases | agree |
 |---|---|---|
-| declaration validity (`css/*/parsing`, `scroll-animations`) | 8,376 | 97.2% (8,142) |
+| declaration validity (`css/*/parsing`, `scroll-animations`) | 8,377 | 97.2% (8,146) |
 | selectors (`css/selectors`, `css/*/parsing`) | 445 | 83.6% (372) |
-| **all** | **8,821** | **96.5%** (8,514) |
+| **all** | **8,822** | **96.6%** (8,518) |
 
 Serialization of valid single-longhand values matches in 3,281 of 3,752 cases (87%). Spec directories at 100%:
 scroll-animations (timelines and triggers), compositing, css-borders, css-cascade, css-color-hdr, css-contain, css-forced-color-adjust,
