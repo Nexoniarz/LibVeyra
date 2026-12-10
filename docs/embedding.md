@@ -51,8 +51,8 @@ Not yet:
 - Grid: masonry, baseline alignment.
 - Floats: floats in intrinsic widths, `shape-outside`.
 - Multi-column: `column-span`, fragmentation control (`break-*`). Page media (`@page`).
-- `preserve-3d` depth sorting; `mask-composite`; `transition-behavior: allow-discrete`; scroll/view timelines.
-- `@scope`, `@starting-style`, `@property` registration, `@function`.
+- `preserve-3d` depth sorting; `mask-composite`; scroll/view timelines.
+- `@function`; transitions and animations of registered custom properties.
 - `style()` and `scroll-state()` container queries.
 - About 110 of 637 properties have no value grammar yet (mostly SVG presentation properties, `text-emphasis`,
   `view-timeline`/`scroll-timeline`, corner shapes, rule-* gap decorations); declarations of them are dropped.
@@ -61,6 +61,8 @@ Not yet:
 
 ## Feature notes
 
+- `@scope`: `(<start>) to (<end>)` preludes, no prelude (the document), nesting in style rules (`@scope (&)`) and in other `@scope`s. Rules inside get an implied `:scope` descendant prefix unless they name `:scope` or `&`; declarations directly inside style the root. Between rules of equal specificity, the nearer root wins (scope proximity).
+- `@property`: `syntax` (the data types, `|` alternatives, `+` and `#` lists, idents, `*`), `inherits` and `initial-value`. A registered property that is unset, or set to a value its syntax rejects, takes the inherited or initial value; `<length>` and `<color>` values compute to px and `rgb()`. Registrations with a missing descriptor, an unknown syntax, or a font-relative initial length are ignored.
 - Floats: left/right placement, line shortening, `clear`, containment in block formatting contexts. A block that establishes a BFC (`overflow: hidden`, `display: flow-root`...) is laid out beside the floats of its parent's context, narrowed when its width is auto and moved below them when it does not fit. Not yet: floats in intrinsic (shrink-to-fit) widths, `shape-outside`.
 - `@container`: size queries (width, height, inline-size, block-size, aspect-ratio, orientation, ranges, and/or/not, named containers) against `container-type`/`container-name` ancestors. `Engine::layout(host, root, w, h)` restyles and lays out repeatedly until container sizes settle (max 4 passes). Container query units (`cqw`, `cqh`, `cqi`, `cqb`, `cqmin`, `cqmax`) resolve against the nearest container's content box (`size` for both axes, `inline-size` for the inline one), else the viewport; a style that uses them makes `Engine::layout` settle container sizes as `@container` rules do. Not yet: `style()` and `scroll-state()` queries (false).
 - Tables with `border-collapse: collapse`: shared edges resolve to the strongest border (hidden wins; then width, then style), split in half between the cells; outer edges give the whole border to the cell and the table has none. Row, row-group and column borders do not take part.
@@ -115,7 +117,10 @@ delay, reversing mid-flight from the displayed value) are supported, with `ease*
 `cubic-bezier()`, `steps()` and `linear()` easing. Animated values feed the cascade, so children
 inherit them. Interpolated: numbers, same-unit lengths/percentages, colors (sRGB), and lists/functions
 of the same shape (transform functions, shadows). Others flip at 50% in animations and don't
-transition. Not yet: `transition-behavior: allow-discrete`, `@starting-style`, scroll/view timelines,
+transition, unless `transition-behavior: allow-discrete`: then they flip at 50%, except `display` and
+`content-visibility`, which keep the visible value for the whole transition. `@starting-style` rules give
+an element that appears (first styled, or leaving `display: none`) the style its transitions start from.
+Not yet: scroll/view timelines,
 `animation-composition`, keyframe lists in `@media`, events (`animationend`...).
 `animation-range` and the other timeline properties parse, but only the document timeline runs.
 

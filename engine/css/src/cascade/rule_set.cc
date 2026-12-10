@@ -77,9 +77,75 @@ void RuleSet::index(const RuleEntry &e)
     else universal_.push_back(at);
 }
 
+namespace {
+
+/* `(<selector-list>)` at i: its tokens; i moves past it */
+bool paren_group(const Token *t, size_t n, size_t &i, size_t &b, size_t &e)
+{
+    while (i < n && t[i].type == TokenType::Whitespace) i++;
+    if (i >= n || t[i].type != TokenType::LeftParen) return false;
+    int depth = 0;
+    for (size_t k = i; k < n; k++) {
+        TokenType ty = t[k].type;
+        if (ty == TokenType::LeftParen || ty == TokenType::Function) depth++;
+        else if (ty == TokenType::RightParen && --depth == 0) { b = i + 1; e = k; i = k + 1; return true; }
+    }
+    return false;
+}
+
+} // namespace
+
+std::shared_ptr<const SelectorList> RuleSet::scope_root_list()
+{
+    if (!scope_root_) { /* :where(:scope): declarations directly in @scope */
+        SelectorList l;
+        ComplexSelector c;
+        Compound comp;
+        Component p;
+        p.type = Component::Type::PseudoClass;
+        p.pseudo = PseudoType::Scope;
+        comp.parts.push_back(std::move(p));
+        c.compounds.push_back(std::move(comp));
+        l.items.push_back(std::move(c));
+        scope_root_ = std::make_shared<const SelectorList>(std::move(l));
+    }
+    return scope_root_;
+}
+
+/* `[(<scope-start>)]? [to (<scope-end>)]?` */
+bool RuleSet::parse_scope_prelude(const StyleSheet &sheet, Range prelude, const std::shared_ptr<const SelectorList> &parent,
+                                  ScopeInfo &out)
+{
+    const Token *t = sheet.tokens(prelude);
+    size_t n = prelude.end - prelude.begin, i = 0, b = 0, e = 0;
+    if (paren_group(t, n, i, b, e)) {
+        SelectorParseOptions so;
+        so.parent = parent; /* in a style rule, & in the start is that rule's selector */
+        auto l = parse_selector_list(Stream(t + b, e - b), so);
+        if (!l) return false;
+        out.start = std::make_shared<const SelectorList>(std::move(*l));
+    }
+    while (i < n && t[i].type == TokenType::Whitespace) i++;
+    if (i < n && t[i].type == TokenType::Ident && equal_ignoring_ascii_case(t[i].value, "to")) {
+        i++;
+        if (!paren_group(t, n, i, b, e)) return false;
+        SelectorParseOptions so;
+        so.nested = true; /* relative to the root: an implied :scope in front */
+        so.scoped = true;
+        auto l = parse_selector_list(Stream(t + b, e - b), so);
+        if (!l) return false;
+        out.end = std::make_shared<const SelectorList>(std::move(*l));
+    }
+    while (i < n && t[i].type == TokenType::Whitespace) i++;
+    if (i != n) return false;
+    if (!out.start && parent) out.start = parent; /* nested in a style rule: that rule's elements */
+    return true;
+}
+
 void RuleSet::add_rules(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, CascadeOrigin origin,
                         const std::shared_ptr<const SelectorList> &parent, const std::vector<uint16_t> &layers_in,
-                        const RuleConditions &c, std::string layer_prefix, const ContainerChain *chain)
+                        const RuleConditions &c, std::string layer_prefix, const ContainerChain *chain,
+                        const ScopeInfo *scope)
 {
     uint16_t layer = layers_in.empty() ? 0xFFFF : layers_in.back();
     for (const std::unique_ptr<Rule> &rp : rules) {
@@ -90,13 +156,15 @@ void RuleSet::add_rules(const StyleSheet &sheet, const std::vector<std::unique_p
             if (r.type == RuleType::Style) {
                 SelectorParseOptions so;
                 so.parent = parent;
-                so.nested = parent != nullptr;
+                so.nested = parent != nullptr || scope != nullptr;
+                so.scoped = scope != nullptr && parent == nullptr;
                 auto l = parse_selector_list(Stream(sheet.tokens(r.prelude), r.prelude.end - r.prelude.begin), so);
                 if (!l)
                     break; /* an invalid selector drops the rule and what is nested in it */
                 list = std::make_shared<const SelectorList>(std::move(*l));
             } else {
                 list = parent;
+                if (!list && scope) list = scope_root_list();
                 if (!list)
                     break;
             }
@@ -116,17 +184,20 @@ void RuleSet::add_rules(const StyleSheet &sheet, const std::vector<std::unique_p
                     e.layer = layer;
                     e.order = next_order_;
                     e.chain = chain;
+                    e.scope = scope;
+                    e.starting = in_starting_;
+                    has_starting_ = has_starting_ || in_starting_;
                     entries_.push_back(e);
                     index(e);
                 }
             next_order_++;
             if (r.type == RuleType::Style)
-                add_rules(sheet, r.children, origin, list, layers_in, c, layer_prefix, chain);
+                add_rules(sheet, r.children, origin, list, layers_in, c, layer_prefix, chain, scope);
             break;
         }
         case RuleType::Media: case RuleType::Supports:
             if (!c.applies || c.applies(sheet, r))
-                add_rules(sheet, r.children, origin, parent, layers_in, c, layer_prefix, chain);
+                add_rules(sheet, r.children, origin, parent, layers_in, c, layer_prefix, chain, scope);
             break;
         case RuleType::Container: {
             std::optional<ContainerQuerySet> set = parse_container_query_set(sheet.text(r.prelude));
@@ -134,13 +205,26 @@ void RuleSet::add_rules(const StyleSheet &sheet, const std::vector<std::unique_p
                 break;
             chains_.push_back(chain ? *chain : ContainerChain());
             chains_.back().push_back(std::make_shared<const ContainerQuerySet>(std::move(*set)));
-            add_rules(sheet, r.children, origin, parent, layers_in, c, layer_prefix, &chains_.back());
+            add_rules(sheet, r.children, origin, parent, layers_in, c, layer_prefix, &chains_.back(), scope);
             break;
         }
-        case RuleType::Scope: case RuleType::StartingStyle:
-            if (c.applies && c.applies(sheet, r))
-                add_rules(sheet, r.children, origin, parent, layers_in, c, layer_prefix, chain);
+        case RuleType::Scope: {
+            ScopeInfo info;
+            if (!parse_scope_prelude(sheet, r.prelude, parent, info))
+                break;
+            info.outer = scope;
+            scopes_.push_back(std::move(info));
+            /* the rules inside hang off the scope, not an enclosing style rule */
+            add_rules(sheet, r.children, origin, nullptr, layers_in, c, layer_prefix, chain, &scopes_.back());
             break;
+        }
+        case RuleType::StartingStyle: {
+            bool was = in_starting_;
+            in_starting_ = true;
+            add_rules(sheet, r.children, origin, parent, layers_in, c, layer_prefix, chain, scope);
+            in_starting_ = was;
+            break;
+        }
         case RuleType::LayerStatement:
             for (const auto &path : r.layers) {
                 std::string full = layer_prefix;
@@ -163,7 +247,7 @@ void RuleSet::add_rules(const StyleSheet &sheet, const std::vector<std::unique_p
                                     : (layer_prefix.empty() ? name : layer_prefix + "." + name);
             std::vector<uint16_t> next = layers_in;
             next.push_back(layer_index(full, anon));
-            add_rules(sheet, r.children, origin, parent, next, c, anon || !layer_prefix.empty() ? full : name, chain);
+            add_rules(sheet, r.children, origin, parent, next, c, anon || !layer_prefix.empty() ? full : name, chain, scope);
             break;
         }
         default: break; /* @font-face, @keyframes, @property... are collected elsewhere */
@@ -179,10 +263,10 @@ void RuleSet::add_sheet(const SheetInput &in, const RuleConditions &c)
 
 void RuleSet::build(const std::vector<SheetInput> &sheets, const RuleConditions &conditions)
 {
-    owned_.clear(); chains_.clear(); entries_.clear(); layer_names_.clear(); layer_ids_.clear();
+    owned_.clear(); chains_.clear(); scopes_.clear(); entries_.clear(); layer_names_.clear(); layer_ids_.clear();
     by_id_.clear(); by_class_.clear(); by_tag_.clear(); universal_.clear(); pseudos_.reset();
     for (auto &v : by_pseudo_) v.clear();
-    next_order_ = 0; anon_ = 0;
+    next_order_ = 0; anon_ = 0; in_starting_ = has_starting_ = false;
     owned_.reserve(1024);
     for (const SheetInput &s : sheets)
         add_sheet(s, conditions);

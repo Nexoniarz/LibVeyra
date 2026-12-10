@@ -14,6 +14,9 @@ struct SelectorParseOptions {
     std::shared_ptr<const SelectorList> parent;
     bool nested = false;      /* the selectors are in a nested rule: relative ones get an implied & */
     bool allow_pseudo_element = true;
+    /* in @scope with no enclosing style rule: & and the implied prefix are :where(:scope) (no
+       specificity), and a selector naming :scope gets no implied prefix */
+    bool scoped = false;
 };
 
 /* A rule's prelude: the whole stream must be a selector list. nullopt when it isn't valid

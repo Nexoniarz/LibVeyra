@@ -40,6 +40,6 @@ struct CascadedStyle {
    `writing` says how logical properties map. */
 void cascade(const RuleSet &rules, ElementHandle element, const MatchContext &context, CascadedStyle &out,
              PseudoElement pseudo = PseudoElement::None, const DeclBlock *inline_style = nullptr,
-             const WritingContext &writing = {});
+             const WritingContext &writing = {}, bool starting = false);
 
 } // namespace veyra::css

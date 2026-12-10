@@ -40,6 +40,10 @@ public:
     /* before a full update: remember the last styles so transitions have a "before" */
     void begin_update(std::unordered_map<ElementHandle, std::shared_ptr<const ComputedStyle>> previous);
     void end_update(bool partial = false); /* partial: only a subtree was restyled, keep the rest's state */
+    /* has `e` a before-change style this update? None, or display:none, means it is just appearing */
+    bool appearing(ElementHandle e) const;
+    /* @starting-style: the style a just-appearing element transitions from */
+    void set_starting(ElementHandle e, std::shared_ptr<const ComputedStyle> style) { previous_[e] = std::move(style); }
 
     /* the properties animations and transitions set on `e` now, given its style without them.
        Empty when none. The returned values live in the animator until the next call. */
@@ -63,6 +67,7 @@ private:
         double start = 0, duration = 0, delay = 0;
         Value easing;
         Value shown; /* the value last displayed */
+        bool discrete = false; /* transition-behavior: allow-discrete on values that don't interpolate */
     };
     struct ElementState {
         std::vector<AnimState> animations;

@@ -207,6 +207,56 @@ int main()
         a.styles.update(&a.root);
         near("full update catches up", a.num("c", PropertyId::MarginLeft), 7);
     }
+    {
+        /* @starting-style: an element appearing transitions from its starting style */
+        Anim a("<body><div id=a></div><div id=b class=h></div></body>",
+               "div{margin-left: 100px; transition: margin-left 1s linear} @starting-style { div{margin-left: 0px} } .h{display:none}");
+        a.at(0);
+        near("first style starts at the starting style", a.num("a", PropertyId::MarginLeft), 0);
+        a.at(500);
+        near("then transitions", a.num("a", PropertyId::MarginLeft), 50);
+        a.at(1100);
+        near("and ends at its style", a.num("a", PropertyId::MarginLeft), 100);
+        a.by_id(a.root, "b")->attrs["class"] = "";
+        a.at(1100);
+        near("leaving display:none also starts there", a.num("b", PropertyId::MarginLeft), 0);
+        a.at(1600);
+        near("shown: halfway", a.num("b", PropertyId::MarginLeft), 50);
+        a.at(2000);
+        near("no restart once shown", a.num("a", PropertyId::MarginLeft), 100);
+    }
+    {
+        /* without a transition, @starting-style changes nothing */
+        Anim a("<body><div id=a></div></body>", "div{margin-left: 100px} @starting-style { div{margin-left: 0px} }");
+        a.at(0);
+        near("starting style is not the style", a.num("a", PropertyId::MarginLeft), 100);
+    }
+    {
+        /* transition-behavior: allow-discrete */
+        Anim a("<body><div id=a class=x></div><div id=b class=x></div></body>",
+               "#a{float:left; transition: float 1s linear allow-discrete} #a.y{float:right}"
+               "#b{display:block; transition: display 1s allow-discrete} #b.y{display:none}");
+        a.at(0);
+        a.by_id(a.root, "a")->attrs["class"] = "y";
+        a.by_id(a.root, "b")->attrs["class"] = "y";
+        a.at(0);
+        a.at(400);
+        if (a.val("a", PropertyId::Float).id != ValueId::Left) { fail++; std::printf("FAIL discrete: before halfway\n"); }
+        if (a.val("b", PropertyId::Display).id != ValueId::Block) { fail++; std::printf("FAIL display stays visible\n"); }
+        a.at(600);
+        if (a.val("a", PropertyId::Float).id != ValueId::Right) { fail++; std::printf("FAIL discrete: after halfway\n"); }
+        if (a.val("b", PropertyId::Display).id != ValueId::Block) { fail++; std::printf("FAIL display still visible at 60%%\n"); }
+        a.at(1100);
+        if (a.val("b", PropertyId::Display).id != ValueId::None) { fail++; std::printf("FAIL display none at the end\n"); }
+    }
+    {
+        /* without allow-discrete, a discrete property just flips */
+        Anim a("<body><div id=a class=x></div></body>", "#a{float:left; transition: float 1s} #a.y{float:right}");
+        a.at(0);
+        a.by_id(a.root, "a")->attrs["class"] = "y";
+        a.at(100);
+        if (a.val("a", PropertyId::Float).id != ValueId::Right) { fail++; std::printf("FAIL normal: discrete flips at once\n"); }
+    }
     std::printf("animation: %d failed\n", fail);
     return fail ? 1 : 0;
 }

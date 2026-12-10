@@ -9,6 +9,7 @@
 #pragma once
 
 #include "../cascade/cascade.h"
+#include "../cascade/registered.h"
 
 #include <array>
 #include <map>
@@ -26,6 +27,7 @@ struct ComputeContext {
        (the units then fall back to the viewport) */
     double container_w = -1, container_h = -1;
     bool *saw_container_units = nullptr; /* set when a value used them (layout must then settle the sizes) */
+    const PropertyRegistry *registry = nullptr; /* @property registrations, if any matter */
 };
 
 /* A style holds a pointer per property: to its own value where the element declared or

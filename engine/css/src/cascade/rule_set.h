@@ -5,7 +5,8 @@
  * are bucketed by the rightmost compound's id, first class or tag, so an element only tries
  * the rules that could name it.
  *
- * Not applied yet: @container, @scope and @starting-style contents (skipped), @import (the
+ * @scope rules carry a ScopeInfo the cascade checks. Not applied here: @starting-style contents
+ * (they go to starting_style_rules()), @import (the
  * host loads those sheets and passes them in order). @media and @supports go through the
  * RuleConditions hook; without one they apply. Layers are ordered by first appearance of
  * their full dotted name. */
@@ -55,8 +56,17 @@ struct RuleConditions {
 /* the @container queries a rule sits inside, outermost first; all must hold */
 using ContainerChain = std::vector<std::shared_ptr<const ContainerQuerySet>>;
 
+/* an @scope rule: the roots are elements matching `start` (any element, at the top, without one: the
+   document root), within the outer scope if nested; `end` (matched with :scope the root) bounds it */
+struct ScopeInfo {
+    std::shared_ptr<const SelectorList> start, end;
+    const ScopeInfo *outer = nullptr;
+};
+
 struct RuleEntry {
     const ContainerChain *chain = nullptr;
+    const ScopeInfo *scope = nullptr;
+    bool starting = false;   /* inside @starting-style: only in an element's starting style */
     const ComplexSelector *selector = nullptr;
     const DeclBlock *block = nullptr;
     CascadeOrigin origin = CascadeOrigin::Author;
@@ -88,6 +98,7 @@ public:
        it @container rules never apply). `pseudo`: the rule styles a pseudo-element of it. */
     std::function<bool(const ContainerChain &, ElementHandle, bool pseudo)> container_check;
     bool has_container_rules() const { return !chains_.empty(); }
+    bool has_starting_rules() const { return has_starting_; }
     /* does any rule style this pseudo-element? (None: always) */
     bool has_pseudo(PseudoElement p) const { return p == PseudoElement::None || pseudos_.test(static_cast<size_t>(p)); }
     size_t layer_count() const { return layer_names_.size(); }
@@ -100,12 +111,18 @@ private:
     void add_sheet(const SheetInput &in, const RuleConditions &c);
     void add_rules(const StyleSheet &sheet, const std::vector<std::unique_ptr<Rule>> &rules, CascadeOrigin origin,
                    const std::shared_ptr<const SelectorList> &parent, const std::vector<uint16_t> &layers_in,
-                   const RuleConditions &c, std::string layer_prefix, const ContainerChain *chain = nullptr);
+                   const RuleConditions &c, std::string layer_prefix, const ContainerChain *chain = nullptr,
+                   const ScopeInfo *scope = nullptr);
     uint16_t layer_index(const std::string &path, bool anonymous);
+    std::shared_ptr<const SelectorList> scope_root_list();
+    bool parse_scope_prelude(const StyleSheet &sheet, Range prelude, const std::shared_ptr<const SelectorList> &parent,
+                             ScopeInfo &out);
+    std::shared_ptr<const SelectorList> scope_root_;
     void index(const RuleEntry &e);
 
     std::vector<Owned> owned_;
     std::deque<ContainerChain> chains_;
+    std::deque<ScopeInfo> scopes_;
     std::vector<RuleEntry> entries_;
     std::vector<std::string> layer_names_;
     std::unordered_map<std::string, uint16_t> layer_ids_;
@@ -115,6 +132,7 @@ private:
     std::vector<uint32_t> universal_;
     uint32_t next_order_ = 0;
     uint32_t anon_ = 0;
+    bool in_starting_ = false, has_starting_ = false;
 };
 
 } // namespace veyra::css

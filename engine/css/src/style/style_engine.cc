@@ -49,6 +49,9 @@ void StyleEngine::rebuild()
     }
     all.insert(all.end(), sheets_.begin(), sheets_.end());
     rules_.build(all, rule_conditions(config_.media));
+    registry_.clear();
+    for (const SheetInput &s : all)
+        if (s.sheet) collect_registered(*s.sheet, registry_);
     animator_.set_sheets(all);
     rules_.container_check = [this](const ContainerChain &chain, ElementHandle element, bool pseudo) {
         ContainerLookup lookup = [this](ElementHandle el, ContainerInfo &out) {
@@ -117,7 +120,14 @@ void StyleEngine::element(ElementHandle e, const std::shared_ptr<const ComputedS
     ComputeContext cx = config_.compute;
     cx.container_w = cq_w_; cx.container_h = cq_h_;
     cx.saw_container_units = &uses_cq_;
+    if (!registry_.empty() && registry_matters(registry_)) cx.registry = &registry_;
     std::shared_ptr<const ComputedStyle> self = compute_style(c, parent, cx, wc);
+    /* @starting-style: an element appearing now transitions from its starting style */
+    if (rules_.has_starting_rules() && animator_.appearing(e) && self->get(PropertyId::Display).id != ValueId::None) {
+        CascadedStyle sc;
+        cascade(rules_, e, mc, sc, PseudoElement::None, inline_block, wc, true);
+        animator_.set_starting(e, compute_style(sc, parent, cx, wc));
+    }
     {
         const std::vector<Longhand> &ov = animator_.overrides(e, *self, parent, config_.compute, wc);
         if (!ov.empty()) {

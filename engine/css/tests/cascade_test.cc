@@ -127,6 +127,40 @@ int main()
         rs.candidates(div, dom, cand);
         expect("candidates", std::to_string(cand.size()) + "/" + std::to_string(rs.size()), "4/7");
     }
+    /* @scope: roots, limits, :scope, proximity */
+    {
+        Node doc;
+        doc.tag = "html";
+        Node *outer = doc.add("section", "", { "card" });
+        Node *inner = outer->add("section", "", { "card" });
+        Node *p = inner->add("p", "t");
+        Node *lim = outer->add("div", "", { "limit" });
+        Node *q = lim->add("p", "u");
+        Node *free_p = doc.add("p", "f");
+        auto on = [&](const Node *target, const char *css) {
+            Run out;
+            out.owned.push_back(sheet(css));
+            out.rs.build({ { out.owned.back().get(), A } });
+            cascade(out.rs, target, ctx, out, PseudoElement::None, nullptr);
+            return width_of(out);
+        };
+        expect("scope: inside a root", on(p, "@scope (.card) { p { width:1px } }"), "1px");
+        expect("scope: outside every root", on(free_p, "@scope (.card) { p { width:1px } }"), "-");
+        expect("scope: limit excludes", on(q, "@scope (.card) to (.limit) { p { width:1px } }"), "-");
+        expect("scope: limit elsewhere", on(p, "@scope (.card) to (.limit) { p { width:1px } }"), "1px");
+        expect("scope: implied :scope is a descendant", on(inner, "@scope (.card) { section { width:1px } }"), "1px");
+        expect("scope: :scope is the root", on(outer, "@scope (.card) { :scope { width:2px } }"), "2px");
+        expect("scope: bare declarations style the root", on(outer, "@scope (.card) { width:3px }"), "3px");
+        expect("scope: scoped beats unscoped at equal specificity",
+               on(p, "@scope (.card) { p { width:1px } } p { width:2px }"), "1px");
+        expect("scope: specificity before proximity", on(p, "#t { width:3px } @scope (.card) { p { width:1px } }"), "3px");
+        expect("scope: nearer root wins",
+               on(p, "@scope (.card) { p { width:1px } } @scope (html) { p { width:2px } }"), "1px");
+        expect("scope: nested scope within outer", on(p, "@scope (html) { @scope (.card) { p { width:4px } } }"), "4px");
+        expect("scope: no start is the document", on(free_p, "@scope { p { width:5px } }"), "5px");
+        expect("scope: invalid prelude drops it", on(p, "@scope (.card) junk { p { width:1px } }"), "-");
+        expect("scope: in a style rule", on(p, ".card { @scope (&) to (.limit) { p { width:6px } } }"), "6px");
+    }
     std::printf("cascade: %d failed\n", fail);
     return fail ? 1 : 0;
 }

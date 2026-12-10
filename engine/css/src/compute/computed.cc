@@ -269,10 +269,21 @@ std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cas, std::shar
     auto st = std::make_shared<ComputedStyle>();
     st->parent_ = parent;
     const ComputedStyle *par = parent.get();
+    std::shared_ptr<std::map<std::string, std::string>> own_custom; /* when this style has a map of its own */
     if (cas.custom.empty() && par)
         st->custom_ = par->custom_; /* nothing of its own: the parent's, shared */
-    else if (!cas.custom.empty() || par)
-        st->custom_ = std::make_shared<const std::map<std::string, std::string>>(resolve_custom_properties(cas.custom, par ? &*par->custom_ : nullptr));
+    else if (!cas.custom.empty() || par) {
+        own_custom = std::make_shared<std::map<std::string, std::string>>(resolve_custom_properties(cas.custom, par ? &*par->custom_ : nullptr));
+        st->custom_ = own_custom;
+    }
+    /* @property: syntax, inheritance and initial values */
+    if (cx.registry) {
+        std::map<std::string, std::string> work = *st->custom_;
+        if (apply_registrations(*cx.registry, cas.custom, par ? &*par->custom_ : nullptr, work)) {
+            own_custom = std::make_shared<std::map<std::string, std::string>>(std::move(work));
+            st->custom_ = own_custom;
+        }
+    }
     VarLookup lookup = [&](std::string_view name) -> const std::string * {
         if (st->custom_->empty()) return nullptr;
         auto it = st->custom_->find(std::string(name));
@@ -443,6 +454,33 @@ std::shared_ptr<ComputedStyle> compute_style(const CascadedStyle &cas, std::shar
         absolutize(v, env);
     }
     /* inherited font-weight keywords were already numbers; a declared bolder/lighter needed the parent's */
+
+    /* registered lengths and colors compute (to px, rgb()), so descendants inherit the resolved value */
+    if (cx.registry && own_custom)
+        for (auto &[name, text] : *own_custom) {
+            auto reg = cx.registry->find(name);
+            if (reg == cx.registry->end()) continue;
+            std::string_view type = syntax_single_type(reg->second.syntax);
+            PropertyId proxy = type == "length" || type == "length-percentage" ? PropertyId::Width
+                               : type == "color"                               ? PropertyId::Color
+                                                                               : PropertyId::Invalid;
+            if (proxy == PropertyId::Invalid) continue;
+            Tokenizer tz(text);
+            auto toks = tz.all();
+            std::vector<Longhand> parsed;
+            if (!parse_declaration(proxy, toks.data(), toks.size(), pctx, parsed) || parsed.empty()) continue;
+            Value v = std::move(parsed[0].value);
+            if (proxy == PropertyId::Color) {
+                ColorEnv ce;
+                ce.dark = cx.dark;
+                ce.currentcolor = env.current;
+                if (auto c = compute_color(v, ce)) v = std::move(*c);
+                else continue;
+            } else {
+                absolutize(v, env);
+            }
+            text = serialize(v);
+        }
 
     /* border widths: keywords are px, and a border with no style has no width */
     struct Side { PropertyId style, width; };

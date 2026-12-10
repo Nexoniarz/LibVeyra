@@ -39,6 +39,7 @@ add_library(veyra_css
   engine/css/src/cascade/cascade.cc
   engine/css/src/cascade/logical.cc
   engine/css/src/cascade/substitute.cc
+  engine/css/src/cascade/registered.cc
   engine/css/src/compute/computed.cc
   engine/css/src/media/media_query.cc
   engine/css/src/media/container.cc

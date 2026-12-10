@@ -76,6 +76,7 @@ private:
     void container_extent(ElementHandle e, const ComputedStyle &st, double &w, double &h) const;
     double cq_w_ = -1, cq_h_ = -1; /* for the element being styled */
     bool uses_cq_ = false;
+    PropertyRegistry registry_;
 
 public:
     /* a computed value used container units: layout must settle the container sizes, as for @container */

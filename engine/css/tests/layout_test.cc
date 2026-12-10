@@ -987,6 +987,34 @@ int main()
         near("cqi of a measured container", d.get("c")->border.w, 200); /* layout width 800 */
         near("no container: viewport", d.get("v")->border.w, 128);
     }
+    {   /* @property: initial values, inheritance, syntax checks, computed lengths */
+        const char *css =
+            "@property --w { syntax: '<length>'; inherits: false; initial-value: 30px }"
+            "@property --c { syntax: '<color>'; inherits: true; initial-value: red }"
+            "@property --n { syntax: '<number> | auto'; inherits: true; initial-value: auto }"
+            "@property --bad { syntax: '<length>'; inherits: false; initial-value: 2em }" /* not computationally independent */
+            "#p { --w: 10px; --n: 3; font-size: 20px } #q { --w: 2em } #r { --w: red; --c: blue } #s { --bad: 5px }"
+            "div div { width: var(--w); height: 1px }";
+        Doc d(BODY0 "<div id=p style=\"width:400px\"><div id=q></div><div id=r></div><div id=s></div><div id=t></div></div></body>", 800, css);
+        auto cv = [&](const char *id, const char *name) {
+            const auto &m = d.get(id)->style->custom();
+            auto it = m.find(name);
+            return it == m.end() ? std::string("-") : it->second;
+        };
+        auto want = [&](const char *what, const std::string &got, const char *w) {
+            if (got != w) { fail++; std::printf("FAIL %s: got '%s' want '%s'\n", what, got.c_str(), w); }
+        };
+        want("@property own value", cv("p", "--w"), "10px");
+        want("@property: em computes to px", cv("q", "--w"), "40px");
+        want("@property: inherits:false takes the initial value", cv("t", "--w"), "30px");
+        near("@property: initial value via var()", d.get("t")->border.w, 30);
+        near("@property: computed length via var()", d.get("q")->border.w, 40);
+        want("@property: invalid value -> initial", cv("r", "--w"), "30px");
+        want("@property: color computes", cv("r", "--c"), "rgb(0, 0, 255)");
+        want("@property: inherited initial color", cv("t", "--c"), "rgb(255, 0, 0)");
+        want("@property: alternatives, inherited", cv("t", "--n"), "3");
+        want("@property: invalid registration ignored", cv("s", "--bad"), "5px");
+    }
     std::printf("layout: %d failed\n", fail);
     return fail ? 1 : 0;
 }

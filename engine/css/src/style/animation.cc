@@ -184,6 +184,14 @@ void Animator::begin_update(std::unordered_map<ElementHandle, std::shared_ptr<co
     active_next_ = false;
 }
 
+bool Animator::appearing(ElementHandle e) const
+{
+    auto it = previous_.find(e);
+    if (it == previous_.end() || !it->second) return true;
+    const Value &d = it->second->get(P::Display);
+    return d.kind == ValueKind::Keyword && d.id == ValueId::None;
+}
+
 void Animator::end_update(bool partial)
 {
     if (!partial)
@@ -236,6 +244,7 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
     /* ---- transitions ---- */
     if (want_trans || !st.transitions.empty()) {
         const Value &props = base.get(P::TransitionProperty), &timing = base.get(P::TransitionTimingFunction);
+        const Value &behaviors = base.get(P::TransitionBehavior);
         auto covers = [&](PropertyId id, size_t &index) -> bool {
             bool found = false;
             for (size_t i = 0; i < count_of(props); i++) {
@@ -274,8 +283,14 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
                 Value from = run != st.transitions.end() ? run->second.shown : ov;
                 if (from == nv) { st.transitions.erase(id); continue; }
                 Value probe;
-                if (!interpolate(from, nv, 0.5, cur, probe)) { if (run != st.transitions.end()) st.transitions.erase(run); continue; }
+                bool discrete = false;
+                if (!interpolate(from, nv, 0.5, cur, probe)) {
+                    const Value &bh = nth(behaviors, idx);
+                    discrete = bh.kind == ValueKind::Keyword && bh.id == ValueId::AllowDiscrete;
+                    if (!discrete) { if (run != st.transitions.end()) st.transitions.erase(run); continue; }
+                }
                 Transition tr;
+                tr.discrete = discrete;
                 tr.from = from; tr.to = nv; tr.shown = from;
                 tr.start = now_; tr.duration = dur; tr.delay = delay;
                 tr.easing = nth(timing, idx);
@@ -289,7 +304,19 @@ const std::vector<Longhand> &Animator::overrides(ElementHandle e, const Computed
             double t = now_ - tr.start - tr.delay;
             if (t >= tr.duration) { it = st.transitions.erase(it); continue; }
             active_next_ = true;
-            if (t >= 0) {
+            if (tr.discrete) {
+                /* display and content-visibility keep the visible value for the whole transition
+                   (css-transitions-2 / css-display-4); anything else flips halfway */
+                auto none = [](const Value &v) { return v.kind == ValueKind::Keyword && (v.id == ValueId::None || v.id == ValueId::Hidden); };
+                bool visibility_like = it->first == P::Display || it->first == P::ContentVisibility;
+                double p = t < 0 ? 0 : tr.duration > 0 ? ease(tr.easing, t / tr.duration) : 1;
+                const Value *v;
+                if (visibility_like && none(tr.to)) v = &tr.from;
+                else if (visibility_like && none(tr.from)) v = &tr.to;
+                else v = p < 0.5 ? &tr.from : &tr.to;
+                tr.shown = *v;
+                set_out(it->first, *v);
+            } else if (t >= 0) {
                 double p = tr.duration > 0 ? ease(tr.easing, t / tr.duration) : 1;
                 Value v;
                 if (interpolate(tr.from, tr.to, p, cur, v)) { tr.shown = v; set_out(it->first, std::move(v)); }

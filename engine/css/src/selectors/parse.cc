@@ -529,7 +529,7 @@ void SelectorParser::specificity(ComplexSelector &c)
             case T::Nesting:
                 /* & is :is(parent): the parent's most specific selector; at the top level, :scope */
                 if (p.list) spec = add_specificity(spec, p.list->max_specificity());
-                else add(0, 1, 0);
+                else if (!opt_.scoped) add(0, 1, 0);
                 break;
             case T::PseudoClass:
                 switch (p.pseudo) {
@@ -571,6 +571,7 @@ bool SelectorParser::complex(Stream &s, ComplexSelector &out, bool relative, boo
             return false;
         for (const Component &p : c.parts) {
             if (p.type == T::Nesting) out.contains_nesting = true;
+            if (opt_.scoped && p.type == T::PseudoClass && p.pseudo == PseudoType::Scope) out.contains_nesting = true;
             if (p.type == T::PseudoElement) out.pseudo_element = pseudo_element_of(p.pseudo);
         }
         out.compounds.push_back(std::move(c));
