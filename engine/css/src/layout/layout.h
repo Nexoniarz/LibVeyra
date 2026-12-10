@@ -72,6 +72,13 @@ public:
         (void)element; (void)info;
         return false;
     }
+    /* the natural size of an image a style names (content: url() in ::before / ::after); false if unknown
+       (it then takes no room) */
+    virtual bool image_size(std::string_view url, ReplacedInfo &info) const
+    {
+        (void)url; (void)info;
+        return false;
+    }
 };
 
 struct TextRun {
@@ -129,6 +136,7 @@ struct LayoutBox {
     } sticky;
     std::vector<Rect> column_rules;    /* multicol: the rules between columns, absolute */
     bool replaced = false;             /* the host draws the content box (an image...) */
+    std::string image;                 /* a generated image (content: url()): its url, drawn over the content box */
     Rect border;                       /* the border box, absolute */
     Edges margin, border_width, padding;
     unsigned char border_src_side[4] = { 0, 1, 2, 3 };  /* ... and which of that style's sides */

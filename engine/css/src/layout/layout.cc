@@ -1002,7 +1002,11 @@ struct Layouter {
             c.last_space = false;
             return;
         }
-        if (text.empty()) return;
+        /* images in the content list: each an atom of its natural size, between the text around it */
+        const Value &cv = ps->get(P::Content);
+        bool images = false;
+        for (const Value &i : cv.items) images = images || i.kind == ValueKind::Url;
+        if (text.empty() && !images) return;
         /* an inline box of its own: its edges take room on the line and it can have a background and borders */
         const ComputedStyle *os = styles.style(owner);
         auto len = [&](P p) { return px(ps->get(p), 0); };
@@ -1014,7 +1018,43 @@ struct Layouter {
         o.group = group_stack.empty() ? 0 : group_stack.back();
         o.paints = visible_inline(*ps);
         c.items.push_back(o);
-        add_text(c, text, *ps, owner);
+        if (!images || uses_counters(cv)) {
+            if (!text.empty()) add_text(c, text, *ps, owner);
+        } else {
+            for (const Value &i : cv.items) {
+                if (i.kind != ValueKind::Url) {
+                    Value one = Value::list(ValueKind::List, { i });
+                    std::string t = eval_content(owner, one);
+                    if (!t.empty()) add_text(c, t, *ps, owner);
+                    continue;
+                }
+                ReplacedInfo info;
+                double w = 0, h = 0;
+                if (host.image_size(i.text, info)) {
+                    w = info.has_width ? info.width : 0;
+                    h = info.has_height ? info.height : 0;
+                    if (info.has_width && !info.has_height && info.ratio > 0) h = w / info.ratio;
+                    if (info.has_height && !info.has_width && info.ratio > 0) w = h * info.ratio;
+                }
+                Item a;
+                a.kind = Item::Atom; a.style = ps; a.node = owner;
+                a.group = group_stack.empty() ? 0 : group_stack.back();
+                a.shift = shift_stack.back();
+                a.width = w; a.min_w = w;
+                if (!c.intrinsic) {
+                    auto box = std::make_unique<LayoutBox>();
+                    box->style = ps;
+                    box->anonymous = true;
+                    box->inline_block = true;
+                    box->border = { 0, 0, w, h };
+                    box->image = i.text;
+                    a.box = box.get();
+                    atom_store.push_back(std::move(box));
+                }
+                c.items.push_back(std::move(a));
+                c.last_space = false;
+            }
+        }
         shift_stack.pop_back();
         pop_deco();
         Item cl; cl.kind = Item::Close; cl.style = ps;
@@ -4642,7 +4682,7 @@ std::unique_ptr<LayoutBox> clone_box(const LayoutBox &b)
     auto c = std::make_unique<LayoutBox>();
     c->node = b.node; c->style = b.style; c->anonymous = b.anonymous; c->inline_block = b.inline_block;
     c->has_marker = b.has_marker; c->marker = b.marker; c->sticky = b.sticky; c->column_rules = b.column_rules;
-    c->replaced = b.replaced; c->border = b.border; c->margin = b.margin; c->border_width = b.border_width;
+    c->replaced = b.replaced; c->image = b.image; c->border = b.border; c->margin = b.margin; c->border_width = b.border_width;
     c->padding = b.padding;
     for (int i = 0; i < 4; i++) { c->border_src_side[i] = b.border_src_side[i]; c->border_src[i] = b.border_src[i]; }
     std::unordered_map<const LayoutBox *, LayoutBox *> map;

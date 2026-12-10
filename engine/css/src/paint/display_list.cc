@@ -949,6 +949,16 @@ struct Painter {
         }
         std::vector<PaintItem> outlines;
         decoration(b, &outlines);
+        if (!b.image.empty() && !(b.style && hidden(*b.style))) { /* a generated image: drawn once over its box */
+            PaintItem im;
+            im.kind = Kind::Image;
+            im.url = b.image;
+            im.rect = b.content();
+            im.tile = b.content();
+            im.repeat_x = im.repeat_y = PaintItem::Repeat::Once;
+            im.style = b.style;
+            push(im);
+        }
         bool has_pm = b.style && !b.anonymous && perspective_matrix(*b.style, b.border, pm);
         if (has_pm) { PaintItem o; o.kind = Kind::PushTransform; o.matrix = pm; push(o); }
 

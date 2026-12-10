@@ -157,6 +157,41 @@ int main()
         near("inline ::before box width", gl.items[1].rect.w, 16 + 6);
         near("text after the pseudo box", gl.items[3].rect.x, 22);
     }
+    {   /* content: url() in ::before: an image of the host's natural size, then the text */
+        struct Host : Dom {
+            bool image_size(std::string_view url, ReplacedInfo &info) const override
+            {
+                if (url != "icon.png") return false;
+                info.width = 12; info.height = 10; info.has_width = info.has_height = true;
+                return true;
+            }
+        };
+        Node root;
+        root.tag = "html";
+        size_t pos = 0;
+        parse_html(root, B0 "<p id=p style=\"margin:0\">x</p></body>", pos);
+        Host host;
+        StyleEngine st(host);
+        ParseOptions o;
+        o.check = check_declaration;
+        auto sheet = parse_stylesheet("#p::before { content: url(icon.png) 'ab' }", o);
+        st.set_sheets({ { sheet.get(), CascadeOrigin::Author } });
+        st.update(&root);
+        auto box = layout_document(host, st, &root, 800, 600);
+        DisplayList dl = build_display_list(*box);
+        const PaintItem *img = nullptr, *ab = nullptr;
+        for (const PaintItem &i : dl.items) {
+            if (i.kind == PaintItem::Kind::Image && i.url == "icon.png") img = &i;
+            if (i.kind == PaintItem::Kind::Text && i.text == "ab") ab = &i;
+        }
+        if (!img || !ab) { fail++; std::printf("FAIL generated image: missing (%s)\n", ops(dl).c_str()); }
+        else {
+            near("generated image width", img->rect.w, 12);
+            near("generated image height", img->rect.h, 10);
+            near("text after the image", ab->rect.x, 12);
+            near("image sits on the baseline", img->rect.bottom(), ab->baseline);
+        }
+    }
     {   /* mask-composite: one marker per layer, bottom first, with its operator and mode */
         Doc d(B0 "<div style=\"width:10px;height:10px;mask-image:linear-gradient(red,blue),linear-gradient(blue,red);"
                  "mask-composite:subtract,add;mask-mode:luminance,alpha\"></div></body>", 800, kCss);
