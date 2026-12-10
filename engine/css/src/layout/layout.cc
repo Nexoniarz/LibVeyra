@@ -1435,7 +1435,49 @@ struct Layouter {
         bool left;
         std::shared_ptr<const ClipShape> shape; /* shape-outside: what lines wrap around instead of mb */
         double shape_margin = 0;
+        /* shape-outside: <image>: per pixel row of the image laid over the content box, the x range where its
+           alpha passes shape-image-threshold (lo > hi: none) */
+        struct ImageRows { Rect box; std::vector<std::pair<double, double>> rows; };
+        std::shared_ptr<const ImageRows> image;
     };
+    /* the horizontal extent of an image shape within the band [y1, y2] */
+    static bool image_extent(const FloatBox::ImageRows &im, double y1, double y2, double &lo, double &hi)
+    {
+        if (im.rows.empty() || y2 <= im.box.y || y1 >= im.box.bottom()) return false;
+        double rh = im.box.h / double(im.rows.size());
+        size_t r0 = size_t(std::max(0.0, std::floor((y1 - im.box.y) / rh)));
+        size_t r1 = std::min(im.rows.size(), size_t(std::max(0.0, std::ceil((y2 - im.box.y) / rh))));
+        lo = kInf; hi = -kInf;
+        for (size_t r = r0; r < r1; r++)
+            if (im.rows[r].first <= im.rows[r].second) { lo = std::min(lo, im.rows[r].first); hi = std::max(hi, im.rows[r].second); }
+        return lo <= hi;
+    }
+    /* builds an image shape from the host's alpha channel, the image stretched over the float's content box */
+    std::shared_ptr<const FloatBox::ImageRows> image_shape(const LayoutBox &box, const Value &so, const ComputedStyle &cs) const
+    {
+        const Value *url = &so;
+        if (so.kind == ValueKind::List || so.kind == ValueKind::CommaList)
+            for (const Value &i : so.items) if (i.kind == ValueKind::Url) url = &i;
+        if (url->kind != ValueKind::Url) return nullptr;
+        int w = 0, h = 0;
+        std::vector<uint8_t> alpha;
+        if (!host.image_alpha(url->text, w, h, alpha) || w <= 0 || h <= 0 || alpha.size() < size_t(w) * size_t(h)) return nullptr;
+        double threshold = 0;
+        const Value &tv = cs.get(P::ShapeImageThreshold);
+        if (tv.kind == ValueKind::Numeric) threshold = tv.unit == Unit::Percentage ? tv.number / 100 : tv.number;
+        int cut = int(std::floor(std::clamp(threshold, 0.0, 1.0) * 255));
+        auto im = std::make_shared<FloatBox::ImageRows>();
+        im->box = box.content();
+        double cw = im->box.w / double(w);
+        for (int y = 0; y < h; y++) {
+            int first = -1, last = -1;
+            for (int x = 0; x < w; x++)
+                if (alpha[size_t(y) * size_t(w) + size_t(x)] > cut) { if (first < 0) first = x; last = x; }
+            if (first < 0) im->rows.push_back({ kInf, -kInf });
+            else im->rows.push_back({ im->box.x + first * cw, im->box.x + (last + 1) * cw });
+        }
+        return im;
+    }
 
     /* the horizontal extent [lo, hi] of a shape within the band [y1, y2]; false if they don't meet */
     static bool shape_extent(const ClipShape &sh, double y1, double y2, double &lo, double &hi)
@@ -1496,9 +1538,9 @@ struct Layouter {
         double y2 = y + std::max(h, 0.01);
         for (const FloatBox &f : floats) {
             if (!(f.mb.y < y2 && f.mb.bottom() > y)) continue;
-            if (shapes && f.shape) {
+            if (shapes && (f.shape || f.image)) {
                 double a, b, m = f.shape_margin;
-                if (!shape_extent(*f.shape, y - m, y2 + m, a, b)) continue;
+                if (f.image ? !image_extent(*f.image, y - m, y2 + m, a, b) : !shape_extent(*f.shape, y - m, y2 + m, a, b)) continue;
                 /* the exclusion never reaches past the float's margin box */
                 if (f.left) L = std::max(L, std::min(b + m, f.mb.right()));
                 else R = std::min(R, std::max(a - m, f.mb.x));
@@ -1555,11 +1597,12 @@ struct Layouter {
         }
         double x = left ? L : R - mb.w;
         translate(*box, x - mb.x, y - mb.y);
-        FloatBox fb { { x, y, mb.w, mb.h }, left, nullptr, 0 };
+        FloatBox fb { { x, y, mb.w, mb.h }, left, nullptr, 0, nullptr };
         const Value &so = cs.get(P::ShapeOutside);
         if (!is_kw(so, V::None)) {
-            fb.shape = shape_of(*box, so, true);
-            if (fb.shape) fb.shape_margin = std::max(0.0, px(cs.get(P::ShapeMargin), cw));
+            fb.image = image_shape(*box, so, cs);
+            if (!fb.image) fb.shape = shape_of(*box, so, true);
+            if (fb.shape || fb.image) fb.shape_margin = std::max(0.0, px(cs.get(P::ShapeMargin), cw));
         }
         floats.push_back(std::move(fb));
         owner.floats.push_back(box.get());

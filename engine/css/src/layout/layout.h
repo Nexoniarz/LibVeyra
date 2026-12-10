@@ -72,6 +72,13 @@ public:
         (void)element; (void)info;
         return false;
     }
+    /* an image's alpha channel, row by row (width * height bytes, 0 transparent .. 255 opaque), for
+       shape-outside: <image>; false if the host cannot give it (the float then wraps as its margin box) */
+    virtual bool image_alpha(std::string_view url, int &width, int &height, std::vector<uint8_t> &alpha) const
+    {
+        (void)url; (void)width; (void)height; (void)alpha;
+        return false;
+    }
     /* the natural size of an image a style names (content: url() in ::before / ::after); false if unknown
        (it then takes no room) */
     virtual bool image_size(std::string_view url, ReplacedInfo &info) const

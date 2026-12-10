@@ -1390,6 +1390,41 @@ int main()
                     "<div style=\"height:40px\"></div><h2 id=h style=\"column-span:all;height:20px;margin:0\"></h2></section></div></body>");
         near("a spanner inside its own formatting context does not span", e.get("h")->border.w, 100);
     }
+    {   /* shape-outside: <image>: lines wrap around the opaque part of the image's alpha channel (a triangle,
+           10 px wide on the first row and 1 px on the last, stretched over a 100px float) */
+        struct Host : Dom {
+            bool image_alpha(std::string_view url, int &w, int &h, std::vector<uint8_t> &a) const override
+            {
+                if (url != "tri.png") return false;
+                w = h = 10;
+                a.assign(100, 0);
+                for (int y = 0; y < 10; y++)
+                    for (int x = 0; x < 10 - y; x++) a[size_t(y * 10 + x)] = 255;
+                return true;
+            }
+        };
+        Node root;
+        root.tag = "html";
+        size_t pos = 0;
+        parse_html(root, BODY0 "<div id=f style=\"float:left;width:100px;height:100px;shape-outside:url(tri.png)\"></div>"
+                                "<p id=t style=\"margin:0\">aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa"
+                                " aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa aa</p></body>", pos);
+        Host host;
+        StyleEngine st(host);
+        st.update(&root);
+        auto box = layout_document(host, st, &root, 300, 600);
+        const LayoutBox *t = nullptr;
+        std::function<void(const LayoutBox &)> find = [&](const LayoutBox &b) {
+            if (b.node && Dom::n(b.node)->attrs.count("id") && Dom::n(b.node)->attrs.at("id") == "t") t = &b;
+            for (auto &c : b.children) find(*c);
+        };
+        find(*box);
+        if (!t || t->lines.size() < 4) { fail++; std::printf("FAIL image shape: lines\n"); }
+        else {
+            near("image shape: the wide top", t->lines[0].rect.x, 100);
+            near("image shape: narrower further down", t->lines[3].rect.x, 50);
+        }
+    }
     {   /* @function */
         Doc d(BODY0 "<div id=a></div><div id=b></div><div id=c></div><div id=e></div><div id=f></div><div id=g></div><div id=h></div></body>", 800,
               "@function --double(--x <length>) returns <length> { result: calc(var(--x) * 2); }"
